@@ -74,7 +74,7 @@ Do not install project packages into the OS-managed Python environment. Newer De
 Clone the main repository and its submodules:
 
 ```bash
-git clone --recurse-submodules https://github.com/eclipse01-oe/Fitted.git
+git clone --recurse-submodules https://github.com/eclipse01-oe/fit-labs.git
 cd Fitted
 ```
 
