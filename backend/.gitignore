@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+/FITTED_README_body_mesh.md
+.directory
+
+# Test and type-check caches
+.pytest_cache/
+.mypy_cache/
+
+# Generated FITTED data
+/metadata/
+/image/blender/
+/image/garments/
+/image/mannequin/
+/app/image/blender/
+/app/image/garments/
+/app/image/mannequin/
+
+# Virtual environments
+/fitted_venv/
+/venv/
+/.venv/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local Python dependencies
+/vendor/
+
+# Downloaded model weights
+/models/garment_segmentation/model.safetensors
+/models/mediapose_model/*.task

@@ -1,0 +1,1138 @@
+FITTED
+
+FITTED is a body-measurement and digital-mannequin service designed to process a user's image, estimate body measurements, generate a 3D body mesh, and store the resulting mannequin assets for later clothing try-on.
+
+The current system is intentionally simple:
+
+Client
+  │
+  │ image + height + gender
+  ▼
+FastAPI
+  │
+  ├── Image preprocessing
+  ├── MediaPipe person detection
+  ├── HMR2 / SMPL body reconstruction
+  ├── Body measurements
+  ├── 3D OBJ mannequin generation
+  └── Rendered mannequin image
+          │
+          ▼
+      Supabase Storage
+
+Later, a tailor can submit clothing data together with the mannequin UUID and the stored OBJ can be retrieved for Blender-based virtual try-on.
+
+1. Current Architecture
+
+The current backend pipeline is:
+
+Upload image
+     │
+     ▼
+FastAPI /upload
+     │
+     ▼
+Measurement_service
+     │
+     ├── preprocess_image()
+     │
+     ├── MediaPipe
+     │     └── person bounding box
+     │
+     ├── HMR2
+     │     ├── SMPL vertices
+     │     ├── 3D joints
+     │     ├── camera translation
+     │     └── focal length
+     │
+     ├── Measurements
+     │     └── body measurements
+     │
+     ├── Render
+     │     ├── OBJ mesh
+     │     └── mannequin image
+     │
+     └── Supabase Storage
+           ├── blender/{uuid}.obj
+           └── mannequin/{uuid}.png
+
+The image uploaded by the user is processed in memory. The current pipeline does not require permanently storing the original user image.
+
+2. Technologies
+
+Current major components include:
+
+Python
+
+FastAPI
+
+Docker
+
+OpenCV
+
+NumPy
+
+PyTorch
+
+MediaPipe
+
+HMR2
+
+SMPL
+
+trimesh
+
+Supabase Storage
+
+Blender
+
+Cloud/container-based development
+
+3. Project Goals
+
+FITTED is being developed toward a service that can:
+
+Receive a user's body image.
+
+Estimate the user's body structure.
+
+Calculate useful body measurements.
+
+Generate a 3D digital mannequin.
+
+Store the mannequin OBJ for future use.
+
+Return a mannequin preview to the client.
+
+Allow a tailor/clothing service to reference that mannequin later.
+
+Fit designed clothing onto the stored mannequin through Blender.
+
+Eventually return a virtual try-on result.
+
+The original image is not intended to become a permanent user asset.
+
+4. Image Processing
+
+The API receives an uploaded image as a FastAPI UploadFile.
+
+The image is read into memory:
+
+image_bytes = await image.read()
+
+The service then receives:
+
+Measurement_service(
+    img=image_bytes,
+    height=height,
+)
+
+The preprocessing function accepts:
+
+def preprocess_image(
+    image_bytes: bytes,
+    max_width: int = 1024,
+) -> dict[str, Any]:
+
+The image is decoded directly from bytes:
+
+np_buffer = np.frombuffer(
+    image_bytes,
+    dtype=np.uint8,
+)
+
+cv_img = cv2.imdecode(
+    np_buffer,
+    cv2.IMREAD_COLOR,
+)
+
+This is important because the pipeline previously expected a filesystem path. The current design instead works directly with uploaded image bytes.
+
+Processing flow
+
+UploadFile
+   │
+   ▼
+bytes
+   │
+   ▼
+NumPy buffer
+   │
+   ▼
+cv2.imdecode()
+   │
+   ▼
+OpenCV BGR image
+   │
+   ├── RGB NumPy image
+   ├── MediaPipe image
+   └── HMR2 BGR image
+
+5. Image Resizing
+
+The preprocessing function limits very large images:
+
+max_width = 1024
+
+If the original image is wider than the maximum:
+
+scale = max_width / org_w
+
+A resized image is generated.
+
+The original dimensions are retained:
+
+org_w
+org_h
+
+This allows later stages to know the relationship between the processed image and the original image.
+
+6. MediaPipe
+
+MediaPipe is used to locate the person in the image.
+
+The service currently does:
+
+mp_result = self.mp.get_mp_data(
+    mp_image=self.mp_img,
+    np_image=self.np_img,
+)
+
+The important output for HMR2 is:
+
+self.boxes = mp_result["boxes"]
+
+These bounding boxes identify the person region that HMR2 should process.
+
+7. HMR2
+
+HMR2 reconstructs the person's body using the detected bounding box.
+
+The service calls:
+
+self.hmr2_result = self.hmr2.predict(
+    cv_img=self.cv_img,
+    boxes=self.boxes,
+)
+
+The important outputs currently used are:
+
+self.vertices = self.hmr2_result["pred_vertices"]
+
+self.joints = self.hmr2_result["pred_keypoints_3d"]
+
+self.camera_translation = self.hmr2_result["pred_cam_t"]
+
+self.focal_length = self.hmr2_result["focal_length"]
+
+The model produces a SMPL-compatible body representation.
+
+The mesh contains:
+
+6890 vertices
+
+Each vertex has:
+
+x
+y
+z
+
+coordinates.
+
+Therefore the basic vertex array has the shape:
+
+(6890, 3)
+
+8. SMPL / Body Mesh
+
+The HMR2 result provides the reconstructed SMPL body vertices.
+
+The renderer also uses the SMPL face topology:
+
+self.hmr2.faces
+
+The renderer is initialized with:
+
+self.render = Render(
+    faces=self.hmr2.faces,
+    config=self.hmr2.cfg
+)
+
+The vertices + faces form the 3D mannequin mesh.
+
+9. Body Measurements
+
+The measurement system receives:
+
+self.measurements = Measurements(
+    vertices=self.vertices[0],
+    joints=self.joints[0],
+    height=self.height
+)
+
+The user-provided height is currently the main real-world scale reference.
+
+The measurement service then calculates:
+
+full_measurement = self.measurements.all_measurements()
+
+The current pipeline produces measurements such as:
+
+shoulder width
+
+arm lengths
+
+back length
+
+shoulder-to-waist
+
+shoulder-to-hip
+
+chest width
+
+chest depth
+
+chest circumference
+
+waist width
+
+waist circumference
+
+neck circumference
+
+shoulder depth
+
+regional girths
+
+wrist girths
+
+inseam
+
+outseam
+
+knee lengths
+
+hip width
+
+hip circumference
+
+thigh circumference
+
+knee circumference
+
+calf circumference
+
+ankle circumference
+
+Example:
+
+{
+    "shoulder_width": {
+        "smpl": 0.3686,
+        "real": "33.25 cm"
+    },
+    "chest_circumference": {
+        "smpl": 0.9946,
+        "real": "89.74 cm"
+    }
+}
+
+The smpl values are model-space measurements.
+
+The real values are scaled using the supplied human height.
+
+10. Digital Mannequin Preview
+
+The reconstructed body is also rendered into an image:
+
+digital_mannequin = self.render.render_mannequin(
+    pred_vertices=self.vertices,
+    pred_cam_t=self.camera_translation,
+    mesh_base_color=(1.0, 1.0, 1.0),
+    scene_bg_color=(0.92, 0.92, 0.92),
+    render_res=[512, 512],
+)
+
+The renderer returns an image array.
+
+It is converted to an 8-bit image:
+
+digital_mannequin = (
+    digital_mannequin[:, :, :3] * 255
+).astype(np.uint8)
+
+The mannequin is then uploaded to Supabase as PNG.
+
+11. OBJ Generation
+
+The 3D mannequin is converted into an OBJ-compatible mesh:
+
+blender_render = self.render.create_mesh(
+    pred_cam_t=self.camera_translation,
+    pred_vertices=self.vertices
+)
+
+The generated mesh is uploaded to Supabase.
+
+Current path convention:
+
+blender/{uuid}.obj
+
+The OBJ is important because it is the asset that will eventually be used by the Blender try-on pipeline.
+
+12. Why the OBJ Is Stored
+
+The OBJ is not merely a debugging output.
+
+The intended architecture is:
+
+Day 1
+User uploads image
+        │
+        ▼
+FITTED creates mannequin
+        │
+        ├── measurements
+        ├── mannequin preview
+        └── mannequin OBJ
+                │
+                ▼
+           Supabase Storage
+
+Then later:
+
+Days/weeks later
+
+Tailor creates clothing
+        │
+        ▼
+Try-On API
+        │
+        ├── mannequin UUID
+        └── clothing data
+                │
+                ▼
+             Blender
+                │
+                ▼
+          Virtual try-on
+
+This avoids having to reconstruct the user's body every time clothing is tested.
+
+13. UUID Design
+
+Each mannequin receives a UUID:
+
+from uuid import uuid4
+
+Then:
+
+self.uuid = uuid4()
+
+The UUID is intended to be the permanent identifier for the mannequin.
+
+The UUID should be converted to a string when used in JSON or paths:
+
+str(self.uuid)
+
+A good storage convention is:
+
+blender/{uuid}.obj
+mannequin/{uuid}.png
+
+For example:
+
+blender/955efd65-b7c5-4525-a84d-5714b492.obj
+mannequin/955efd65-b7c5-4525-a84d-5714b492.png
+
+The same UUID should identify both assets.
+
+14. UUID and Future Try-On
+
+The UUID is useful because no database is currently required.
+
+The future try-on API can receive:
+
+{
+    "mannequin_id": "955efd65-b7c5-4525-a84d-5714b492"
+}
+
+The backend can derive:
+
+blender/955efd65-b7c5-4525-a84d-5714b492.obj
+
+and:
+
+mannequin/955efd65-b7c5-4525-a84d-5714b492.png
+
+This gives FITTED a simple object-storage-based identity system.
+
+A database is therefore not necessary for the basic service architecture.
+
+15. Supabase Storage
+
+Supabase Storage is currently used to persist generated mannequin assets.
+
+The bucket is named:
+
+fitted
+
+The bucket name is NOT the Supabase project name.
+
+Current storage layout:
+
+fitted/
+│
+├── blender/
+│   └── {uuid}.obj
+│
+└── mannequin/
+    └── {uuid}.png
+
+16. Uploading NumPy Images
+
+The mannequin image exists as a NumPy array.
+
+It is encoded directly as PNG:
+
+success, encode_file = cv2.imencode(
+    ".png",
+    cv2.cvtColor(image, cv2.COLOR_RGB2BGR),
+)
+
+Then:
+
+encode_file.tobytes()
+
+is sent to Supabase.
+
+There is no need to save the image to the server filesystem first.
+
+This is preferable for the current privacy-oriented architecture.
+
+17. Uploading OBJ Meshes
+
+For a trimesh.Trimesh object, the mesh can be exported to OBJ text:
+
+obj_text = trimesh.exchange.obj.export_obj(image)
+
+Then:
+
+obj_text.encode("utf-8")
+
+produces the bytes uploaded to Supabase.
+
+The OBJ is therefore also uploaded directly without first writing a local OBJ file.
+
+18. Storage Service
+
+The current storage abstraction follows the idea:
+
+upload_image(
+    image,
+    storage_path,
+    content_type
+)
+
+It can handle:
+
+NumPy image
+       │
+       ▼
+PNG encoding
+       │
+       ▼
+bytes
+       │
+       ▼
+Supabase
+
+or:
+
+trimesh mesh
+       │
+       ▼
+OBJ export
+       │
+       ▼
+UTF-8 bytes
+       │
+       ▼
+Supabase
+
+19. Signed URLs
+
+A signed URL is an access URL generated for a private Supabase object.
+
+For example:
+
+self.storage.create_signed_url(
+    storage_path=mannequin_upload_path,
+    expires_in=3600,
+)
+
+The important distinction is:
+
+Stored object
+    ≠
+Signed URL
+
+The stored object can remain permanently in the bucket.
+
+The signed URL is merely a temporary authorization mechanism for accessing that object.
+
+20. Recommended URL Strategy
+
+The UUID should be permanent.
+
+The stored assets should remain in Supabase until the application decides to delete them.
+
+The signed URL should be generated when the asset needs to be accessed.
+
+Therefore:
+
+UUID
+ │
+ ├── permanent mannequin identity
+ │
+ ├── permanent OBJ path
+ │
+ └── permanent mannequin image path
+
+while:
+
+Signed URL
+ │
+ └── temporary access to the stored object
+
+This is preferable to treating a signed URL as the permanent identity of the mannequin.
+
+21. Current FastAPI API
+
+The current upload endpoint is:
+
+@app.post("/upload")
+async def upload(
+    image: UploadFile = File(),
+    height: float = Form(),
+    gender: str = Form(),
+):
+
+The request contains:
+
+image
+height
+gender
+
+Currently gender is accepted by the API but is not yet used by the measurement pipeline.
+
+It is intentionally reserved for later use.
+
+22. Current Request Flow
+
+POST /upload
+
+with multipart form data:
+
+image = user image
+height = user's height
+gender = user's gender
+
+The API reads the image:
+
+image_bytes = await image.read()
+
+Then:
+
+measurement_service = Measurement_service(
+    img=image_bytes,
+    height=height,
+)
+
+Then:
+
+result = measurement_service.calculate()
+
+The response currently exposes:
+
+return {
+    "measurements": result["measurement"],
+    "mannequin": result["mannequin"],
+}
+
+The Blender URL has been returned during debugging, but the intended production API does not necessarily need to expose it during the initial upload.
+
+23. Development / Debugging Test
+
+The pipeline can also be tested directly without sending a request through FastAPI.
+
+Example:
+
+if __name__ in ("app/main", "main"):
+
+    image_bytes = open(
+        f"{s.root_path}/image/Screenshot_20260719_052651.png",
+        "rb",
+    ).read()
+
+    measurement_service = Measurement_service(
+        img=image_bytes,
+        height=160.0,
+    )
+
+    result = measurement_service.calculate()
+
+    print({
+        "measurement": result["measurement"],
+        "mannequin": result["mannequin"],
+        "blender": result["blender_file_url"],
+    })
+
+This is useful for debugging the ML pipeline independently from HTTP requests.
+
+24. Docker
+
+The backend runs inside a Docker container.
+
+A typical development workflow is:
+
+docker compose up --build
+
+To enter the backend:
+
+docker exec -it fitted_backend bash
+
+Then the application/test code can be executed inside the container:
+
+python app/test.py
+
+This is useful because HMR2, PyTorch, MediaPipe, and the rest of the FITTED environment are installed inside the container.
+
+25. Important Environment Considerations
+
+The development environment previously encountered network issues while opening VS Code Dev Containers.
+
+The container also needs network access to download external model resources when they are not already available.
+
+Hugging Face authentication warnings were observed:
+
+Warning: You are sending unauthenticated requests to the HF Hub.
+
+This does not necessarily mean the pipeline is broken. It primarily affects rate limits and downloads.
+
+26. Known Warnings
+
+Some warnings currently observed are not necessarily FITTED errors.
+
+timm
+
+FutureWarning: Importing from timm.models.layers is deprecated
+
+This is a dependency/API warning.
+
+PyTorch Lightning
+
+Lightning automatically upgraded your loaded checkpoint
+
+This indicates Lightning is upgrading an older checkpoint format.
+
+MediaPipe
+
+Warnings such as:
+
+Feedback manager requires a model with a single signature
+
+are model/runtime warnings.
+
+PyTorch
+
+torch.cross without specifying the dim arg is deprecated
+
+This originates from the HMR2 code.
+
+These warnings are different from actual pipeline failures.
+
+27. Important Previous Error: Supabase Bucket
+
+An earlier error was:
+
+StorageApiError:
+{
+    'statusCode': 404,
+    'error': 'Bucket not found',
+    'message': 'Bucket not found'
+}
+
+The cause was an incorrect bucket name.
+
+The bucket name is the Storage bucket created inside Supabase, not the Supabase project name.
+
+The current bucket is:
+
+fitted
+
+28. Current Successful Pipeline
+
+The successful pipeline has already produced:
+
+(6890, 3)
+
+for the mesh vertices and successfully generated body measurements.
+
+Example measurements have been produced in real-world centimeters.
+
+The system has also successfully uploaded:
+
+mannequin/{uuid}.png
+blender/{uuid}.obj
+
+to Supabase and generated access URLs.
+
+This means the core pipeline is working.
+
+29. Privacy Model
+
+The current privacy-oriented design is:
+
+User image
+    │
+    ▼
+FastAPI
+    │
+    ▼
+Memory
+    │
+    ├── MediaPipe
+    ├── HMR2
+    ├── Measurements
+    └── Mesh generation
+             │
+             ▼
+       Generated mannequin
+
+The original image does not need to be permanently stored.
+
+Only the generated assets that are required for the FITTED service are retained:
+
+OBJ mannequin
+Rendered mannequin image
+
+This also makes the future try-on pipeline possible without retaining the original photograph.
+
+30. Intended Try-On Architecture
+
+The future clothing try-on service should follow this model:
+
+                  FITTED
+                    │
+        ┌───────────┴───────────┐
+        │                       │
+   Mannequin Service       Try-On Service
+        │                       │
+        │                       │
+        ▼                       ▼
+ Supabase Storage          Clothing asset
+        │                       │
+        └───────────┬───────────┘
+                    │
+                    ▼
+                  Blender
+                    │
+                    ▼
+              Fitted clothing
+                    │
+                    ▼
+               Try-on image
+
+The tailor does not need the original user photograph.
+
+The tailor only needs the mannequin identifier.
+
+Example:
+
+{
+    "mannequin_id": "955efd65-b7c5-4525-a84d-5714b492",
+    "clothing_id": "..."
+}
+
+The try-on service can retrieve the OBJ using the mannequin ID.
+
+31. Why the UUID Is Important
+
+The UUID solves the identity problem without requiring a database for the current architecture.
+
+Instead of:
+
+Where is this mannequin?
+
+the service can derive:
+
+mannequin/{uuid}.png
+blender/{uuid}.obj
+
+The UUID therefore acts as the stable reference between:
+
+generated mannequin
+
+OBJ mesh
+
+mannequin preview
+
+future clothing try-on
+
+future client requests
+
+32. Recommended Production Response
+
+For the mannequin creation endpoint, a simple response can eventually look like:
+
+{
+    "mannequin_id": "955efd65-b7c5-4525-a84d-5714b492",
+    "measurements": {
+        "shoulder_width": {
+            "smpl": 0.3686,
+            "real": "33.25 cm"
+        }
+    },
+    "mannequin": "https://..."
+}
+
+The mannequin image URL can be a signed URL generated when needed.
+
+The permanent identity remains:
+
+mannequin_id
+
+not the signed URL.
+
+33. Future API Endpoints
+
+The exact API is still evolving, but the intended structure is approximately:
+
+POST /upload
+    Create mannequin and calculate measurements.
+
+GET /mannequin/{mannequin_id}
+    Retrieve mannequin information/access URL.
+
+GET /mannequin/{mannequin_id}/mesh
+    Retrieve/access the OBJ.
+
+POST /try-on
+    Fit clothing onto an existing mannequin.
+
+The try-on endpoint can eventually receive:
+
+mannequin_id
+clothing
+clothing metadata
+
+and run the Blender fitting pipeline.
+
+34. Current Scope
+
+Implemented
+
+Image upload
+
+In-memory image processing
+
+Image resizing
+
+MediaPipe processing
+
+Person detection
+
+HMR2 inference
+
+SMPL mesh generation
+
+6890-vertex body mesh
+
+3D body joints
+
+Body measurements
+
+Digital mannequin rendering
+
+OBJ generation
+
+Supabase Storage upload
+
+PNG mannequin upload
+
+UUID-based asset naming
+
+Signed URL generation
+
+Docker-based backend execution
+
+FastAPI upload endpoint
+
+Reserved for later
+
+Gender-dependent body modeling
+
+Clothing segmentation integration into final fitting
+
+Clothing asset ingestion
+
+Blender clothing fitting
+
+Virtual try-on rendering
+
+Try-on API
+
+More robust mannequin retrieval
+
+Asset lifecycle/deletion policies
+
+Authentication/authorization
+
+Production monitoring
+
+35. Important Design Decisions
+
+No permanent original image
+
+The original user image is processed in memory and does not need to be retained.
+
+No database for the current service
+
+The UUID + Supabase Storage approach is intentionally simple.
+
+OBJ is persistent
+
+The OBJ is required for the later Blender try-on pipeline and therefore should remain available.
+
+UUID is the mannequin identity
+
+The UUID connects the mannequin preview and OBJ.
+
+Signed URLs are access mechanisms
+
+A signed URL should not be treated as the permanent identity of the mannequin.
+
+Gender is reserved
+
+The API accepts gender now so the interface does not need to change later, but the current measurement pipeline does not use it.
+
+36. Current High-Level FITTED Pipeline
+
+                    USER
+                     │
+                     │ image
+                     │ height
+                     │ gender
+                     ▼
+                ┌─────────┐
+                │ FastAPI │
+                └────┬────┘
+                     │
+                     ▼
+             Image preprocessing
+                     │
+                     ▼
+                MediaPipe
+                     │
+               person box
+                     │
+                     ▼
+                  HMR2
+                     │
+          ┌──────────┼──────────┐
+          │          │          │
+       vertices    joints     camera
+          │          │          │
+          └──────────┼──────────┘
+                     │
+              ┌──────┴──────┐
+              │             │
+              ▼             ▼
+        Measurements      Render
+                            │
+                   ┌────────┴────────┐
+                   │                 │
+                   ▼                 ▼
+                  OBJ             PNG preview
+                   │                 │
+                   └────────┬────────┘
+                            │
+                            ▼
+                     Supabase Storage
+                            │
+                     mannequin UUID
+                            │
+                            ▼
+                     Future Try-On
+                            │
+                            ▼
+                         Blender
+                            │
+                            ▼
+                     Virtual Try-On
+
+37. Next Major Development Stage
+
+The core mannequin-generation service is now functioning.
+
+The next major stage is the Blender try-on pipeline.
+
+The expected flow is:
+
+Existing mannequin UUID
+        │
+        ▼
+Retrieve OBJ
+        │
+        ▼
+Load mannequin into Blender
+        │
+        +
+        │
+        ▼
+Load tailor's clothing asset
+        │
+        ▼
+Clothing fitting / positioning
+        │
+        ▼
+Simulation / deformation
+        │
+        ▼
+Rendering
+        │
+        ▼
+Try-on result
+
+This keeps the FITTED architecture simple while allowing the mannequin generated today to be reused weeks later.
+
+38. Summary
+
+FITTED currently functions as a body reconstruction service:
+
+Image
+  ↓
+MediaPipe
+  ↓
+HMR2 / SMPL
+  ↓
+Measurements + 3D mannequin
+  ↓
+Supabase Storage
+  ↓
+UUID
+  ↓
+Future Blender try-on
+
+The most important permanent object is the mannequin UUID.
+
+The original image is temporary.
+
+The generated OBJ is persistent.
+
+The mannequin preview can be stored persistently.
+
+Signed URLs provide controlled access to those stored assets when needed.
+
+The overall design intentionally avoids introducing a database until there is a concrete requirement for one.
