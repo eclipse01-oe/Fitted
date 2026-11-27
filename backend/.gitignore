@@ -40,3 +40,4 @@ Thumbs.db
 # Downloaded model weights
 /models/garment_segmentation/model.safetensors
 /models/mediapose_model/*.task
+/Screenshots/

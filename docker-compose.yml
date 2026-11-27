@@ -1,0 +1,27 @@
+services:
+  backend:
+    container_name: fitted_backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        USER_UID: ${LOCAL_UID:-1000}
+        USER_GID: ${LOCAL_GID:-1000}
+    working_dir: /workspace/backend
+    init: true
+    stdin_open: true
+    tty: true
+    command: ["sleep", "infinity"]
+    ports:
+      - "8000:8000"
+    environment:
+      PYTHONPATH: /workspace/backend:/workspace/backend/models/hmr2
+      XDG_CACHE_HOME: /home/vscode/.cache
+      HF_HOME: /home/vscode/.cache/huggingface
+      TORCH_HOME: /home/vscode/.cache/torch
+    volumes:
+      - .:/workspace
+      - fitted_model_cache:/home/vscode/.cache
+
+volumes:
+  fitted_model_cache:

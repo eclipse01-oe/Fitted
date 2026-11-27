@@ -188,21 +188,10 @@ Collaborators should recreate the environment from `backend/requirements.txt` an
 
 The HMR2 submodule's own README describes two categories of assets: model checkpoints/cache files and the SMPL body model.
 
-### HMR2 checkpoints and cache
+### HMR2 checkpoints logs and cache
 
-The upstream HMR2 implementation downloads its checkpoints and related data on first use and stores them under:
-
-```text
-$HOME/.cache/4DHumans
-```
-
-On Linux, this normally expands to:
-
-```text
-~/.cache/4DHumans/
-```
-
-The first run of a code path that invokes HMR2 model loading may therefore need an internet connection and time to download the required checkpoint. These cached files are outside the FITTED Git repository and should not be committed.
+Download the logs from your drive:
+save it to `backend/models/hmr2/`
 
 ### SMPL neutral body model
 
