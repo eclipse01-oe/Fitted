@@ -197,15 +197,19 @@ They are part of the HMR2 submodule commit referenced by FITTED. Do not replace 
 
 ### HMR2 training configuration and checkpoint archive
 
-The HMR2 training output directory is too large for the HMR2 Git repository and is distributed separately as `hmr2-logs.tar.gz` through the project maintainer's Google Drive share.
+The HMR2 training output directory is too large for the HMR2 Git repository and is distributed separately as `hmr2-logs.tar.gz, garment_segmentation.tar.gz, mediapose_model.tar.gz` through the project maintainer's Google Drive share.
 
-Obtain the archive from the maintainer, then extract it from the FITTED repository root:
+Obtain the archive, then extract it from the FITTED repository root:
 
 ```bash
-tar -xzf /path/to/hmr2-logs.tar.gz -C backend/models/hmr2/
+tar -xzf /path/to/hmr2-logs.tar.gz -C backend/models/hmr2/ &&
+tar -xzf /path/to/garment_segmentation.tar.gz -C backend/models/ &&
+tar -xzf /path/to/mediapose_model.tar.gz -C backend/models/
 ```
 
-The archive contains the `logs/` directory, including the current training run configuration and checkpoint. The expected checkpoint path is:
+or just manually extract to those paths.
+
+The archive contains the `logs/, garment_segmentation, and mediapose_model` directory, including the current training run configuration and checkpoint. The expected checkpoint path is:
 
 ```text
 backend/models/hmr2/logs/train/multiruns/hmr2/0/checkpoints/epoch=35-step=1000000.ckpt
@@ -222,20 +226,13 @@ The `logs/` directory is ignored by Git. Extracting the archive does not require
 
 ### SMPL body-model files
 
-HMR2 also needs SMPL body-model data. These files are not included in the FITTED or HMR2 Git repositories because access and redistribution are controlled by the SMPL provider's terms. Obtain the required model files directly under your own permitted access and follow those terms. Do not upload or redistribute them to collaborators unless the licence explicitly allows it or you have written permission.
+The project also requires some smpl data which will be distributed through other means.
 
-The development copy has used files with names including:
+extract to the folder using this command after download:
 
-```text
-backend/models/hmr2/data/smpl/basicmodel_f_lbs_10_207_0_v1.1.0.pkl
-backend/models/hmr2/data/smpl/basicmodel_neutral_lbs_10_207_0_v1.1.0.pkl
-backend/models/hmr2/data/smpl/basicmodel_m_lbs_10_207_0_v1.1.0.pkl
-backend/models/hmr2/data/smpl/SMPL_NEUTRAL.pkl
+```bash
+tar -xzf /path/to/smpl.tar.gz -C backend/models/hmr2/data/
 ```
-
-Do not assume that every file in this list is required by every workflow. Confirm the exact model filename and path expected by the active HMR2 configuration/code, then place the licensed file(s) under the corresponding `backend/models/hmr2/data/` location. The current development layout places the listed body-model files in `data/smpl/`.
-
-The official [SMPL project website](https://smpl.is.tue.mpg.de/) provides access information and licence terms. Each collaborator must obtain the necessary access independently where required.
 
 ### HMR2-only training, evaluation, and tracking resources
 
@@ -461,3 +458,5 @@ Review the licences and terms for FITTED, HMR2, SMPL, pretrained checkpoints, da
 ---
 
 **Maintainer checklist:** Add the current Google Drive share link for `hmr2-logs.tar.gz`; publish approved download locations and checksums for FITTED-specific model weights; confirm the exact SMPL file(s) and path required by the active HMR2 configuration; and keep this README in sync when model assets, dependencies, or runtime commands change.
+
+And, remember to ask the maintainer for the necessary .env variables.
