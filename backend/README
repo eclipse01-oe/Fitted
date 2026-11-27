@@ -1,73 +1,77 @@
 # FITTED
 
-FITTED is a virtual garment-fitting project that brings together garment analysis, 3D garment geometry, human-body estimation, and Blender-based fitting. Its goal is to take garment imagery and body information through a workflow that can produce a garment mesh fitted to a 3D body while retaining the relevant differences in body shape.
+FITTED is a virtual garment-fitting project that brings together garment analysis, 3D garment geometry, human-body estimation, and Blender-based fitting. Its goal is to process garment imagery and body information to produce a garment mesh fitted to a 3D body while retaining relevant differences in body shape.
 
-The project is under active development. Some components, model requirements, and runtime commands may change as the pipeline is completed.
+The project is under active development. **Human-body estimation and mannequin generation are currently implemented, but still need improvement.** The complete garment-geometry and fitting workflow is not yet finished. Model requirements, assets, and runtime commands may change as development continues.
+
+For the recommended development environment, FITTED uses Docker Compose and the VS Code Dev Containers extension. The container-specific guide is in [`README-CONTAINERS.md`](README-CONTAINERS.md).
 
 ## Table of contents
 
-- [Project overview](#project-overview)
+- [Project status and workflow](#project-status-and-workflow)
 - [Repository layout](#repository-layout)
 - [Requirements](#requirements)
 - [Clone FITTED](#1-clone-fitted)
 - [Initialize the HMR2 submodule](#2-initialize-the-hmr2-submodule)
-- [Set up the Python environment](#3-set-up-the-python-environment)
-- [Install backend dependencies](#4-install-backend-dependencies)
-- [HMR2-specific assets](#5-prepare-the-hmr2-assets)
-- [FITTED model assets](#6-download-fitted-model-assets)
-- [Verify the setup](#7-verify-the-setup)
-- [Run the application](#running-fitted)
-- [Git and large-file policy](#git-and-large-file-policy)
+- [Start the development container](#3-start-the-development-container)
+- [Configure environment variables and Supabase](#4-configure-environment-variables-and-supabase)
+- [Prepare HMR2 assets](#5-prepare-hmr2-assets)
+- [Prepare FITTED model assets](#6-prepare-fitted-model-assets)
+- [Verify the environment](#7-verify-the-environment)
+- [Run FITTED](#8-run-fitted)
+- [Git and model-asset policy](#git-and-model-asset-policy)
 - [Troubleshooting](#troubleshooting)
 - [Credits and third-party requirements](#credits-and-third-party-requirements)
 
-## Project overview
+## Project status and workflow
 
-The intended processing workflow is made up of several stages:
+The intended processing workflow has several stages:
 
-1. **Garment analysis:** identify the garment and obtain the information needed by the downstream fitting process.
-2. **Garment geometry:** process garment regions or panels and generate 2D/3D geometry for further fitting.
-3. **Human-body estimation:** use the HMR2 component to estimate a 3D human body from an image.
-4. **Garment fitting:** use Blender-based fitting to position and adapt the garment mesh to the estimated body.
-5. **Output and feedback:** produce the fitted garment output and support subsequent inspection or feedback.
+1. **Garment analysis:** identify the garment and obtain information needed by downstream processing.
+2. **Garment geometry:** process garment regions or panels and generate geometry for fitting.
+3. **Human-body estimation:** use HMR2 to estimate a 3D human body from an image.
+4. **Mannequin generation and garment fitting:** generate the body mesh and use Blender-based processes to position and adapt the garment mesh to the estimated body.
+5. **Output and feedback:** save the fitted result for inspection and subsequent refinement.
 
-Not every stage should be assumed to be complete or enabled in every checkout. The actual code and active configuration determine which models and assets are required.
+At present, the HMR2-based body-estimation/mannequin stage is the most developed part. The remaining stages are still being integrated and improved.
 
 ## Repository layout
 
-The following paths are important when setting up the project:
+Important setup paths are shown below. This is not an exhaustive listing of every project file.
 
 ```text
-Fitted/
-├── backend/
-│   ├── app/                         # Backend application code
-│   ├── models/
-│   │   ├── hmr2/                    # Customized 4D-Humans/HMR2 Git submodule
-│   │   ├── garment_segmentation/    # Garment-segmentation model assets
-│   │   └── mediapose_model/         # MediaPipe Pose Landmarker assets
-│   ├── requirements.txt             # Backend Python dependencies
-│   └── vendor/                      # Local dependency copy; not distributed through Git
-├── .venv/                           # Local Python virtual environment; not committed
-└── README.md
+fit-labs/
+├── .devcontainer/
+│   └── devcontainer.json          # VS Code Dev Container configuration
+├── docker-compose.yml             # Development container service and mounts
+└── backend/
+    ├── Dockerfile                 # Backend development image
+    ├── README                    # Backend setup notes
+    ├── README-CONTAINERS.md       # Container-specific instructions
+    ├── requirements.txt           # Backend Python dependencies
+    ├── app/                       # FITTED backend application
+    ├── models/
+    │   ├── hmr2/                   # Customized 4D-Humans/HMR2 Git submodule
+    │   ├── garment_segmentation/  # Garment-segmentation model assets
+    │   └── mediapose_model/       # MediaPipe Pose Landmarker assets
+    └── .gitignore                 # Backend-local ignore rules
 ```
 
-This is a guide to the important setup paths, not an exhaustive listing of every project file.
+Some model assets are downloaded separately and will not appear immediately after cloning. See the asset sections below.
 
 ## Requirements
 
-- Git, with Git submodule support.
-- Python. **Python 3.11 is the recommended starting point for reproducing the current development environment.** The local SciPy files previously used by this project included a CPython 3.11 Linux binary, so the old `backend/vendor` directory must not be treated as a portable installation. A clean installation on other Python versions and operating systems should be tested before they are declared supported.
-- A working Python virtual-environment module (`venv`).
-- Access to the required model files described below.
-- Blender and any other tools required by the active fitting workflow. Install and configure the version expected by the current project code.
+For the recommended setup, install the following on the host machine:
 
-On Debian/Ubuntu, if creating a virtual environment reports that `venv` or `ensurepip` is unavailable, install the matching venv package. For Python 3.11, for example:
+- Git with submodule support.
+- Docker Engine.
+- Docker Compose v2.
+- Visual Studio Code.
+- The Microsoft **Dev Containers** extension for VS Code.
 
-```bash
-sudo apt install python3.11-venv
-```
+The development image uses Python 3.11 on Debian Bookworm and installs the backend dependencies, CPU-only PyTorch, Blender, and the HMR2 Python package. You do not need to create a host Python virtual environment when using the Dev Container.
 
-Do not install project packages into the OS-managed Python environment. Newer Debian/Ubuntu-based systems may enforce [PEP 668](https://peps.python.org/pep-0668/) and reject system-wide `pip` installs.
+The project also requires access to its separately distributed model assets. Some assets are subject to third-party licence terms and must be obtained independently; see [Prepare HMR2 assets](#5-prepare-hmr2-assets) and [Prepare FITTED model assets](#6-prepare-fitted-model-assets).
 
 ## 1. Clone FITTED
 
@@ -75,17 +79,17 @@ Clone the main repository and its submodules:
 
 ```bash
 git clone --recurse-submodules https://github.com/eclipse01-oe/fit-labs.git
-cd Fitted
+cd fit-labs
 ```
 
-The repository URL ends in `Fitted`, so on a case-sensitive filesystem the default directory name is also `Fitted` (capital **F**).
-
-If the repository was cloned without its submodules, run this from the FITTED root:
+If the repository was cloned without submodules, run these commands from the FITTED repository root:
 
 ```bash
 git submodule sync --recursive
 git submodule update --init --recursive
 ```
+
+The HMR2 submodule supplies the human-reconstruction code used to create the mannequin.
 
 ## 2. Initialize the HMR2 submodule
 
@@ -95,10 +99,10 @@ FITTED uses a customized fork of **4D-Humans**, which contains the HMR2 human-re
 |---|---|
 | Repository | [eclipse01-oe/4D-Humans](https://github.com/eclipse01-oe/4D-Humans) |
 | Submodule path | `backend/models/hmr2/` |
-| Integration branch | `fitted-integration` |
-| Revision recorded by FITTED | `2ffd74f95eed2dca72a863f470218a49e32081bb` |
+| Development branch in the fork | `fitted-integration` |
+| Current FITTED submodule revision | `c0d6622` (the full commit is recorded by FITTED) |
 
-Git records a specific submodule commit in the FITTED repository. A collaborator normally does **not** need to switch the submodule to the integration branch manually: `git submodule update --init --recursive` checks out the exact commit recorded by FITTED. This keeps everyone's HMR2 code at the revision expected by the main project.
+The FITTED repository records a specific HMR2 submodule commit. A collaborator normally does **not** need to switch the submodule to `fitted-integration` manually: `git submodule update --init --recursive` checks out the exact commit recorded by FITTED. This keeps everyone's HMR2 code at the revision expected by the main project.
 
 Check the submodule state with:
 
@@ -107,129 +111,139 @@ git submodule status
 git -C backend/models/hmr2 log -1 --oneline
 ```
 
-The HMR2 checkout should identify the revision recorded above.
-
 If you are specifically developing the HMR2 fork itself, you can switch to its integration branch:
 
 ```bash
 git -C backend/models/hmr2 switch fitted-integration
 ```
 
-After making and pushing changes to the HMR2 fork, return to the FITTED root and commit the updated submodule pointer in the main repository. Do not do this for an ordinary FITTED setup.
+After making and pushing changes to the HMR2 fork, return to the FITTED repository root and commit the updated submodule pointer in the main repository. Do not switch branches or update the pointer for an ordinary FITTED setup.
 
-## 3. Set up the Python environment
+## 3. Start the development container
 
-Run these commands from the FITTED project root. On Linux/macOS:
-
-```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-```
-
-On Windows PowerShell:
-
-```powershell
-py -3.11 -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-Confirm that the virtual environment is active and that the expected Python version is being used:
+Run these commands from the FITTED repository root:
 
 ```bash
-python --version
-python -m pip --version
+docker compose up -d --build
+docker compose ps
 ```
 
-The shell prompt will normally show `(.venv)` while the environment is active. Activate it again whenever you open a new terminal for FITTED work.
+The Compose service is named `backend`, and its container is named `fitted_backend`. The project directory is mounted into the container at `/workspace`; the backend working directory is `/workspace/backend`.
 
-## 4. Install backend dependencies
+### Open the project in VS Code
 
-With the virtual environment active, install the backend requirements:
+Open the FITTED repository root, not just the `backend` folder:
 
 ```bash
-python -m pip install --upgrade pip setuptools wheel
-python -m pip install -r backend/requirements.txt
+code .
 ```
 
-### Chumpy
-
-The development environment used by the maintainer had Chumpy installed from this exact Git revision:
-
-- Repository: [mattloper/chumpy](https://github.com/mattloper/chumpy)
-- Version reported by the installed package: `0.71`
-- Commit: `580566eafc9ac68b2614b64d6f7aaa84eebb70da`
-
-If the active HMR2/FITTED code requires Chumpy and it is not already installed by `backend/requirements.txt`, install the pinned revision inside the active virtual environment:
-
-```bash
-python -m pip install --no-build-isolation \
-  "chumpy @ git+https://github.com/mattloper/chumpy.git@580566eafc9ac68b2614b64d6f7aaa84eebb70da"
-```
-
-The `--no-build-isolation` option is a workaround for the build setup in this older Chumpy revision, which imports pip internals during installation. See [Chumpy issue #56](https://github.com/mattloper/chumpy/issues/56). Because build isolation is disabled for this install, the virtual environment must already contain the build tools; the earlier `pip setuptools wheel` command provides them.
-
-Chumpy declares dependencies on SciPy and Six. Pip should install dependencies declared by the package, but the project should also keep its direct runtime dependencies accurately listed in `backend/requirements.txt`.
-
-Verify the import:
-
-```bash
-python -c "import chumpy; print('Chumpy:', chumpy.__version__)"
-```
-
-Chumpy is an older library. Its successful installation does not by itself prove compatibility with every Python, NumPy, or SciPy version. The pinned revision above reproduces the maintainer's recorded source revision; test the HMR2 operations that depend on it when changing the Python or numerical-library versions.
-
-### Why `backend/vendor/` is not distributed
-
-`backend/vendor/` is a local copy of installed packages, including Chumpy, SciPy, and Six. It is not a portable dependency bundle. For example, the SciPy extension in the maintainer's copy was compiled for CPython 3.11 on Linux x86-64. Copying that directory to a machine with another Python version or operating system can cause import errors or ABI incompatibilities.
-
-Collaborators should recreate the environment from `backend/requirements.txt` and the pinned Chumpy source above. They should not expect `backend/vendor/` to be present after cloning.
-
-## 5. Prepare the HMR2 assets
-
-The HMR2 submodule's own README describes two categories of assets: model checkpoints/cache files and the SMPL body model.
-
-### HMR2 checkpoints logs and cache
-
-Download the logs from your drive and extract.
-save it to `backend/models/hmr2/`
-
-### SMPL neutral body model
-
-The HMR2 README states that its demo/training workflow also requires the neutral SMPL model. Access is provided through the [official SMPL/SMPLify download page](http://smplify.is.tue.mpg.de) and requires registration and acceptance of the provider's terms.
-
-The model filename specified by the HMR2 instructions is:
+In VS Code, open the Command Palette with `Ctrl+Shift+P` and run:
 
 ```text
-basicModel_neutral_lbs_10_207_0_v1.0.0.pkl
+Dev Containers: Reopen in Container
 ```
 
-The HMR2 instructions place this file in the submodule's `data/` directory. For this FITTED checkout, that corresponds to:
+VS Code will use the root-level `.devcontainer/devcontainer.json` configuration. The first connection may take time while VS Code downloads its Server component into the container.
 
-```text
-backend/models/hmr2/data/basicModel_neutral_lbs_10_207_0_v1.0.0.pkl
-```
+### Open a container shell without VS Code
 
-Create the directory if needed:
+You can also enter the running backend container from a host terminal:
 
 ```bash
-mkdir -p backend/models/hmr2/data
+docker compose exec backend bash
 ```
 
-Do not commit the SMPL model. It is a separately licensed/download-controlled asset. Also check the customized submodule's current configuration if its expected asset path has changed from the upstream instructions.
+The expected working directory inside the container is:
 
-### HMR2-only training, evaluation, and tracking data
+```text
+/workspace/backend
+```
 
-The HMR2 README also documents additional datasets and tools for its standalone training, evaluation, and video-tracking workflows. Those are not automatically required just to use HMR2 as a component inside FITTED:
+The development container deliberately stays alive with `sleep infinity`; it does not automatically start Uvicorn. Start the application when you need it, as described in [Run FITTED](#8-run-fitted).
 
-- HMR2 training data is for training the HMR2 model.
-- Evaluation metadata and benchmark datasets are for HMR2 evaluation.
-- PHALP is required for the HMR2 tracking demo.
+For additional container details, see [`README-CONTAINERS.md`](README-CONTAINERS.md).
 
-Do not download these optional resources unless you intend to run those HMR2 workflows. Refer to the [customized 4D-Humans repository](https://github.com/eclipse01-oe/4D-Humans) and its README for their instructions.
+## 4. Configure environment variables and Supabase
 
-## 6. Download FITTED model assets
+Some application operations use Supabase Storage. Configure the environment variables expected by the backend settings and storage code. Check `backend/app/config/` for the exact variable names used by the current code; do not invent new names or commit credentials.
 
-Some FITTED model files are kept outside Git because of their size. Download only the assets required by the active application configuration and place them at the exact paths expected by the code.
+Keep local credentials in the environment file/location read by the backend (the development setup uses the backend directory). **Do not commit `.env` files, API keys, passwords, or service-role credentials.** The backend ignore rules exclude `.env`.
+
+Before testing uploads:
+
+1. Create or select the Supabase project.
+2. Create the Storage bucket expected by the application.
+3. Make sure the configured bucket name matches the application setting.
+4. Confirm that the container has working DNS and outbound network access to the Supabase project URL.
+
+A DNS error such as `Name or service not known` indicates that the hostname could not be resolved; it is not the same as an authentication error.
+
+## 5. Prepare HMR2 assets
+
+The HMR2 setup requires code from the Git submodule and additional model assets. These are distributed in different ways.
+
+### HMR2 support files included in the submodule
+
+The customized HMR2 revision recorded by FITTED includes these support files:
+
+```text
+backend/models/hmr2/data/SMPL_to_J19.pkl
+backend/models/hmr2/data/smpl_mean_params.npz
+backend/models/hmr2/data/smpl_vert_seg.json
+```
+
+They are part of the HMR2 submodule commit referenced by FITTED. Do not replace the entire submodule directory with a downloaded copy; update it through Git submodule commands.
+
+### HMR2 training configuration and checkpoint archive
+
+The HMR2 training output directory is too large for the HMR2 Git repository and is distributed separately as `hmr2-logs.tar.gz` through the project maintainer's Google Drive share.
+
+Obtain the archive from the maintainer, then extract it from the FITTED repository root:
+
+```bash
+tar -xzf /path/to/hmr2-logs.tar.gz -C backend/models/hmr2/
+```
+
+The archive contains the `logs/` directory, including the current training run configuration and checkpoint. The expected checkpoint path is:
+
+```text
+backend/models/hmr2/logs/train/multiruns/hmr2/0/checkpoints/epoch=35-step=1000000.ckpt
+```
+
+The matching configuration files are in the same run directory:
+
+```text
+backend/models/hmr2/logs/train/multiruns/hmr2/0/model_config.yaml
+backend/models/hmr2/logs/train/multiruns/hmr2/0/dataset_config.yaml
+```
+
+The `logs/` directory is ignored by Git. Extracting the archive does not require rebuilding the Docker image because the repository is bind-mounted into the container.
+
+### SMPL body-model files
+
+HMR2 also needs SMPL body-model data. These files are not included in the FITTED or HMR2 Git repositories because access and redistribution are controlled by the SMPL provider's terms. Obtain the required model files directly under your own permitted access and follow those terms. Do not upload or redistribute them to collaborators unless the licence explicitly allows it or you have written permission.
+
+The development copy has used files with names including:
+
+```text
+backend/models/hmr2/data/smpl/basicmodel_f_lbs_10_207_0_v1.1.0.pkl
+backend/models/hmr2/data/smpl/basicmodel_neutral_lbs_10_207_0_v1.1.0.pkl
+backend/models/hmr2/data/smpl/basicmodel_m_lbs_10_207_0_v1.1.0.pkl
+backend/models/hmr2/data/smpl/SMPL_NEUTRAL.pkl
+```
+
+Do not assume that every file in this list is required by every workflow. Confirm the exact model filename and path expected by the active HMR2 configuration/code, then place the licensed file(s) under the corresponding `backend/models/hmr2/data/` location. The current development layout places the listed body-model files in `data/smpl/`.
+
+The official [SMPL project website](https://smpl.is.tue.mpg.de/) provides access information and licence terms. Each collaborator must obtain the necessary access independently where required.
+
+### HMR2-only training, evaluation, and tracking resources
+
+The HMR2 repository also documents additional datasets and tools for standalone training, evaluation, and video tracking. They are not automatically required just to use HMR2 as a component inside FITTED. Do not download them unless you intend to run those separate HMR2 workflows. Refer to the [customized 4D-Humans repository](https://github.com/eclipse01-oe/4D-Humans) and its README for the relevant instructions.
+
+## 6. Prepare FITTED model assets
+
+Some FITTED model weights are kept outside Git. Download only the assets required by the active application configuration and place them at the exact paths expected by the code.
 
 | Component | Filename | Expected location | When it is needed |
 |---|---|---|---|
@@ -237,90 +251,131 @@ Some FITTED model files are kept outside Git because of their size. Download onl
 | MediaPipe Pose Landmarker — Heavy | `pose_landmarker_heavy.task` | `backend/models/mediapose_model/pose_landmarker_heavy.task` | When the configuration requests the `heavy` model. |
 | MediaPipe Pose Landmarker — Full | `pose_landmarker_full.task` | `backend/models/mediapose_model/pose_landmarker_full.task` | When the configuration requests the `full` model. |
 
-The MediaPipe configuration builds the model filename from the model name supplied by the application. The configured name determines which `.task` file is required. Both files are not automatically necessary; download both only if the application actually uses both configurations.
+The configured MediaPipe model name determines which `.task` file is required. Both files are not automatically necessary. Likewise, the garment-segmentation checkpoint is not a mandatory download unless the active workflow imports and uses the implementation that loads it.
 
-The garment-segmentation checkpoint should not be treated as a mandatory download until the maintainer has confirmed that the implementation that loads `model.safetensors` is imported and used by the active workflow.
+Download links for these FITTED-specific weights should be supplied by the maintainer when their source and redistribution terms have been confirmed. Do not commit large downloaded weights to ordinary Git. Store them in the approved model-storage location and verify their checksums after downloading.
 
-**Model download links still need to be published by the maintainer.** Add a trusted download link for each asset that is confirmed as required before asking collaborators to set up the project. Do not distribute restricted model files without checking their licence and redistribution conditions.
-
-Create the directories when required:
+Create the target directories when needed:
 
 ```bash
 mkdir -p backend/models/garment_segmentation
 mkdir -p backend/models/mediapose_model
 ```
 
-## 7. Verify the setup
+## 7. Verify the environment
 
-Run these checks from the FITTED project root, with the virtual environment active:
+Run these commands from the FITTED repository root on the host:
 
 ```bash
-# Confirm the HMR2 submodule is initialized and at the expected revision
+git status
 git submodule status
-git -C backend/models/hmr2 rev-parse HEAD
-
-# Confirm which Python environment is active
-python --version
-python -m pip --version
-
-# Check Chumpy if the active workflow requires it
-python -c "import chumpy; print('Chumpy:', chumpy.__version__)"
 ```
 
-Check the presence of each model asset that the current configuration actually uses:
+Then check the development container:
 
 ```bash
-test -f backend/models/hmr2/data/basicModel_neutral_lbs_10_207_0_v1.0.0.pkl && echo "SMPL model found"
+docker compose ps
+docker compose exec backend python --version
+docker compose exec backend python -m pip check
+docker compose exec backend blender --version
+```
+
+Check key imports inside the container:
+
+```bash
+docker compose exec -T backend python - <<'PY'
+import fastapi
+import httpx
+import mediapipe
+import numpy
+import scipy
+import supabase
+import timm
+import torch
+import torchvision
+
+print("Core FITTED dependencies imported successfully.")
+print("PyTorch:", torch.__version__)
+print("TorchVision:", torchvision.__version__)
+print("CUDA available:", torch.cuda.is_available())
+PY
+```
+
+Check the presence of model assets required by the selected workflow. For example:
+
+```bash
+test -f backend/models/hmr2/data/smpl_vert_seg.json && echo "SMPL segmentation found"
+test -f backend/models/hmr2/logs/train/multiruns/hmr2/0/model_config.yaml && echo "HMR2 configuration found"
+test -f backend/models/hmr2/logs/train/multiruns/hmr2/0/checkpoints/epoch=35-step=1000000.ckpt && echo "HMR2 checkpoint found"
 test -f backend/models/garment_segmentation/model.safetensors && echo "Garment segmentation weights found"
 test -f backend/models/mediapose_model/pose_landmarker_heavy.task && echo "MediaPipe Heavy model found"
 test -f backend/models/mediapose_model/pose_landmarker_full.task && echo "MediaPipe Full model found"
 ```
 
-A missing-file result is only a problem when that asset is required by the active workflow. For example, a project configured to use the MediaPipe `heavy` model does not also need the `full` model.
+A missing-file result is only a problem when that asset is required by the active workflow. For example, a configuration using the MediaPipe `heavy` model does not also need the `full` model.
 
-## Running FITTED
+## 8. Run FITTED
 
-The exact backend and frontend startup commands should be documented here once the current application entry points and package scripts are finalized. Do not use the standalone HMR2 `demo.py` command as a substitute for starting FITTED; that command runs the HMR2 demo, not the complete FITTED application.
+The development container starts with `sleep infinity` so that VS Code and developers can use the container without automatically starting the API.
 
-Before publishing a release or onboarding collaborators, add the verified commands for:
+To start the FastAPI backend, open a terminal inside the Dev Container. The working directory should be `/workspace/backend`. Run:
 
-- starting the backend;
-- starting the frontend, if applicable; and
-- any required Blender invocation or background process.
-
-## Git and large-file policy
-
-The main Git repository should contain source code, configuration, dependency declarations, and documentation. Large downloaded model weights, generated outputs, virtual environments, and local dependency copies should remain outside normal source control unless the maintainers deliberately choose a suitable asset-storage solution.
-
-At minimum, review the root `.gitignore` and ensure it excludes local environment/dependency folders and the model files that are meant to be downloaded separately. For example, the root ignore rules may include:
-
-```gitignore
-/.venv/
-/backend/vendor/
-/backend/models/garment_segmentation/model.safetensors
-/backend/models/mediapose_model/*.task
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-The SMPL file lives inside a Git submodule. If it must be ignored, use an appropriate ignore rule in the submodule itself or a local exclude; a parent-repository ignore rule does not manage files inside the submodule's own Git working tree.
+The backend is exposed on port `8000` by Docker Compose. Use the port-forwarding notification in VS Code if prompted, or open the forwarded port in your browser.
 
-**Important:** `.gitignore` prevents new untracked files from being added accidentally. It does not remove files that are already tracked or erase copies from earlier commits. If large files have already been committed, remove them from the relevant Git history before pushing the repository for the first time. Simply adding ignore rules is not sufficient.
+To run the current backend test script, from `/workspace/backend` use:
 
-Before committing, inspect the staged changes:
+```bash
+python -m app.test
+```
+
+This test can invoke model inference and Supabase Storage uploads. Ensure the required model assets, environment configuration, bucket, and network access are available before running it. A failure during an external upload does not necessarily mean that the preceding body-estimation/mannequin-generation stage failed.
+
+Do not use the standalone HMR2 `demo.py` command as a substitute for starting FITTED; that command runs the HMR2 demo, not the FITTED application.
+
+To stop the development container from the host:
+
+```bash
+docker compose down
+```
+
+This stops and removes the Compose containers and network. It does not remove the named model-cache volume unless you explicitly request volume removal. Do not add `--volumes` unless you intend to delete that cached data.
+
+## Git and model-asset policy
+
+The FITTED repository and HMR2 submodule should contain source code, configuration, dependency declarations, documentation, and small support files that are permitted to be redistributed. Large model binaries, generated outputs, caches, virtual environments, and local dependency copies should remain outside ordinary Git unless the maintainers deliberately choose an appropriate asset-storage solution.
+
+Current distribution approach:
+
+| Asset | Distribution |
+|---|---|
+| FITTED source and Docker configuration | Main FITTED Git repository |
+| HMR2 source and committed support files | HMR2 Git submodule |
+| HMR2 `logs/` training run and checkpoint | `hmr2-logs.tar.gz` shared separately through the maintainer's Drive link |
+| Large FITTED model weights | Download from a maintainer-approved external location |
+| SMPL body-model files | Obtained individually under the provider's licence; do not redistribute without permission |
+| Generated meshes, caches, and local environments | Local development only; do not commit |
+
+The HMR2 submodule's `.gitignore` excludes `logs/` and `data/`. A small number of approved support files inside `data/` are explicitly tracked by the current HMR2 commit; this does **not** mean the entire `data/` directory should be force-added. In particular, do not force-add licensed SMPL body-model files.
+
+Before committing, inspect exactly what Git has selected:
 
 ```bash
 git status --short
 git diff --cached --stat
+git -C backend/models/hmr2 status --short
 ```
 
-Do not stage downloaded model weights, generated meshes, caches, or `backend/vendor/` by using broad add commands without first checking what Git has selected.
+Avoid broad `git add -f` commands over model directories. Do not commit `.env` files, credentials, downloaded checkpoints, model weights, generated meshes, or `backend/vendor/` without first checking their size, provenance, and licence.
+
+When changing the HMR2 submodule, commit and push the change in the HMR2 fork first. Then update and commit the submodule pointer in the FITTED repository. Pushing the HMR2 repository alone does not change the submodule revision recorded by FITTED.
 
 ## Troubleshooting
 
-### `externally-managed-environment` when installing packages
-
-This is the OS protecting its system-managed Python installation (PEP 668). Do not bypass it with `--break-system-packages`. Create and activate `.venv` as described above, then install packages using `python -m pip` from that environment.
-
-### The HMR2 directory is empty after cloning
+### The HMR2 submodule is empty after cloning
 
 From the FITTED root, run:
 
@@ -329,27 +384,68 @@ git submodule sync --recursive
 git submodule update --init --recursive
 ```
 
-### Python reports that Chumpy or another package is missing
+### VS Code opens the host environment instead of the container
 
-Confirm that `.venv` is active and that `python` and `python -m pip` point inside the same environment. Then install the backend requirements. If Chumpy is required but not included in those requirements, install the pinned commit using the command in the [Chumpy section](#chumpy).
+Open the FITTED repository root (the directory containing `docker-compose.yml` and `.devcontainer/`), then run **Dev Containers: Reopen in Container** from the VS Code Command Palette. The Dev Container configuration is at `.devcontainer/devcontainer.json`.
 
-### Chumpy installation fails during build
+### Python cannot import `app`
 
-Confirm that `pip`, `setuptools`, and `wheel` are installed in the active virtual environment. The pinned Chumpy command uses `--no-build-isolation` because this older source revision imports pip internals during setup. See [Chumpy issue #56](https://github.com/mattloper/chumpy/issues/56). If the failure is an import/runtime compatibility error rather than a build error, record the Python, NumPy, and SciPy versions; changing the Chumpy revision or numerical-library versions should be tested against the FITTED HMR2 workflow rather than guessed.
+Run application commands from the backend project directory inside the container (`/workspace/backend`). Use module execution for the test script:
 
-### A model file is reported missing
+```bash
+cd /workspace/backend
+python -m app.test
+```
 
-Check the exact path and filename in the model table, confirm that the application is configured to use that model, and verify that the download completed successfully. The filename and directory must match what the code expects.
+Do not run `python backend/app/test.py` from the FITTED repository root; that changes Python's import search path and can prevent `app.*` imports from resolving.
 
-### Imports fail when using `backend/vendor/`
+### HMR2 reports that `model_config.yaml` is missing
 
-Do not add the old vendor folder to `PYTHONPATH` as a general fix. It contains platform- and Python-version-specific installed files. Use a clean virtual environment and reinstall dependencies for the current machine.
+Obtain `hmr2-logs.tar.gz` from the maintainer and extract it from the FITTED root:
+
+```bash
+tar -xzf /path/to/hmr2-logs.tar.gz -C backend/models/hmr2/
+```
+
+Confirm that the file exists at:
+
+```text
+backend/models/hmr2/logs/train/multiruns/hmr2/0/model_config.yaml
+```
+
+### An SMPL or other model file is reported missing
+
+Check the exact path and filename expected by the active configuration/code. Confirm that the file was obtained from an authorized source and that it was extracted to the correct location. Do not substitute a different model variant or rename it unless the application configuration expects that change.
+
+### Supabase upload fails with `Name or service not known`
+
+This indicates that the container could not resolve the Supabase hostname. Test DNS from inside the container and from the host, then check Docker DNS/network access. This is different from an invalid API key or bucket permission error, which normally produces an HTTP response from Supabase.
+
+### VS Code reports missing Python imports
+
+Make sure the VS Code window is connected to the Dev Container and that its Python interpreter is the container interpreter (normally `/usr/local/bin/python`). The host's Python environment is separate from the container's installed packages.
+
+### Python dependencies are missing or inconsistent
+
+Run package checks inside the container:
+
+```bash
+python -m pip list
+python -m pip check
+```
+
+If the Dockerfile or dependency files changed, rebuild the backend image from the FITTED root:
+
+```bash
+docker compose build backend
+docker compose up -d
+```
 
 ## Credits and third-party requirements
 
-FITTED incorporates the customized [4D-Humans / HMR2 repository](https://github.com/eclipse01-oe/4D-Humans), based on the work **Humans in 4D: Reconstructing and Tracking Humans with Transformers** by Shubham Goel, Georgios Pavlakos, Jathushan Rajasegaran, Angjoo Kanazawa, and Jitendra Malik.
+FITTED incorporates the customized [4D-Humans / HMR2 repository](https://github.com/eclipse01-oe/4D-Humans), based on **Humans in 4D: Reconstructing and Tracking Humans with Transformers** by Shubham Goel, Georgios Pavlakos, Jathushan Rajasegaran, Angjoo Kanazawa, and Jitendra Malik.
 
-The original project acknowledges work from ProHMR, SPIN, SMPLify-X, HMR, ViTPose, and Detectron2, and provides the following citation for the 4D-Humans paper:
+The original project acknowledges work from ProHMR, SPIN, SMPLify-X, HMR, ViTPose, and Detectron2. The 4D-Humans paper citation is:
 
 ```bibtex
 @inproceedings{goel2023humans,
@@ -360,8 +456,8 @@ The original project acknowledges work from ProHMR, SPIN, SMPLify-X, HMR, ViTPos
 }
 ```
 
-Please consult the licences and terms for FITTED, the HMR2 code, SMPL, pretrained checkpoints, and all other third-party components before redistribution or commercial use. Access to a model file does not automatically grant permission to redistribute it.
+Review the licences and terms for FITTED, HMR2, SMPL, pretrained checkpoints, datasets, and all other third-party components before redistribution or commercial use. Access to a model file does not automatically grant permission to redistribute it.
 
 ---
 
-**Maintainer note:** Before treating this README as a complete onboarding guide, publish the model download links, confirm which MediaPipe model and garment-segmentation implementation are active, verify the clean-install Python/dependency versions, and add the actual FITTED backend/frontend/Blender run commands.
+**Maintainer checklist:** Add the current Google Drive share link for `hmr2-logs.tar.gz`; publish approved download locations and checksums for FITTED-specific model weights; confirm the exact SMPL file(s) and path required by the active HMR2 configuration; and keep this README in sync when model assets, dependencies, or runtime commands change.
