@@ -190,7 +190,7 @@ The HMR2 submodule's own README describes two categories of assets: model checkp
 
 ### HMR2 checkpoints logs and cache
 
-Download the logs from your drive:
+Download the logs from your drive and extract.
 save it to `backend/models/hmr2/`
 
 ### SMPL neutral body model
