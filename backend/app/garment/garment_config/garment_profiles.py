@@ -42,7 +42,7 @@ def _panels(
 def _view_mappings(
     garmentiq_class: str,
     view: GarmentView,
-    mappings: tuple[tuple[int, str, str | None], ...],
+    mappings: tuple[tuple[int, str | None, str | None], ...],
 ) -> tuple[LandmarkMapping, ...]:
     """
     Build mappings for one specific image view.
@@ -81,7 +81,7 @@ def _view_mappings(
 
 def _both_view_mappings(
     garmentiq_class: str,
-    mappings: tuple[tuple[int, str, str | None], ...],
+    mappings: tuple[tuple[int, str | None, str | None], ...],
 ) -> tuple[LandmarkMapping, ...]:
     """
     Register the same semantic mapping for both image views.
@@ -203,11 +203,35 @@ _VEST_MAPPINGS = (
 )
 
 _SHORT_SLEEVE_TOP_MAPPINGS = (
+    # Neckline / collar boundary, from the wearer's left to right.
+    (1, None, "collar_center_outer"),
     (2, "neck_left_outer", "collar_l"),
+    (3, None, "collar_l_inner"),
+    (4, None, "collar_center_inner"),
+    (5, None, "collar_r_inner"),
+    (6, None, "collar_r"),
+
+    # Shoulder and sleeve boundaries.
     (7, "shoulder_left_top", "shoulder_l"),
+    (8, None, "sleeve_l_outer_edge_mid"),
+    (9, None, "cuff_l"),
+    (10, None, "cuff_l_inner"),
+    (11, None, "sleeve_l_inner_edge"),
     (12, "armpit_left", "armpit_l"),
+    (13, None, "side_seam_l_upper"),
+    (14, None, "side_seam_l_mid"),
+
+    # Bottom hem and the wearer's right side.
+    (15, None, "hem_l_corner"),
+    (16, None, "hem_center"),
+    (17, None, "hem_r_corner"),
+    (18, None, "side_seam_r_mid"),
+    (19, None, "side_seam_r_upper"),
     (20, "armpit_right", "armpit_r"),
+    (21, None, "sleeve_r_inner_edge"),
+    (22, None, "cuff_r_inner"),
     (23, "cuff_right_outer", "cuff_r"),
+    (24, None, "sleeve_r_outer_edge_mid"),
     (25, "shoulder_right_top", "shoulder_r"),
 )
 
@@ -326,16 +350,31 @@ SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
     garmentiq_classes=("short sleeve top",),
     landmark_names=(
-        "shoulder_l",
+        "collar_center_outer",
         "collar_l",
+        "collar_l_inner",
+        "collar_center_inner",
+        "collar_r_inner",
         "collar_r",
-        "shoulder_r",
-        "cuff_r",
-        "armpit_r",
-        "hem_r",
-        "hem_l",
-        "armpit_l",
+        "shoulder_l",
+        "sleeve_l_outer_edge_mid",
         "cuff_l",
+        "cuff_l_inner",
+        "sleeve_l_inner_edge",
+        "armpit_l",
+        "side_seam_l_upper",
+        "side_seam_l_mid",
+        "hem_l_corner",
+        "hem_center",
+        "hem_r_corner",
+        "side_seam_r_mid",
+        "side_seam_r_upper",
+        "armpit_r",
+        "sleeve_r_inner_edge",
+        "cuff_r_inner",
+        "cuff_r",
+        "sleeve_r_outer_edge_mid",
+        "shoulder_r",
     ),
     landmark_mappings=_both_view_mappings(
         "short sleeve top",
