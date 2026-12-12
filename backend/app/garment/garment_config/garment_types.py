@@ -171,7 +171,7 @@ class GarmentProfile:
     """
 
     name: str
-    garmentiq_classes: tuple[str, ...]
+    garmentiq_class: str | None
     panels: tuple[PanelDefinition, ...]
     landmark_mappings: tuple[LandmarkMapping, ...]
     seams: tuple[tuple[Edge, Edge], ...]
