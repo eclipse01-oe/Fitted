@@ -55,7 +55,7 @@ class CreateGarment:
     ) -> GarmentInstance:
         """Create and return a prepared garment instance."""
 
-        profile, garmentiq_class = get_garment_profile(profile_name)
+        profile = get_garment_profile(profile_name)
 
         garment_input = GarmentInput(
             images=GarmentImages(
@@ -82,7 +82,7 @@ class CreateGarment:
         front_result = create_panel(
             image=garment_input.images.front,
             view="front",
-            garment_class=garment_input.garmentiq_class,
+            garment_class=garmentiq_class,
             landmark_service=self.landmark_service,
             **self._panel_output_options(garment_id, timestamp, "front"),
             max_width=self.max_width,
@@ -91,7 +91,7 @@ class CreateGarment:
         back_result = create_panel(
             image=garment_input.images.back,
             view="back",
-            garment_class=garment_input.garmentiq_class,
+            garment_class=garmentiq_class,
             landmark_service=self.landmark_service,
             **self._panel_output_options(garment_id, timestamp, "back"),
             max_width=self.max_width,
