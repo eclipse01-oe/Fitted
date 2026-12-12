@@ -1,4 +1,6 @@
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from app.config.settings import root_path
 from app.garment.landmark.landmark_service import GarmentLandmarkService
@@ -7,10 +9,84 @@ from app.garment.pattern.image_guided_pattern import ImageGuidedPatternGenerator
 
 
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
+IMAGE_PATH = root_path / "images" / "reference"
 
-IMAGE_PATH = Path("/workspace/backend/images/")
-FRONT_IMAGE = IMAGE_PATH / "short_sleeve_top_front.png"
-BACK_IMAGE = IMAGE_PATH / "short_sleeve_top_back.png"
+# Matched front/back photos of the same Printstar 00095-CVE T-shirt.
+# Source and measurement provenance are documented in:
+# images/printstar_00095_cve_reference.md
+REFERENCE_IMAGES = {
+    "front": {
+        "path": IMAGE_PATH / "printstar_00095_cve_front.jpg",
+        "url": (
+            "https://kyoyupublish-onde.com/wp/wp-content/themes/"
+            "welcart_basic-child/images/page/goods/original-tshirts/"
+            "printstar-00095/slide_img_01.jpg"
+        ),
+    },
+    "back": {
+        "path": IMAGE_PATH / "printstar_00095_cve_back.jpg",
+        "url": (
+            "https://kyoyupublish-onde.com/wp/wp-content/themes/"
+            "welcart_basic-child/images/page/goods/original-tshirts/"
+            "printstar-00095/slide_img_03.jpg"
+        ),
+    },
+}
+
+# Printstar 00095-CVE, size L:
+# - Flat body width (half chest): 55 cm
+# - Full chest circumference used by this calibration: 55 * 2 = 110 cm
+# - Body length: 74 cm
+# The product listing does not identify the size worn in the photos, so this
+# is a nominal reference fixture rather than a ground-truth photo calibration.
+REFERENCE_MEASUREMENTS_CM = {
+    "chest": 110.0,
+    "length": 74.0,
+}
+
+
+def ensure_reference_image(path: Path, url: str) -> Path:
+    """Download a reference image only when a valid local copy is absent."""
+
+    if path.is_file():
+        with path.open("rb") as image_file:
+            if image_file.read(2) == b"\\xff\\xd8":
+                return path
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    request = Request(
+        url,
+        headers={"User-Agent": "FITTED development calibration test"},
+    )
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            image_bytes = response.read()
+    except URLError as exc:
+        raise RuntimeError(
+            f"Could not download the Printstar reference image from {url}. "
+            "Check the network connection and try again."
+        ) from exc
+
+    if not image_bytes.startswith(b"\\xff\\xd8"):
+        raise ValueError(
+            f"The reference image URL did not return a JPEG image: {url}"
+        )
+
+    temporary_path = path.with_suffix(path.suffix + ".tmp")
+    temporary_path.write_bytes(image_bytes)
+    temporary_path.replace(path)
+    return path
+
+
+FRONT_IMAGE = ensure_reference_image(
+    REFERENCE_IMAGES["front"]["path"],
+    REFERENCE_IMAGES["front"]["url"],
+)
+BACK_IMAGE = ensure_reference_image(
+    REFERENCE_IMAGES["back"]["path"],
+    REFERENCE_IMAGES["back"]["url"],
+)
 
 landmark_service = GarmentLandmarkService(MODEL_PATH)
 
@@ -23,23 +99,26 @@ instance = creator.create(
     front_image=FRONT_IMAGE,
     back_image=BACK_IMAGE,
     profile_name="short_sleeve_shirt",
-    measurements={
-        # Arbitrary development values; replace with measured garment values
-        # when validating physical accuracy.
-        "chest": 96.0,
-        "waist": 88.0,
-        "length": 65.0,
-    },
+    measurements=REFERENCE_MEASUREMENTS_CM,
     measurement_unit="cm",
 )
 
 print("Garment created:", instance.id)
 print("Profile:", instance.profile.name)
 print("GarmentIQ class:", instance.garmentiq_class)
-print("Measurements:", instance.measurements)
+print("Reference garment: Printstar 00095-CVE, size L")
+print("Reference measurements:", REFERENCE_MEASUREMENTS_CM)
+print(
+    "Source size-chart values: flat body width 55 cm, body length 74 cm, "
+    "shoulder width 50 cm, sleeve length 22 cm"
+)
+print(
+    "Note: chest circumference is derived as 2 x flat body width; "
+    "the size worn in the product photos is not specified."
+)
 
 for view, panel in instance.panels.items():
-    print(f"\n{view.upper()} PANEL")
+    print(f"\\n{view.upper()} PANEL")
     print("Mask shape:", panel.boundary.mask.shape)
     print("Components:", len(panel.boundary.components))
     print("Detected landmarks:", panel.landmark_detection["landmark_count"])
@@ -61,7 +140,7 @@ for view, panel in instance.panels.items():
 pattern_generator = ImageGuidedPatternGenerator()
 calibration = pattern_generator.calibrate(instance)
 
-print("\nPATTERN CALIBRATION")
+print("\\nPATTERN CALIBRATION")
 print(f"Target chest circumference: {calibration.chest_target_cm:.2f} cm")
 print(f"Target garment length: {calibration.length_target_cm:.2f} cm")
 print(f"Combined front/back armpit span: {calibration.total_chest_pixel_width:.2f} px")
@@ -73,7 +152,7 @@ print(
 
 for view in ("front", "back"):
     result = getattr(calibration, view)
-    print(f"\n{view.upper()} CALIBRATION")
+    print(f"\\n{view.upper()} CALIBRATION")
     print(f"Armpit span: {result.chest_pixel_width:.2f} px")
     print(f"Shoulder-to-hem height: {result.body_pixel_length:.2f} px")
     print(f"Calibrated flat width: {result.width_cm:.2f} cm")
@@ -86,7 +165,7 @@ for view in ("front", "back"):
     )
 
 pattern = pattern_generator.generate(instance)
-print("\nGENERATED PATTERN")
+print("\\nGENERATED PATTERN")
 print("Pieces:", len(pattern.pieces))
 print("Seams:", len(pattern.seams))
 print("Openings:", len(pattern.openings))
