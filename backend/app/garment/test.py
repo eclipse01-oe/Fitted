@@ -32,7 +32,7 @@ REFERENCE_IMAGES = {
     },
 }
 
-# Printstar 00095-CVE, size L:
+# Printstar 00095-CVE, size-L chart values:
 # - Flat body width (half chest): 55 cm
 # - Full chest circumference used by this calibration: 55 * 2 = 110 cm
 # - Body length: 74 cm
@@ -105,7 +105,8 @@ instance = creator.create(
 print("Garment created:", instance.id)
 print("Profile:", instance.profile.name)
 print("GarmentIQ class:", instance.garmentiq_class)
-print("Reference garment: Printstar 00095-CVE, size L")
+print("Reference product: Printstar 00095-CVE")
+print("Measurement chart size: L")
 print("Reference measurements:", REFERENCE_MEASUREMENTS_CM)
 print(
     "Source size-chart values: flat body width 55 cm, body length 74 cm, "
