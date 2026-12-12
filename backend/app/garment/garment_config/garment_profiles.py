@@ -203,12 +203,14 @@ _VEST_MAPPINGS = (
 )
 
 _SHORT_SLEEVE_TOP_MAPPINGS = (
-    # Neckline / collar boundary, from the wearer's left to right.
+    # Neckline / collar boundary anchors.
     (1, None, "collar_center_outer"),
     (2, "neck_left_outer", "collar_l"),
-    (3, None, "collar_l_inner"),
+    # This inner-neck pair is named neutrally: its left/right correspondence
+    # is not consistent enough across the inspected front/back samples.
+    (3, None, "collar_inner_edge_anchor_1"),
     (4, None, "collar_center_inner"),
-    (5, None, "collar_r_inner"),
+    (5, None, "collar_inner_edge_anchor_2"),
     (6, None, "collar_r"),
 
     # Shoulder and sleeve boundaries.
@@ -352,9 +354,9 @@ SHORT_SLEEVE_SHIRT = _profile(
     landmark_names=(
         "collar_center_outer",
         "collar_l",
-        "collar_l_inner",
+        "collar_inner_edge_anchor_1",
         "collar_center_inner",
-        "collar_r_inner",
+        "collar_inner_edge_anchor_2",
         "collar_r",
         "shoulder_l",
         "sleeve_l_outer_edge_mid",
