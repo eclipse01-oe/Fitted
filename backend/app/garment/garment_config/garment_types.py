@@ -163,7 +163,8 @@ class GarmentProfile:
 
     This describes how a garment is represented and assembled,
     independently of the actual coordinates detected for
-    an individual garment image.
+    an individual garment image. The selected GarmentIQ detector
+    class is stored here so callers only need to select a profile.
 
     Openings are stored separately for the front and back panels.
     An opening around the garment may therefore be represented by
