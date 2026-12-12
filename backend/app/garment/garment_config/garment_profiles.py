@@ -25,15 +25,15 @@ from .garmentiq_landmark_profile import (
 )
 
 
-UPPER_BODY_SEGMENTATION = SegmentationConfig(
+UPPER_CLOTHING_SEGMENTATION = SegmentationConfig(
     model="u2net_cloth_seg",
     cloth_category="upper",
 )
-LOWER_BODY_SEGMENTATION = SegmentationConfig(
+LOWER_CLOTHING_SEGMENTATION = SegmentationConfig(
     model="u2net_cloth_seg",
     cloth_category="lower",
 )
-FULL_BODY_SEGMENTATION = SegmentationConfig(
+FULL_BODY_CLOTHING_SEGMENTATION = SegmentationConfig(
     model="u2net_cloth_seg",
     cloth_category="full",
 )
@@ -212,7 +212,7 @@ def _profile(
 
 SLEEVELESS_SHIRT = _profile(
     name="sleeveless_shirt",
-    segmentation=UPPER_BODY_SEGMENTATION,
+    segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="vest",
     landmark_names=(
         "shoulder_l",
@@ -251,7 +251,7 @@ SLEEVELESS_SHIRT = _profile(
 
 SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
-    segmentation=UPPER_BODY_SEGMENTATION,
+    segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="short sleeve top",
     landmark_names=(
         "collar_center_outer",
@@ -315,7 +315,7 @@ SHORT_SLEEVE_SHIRT = _profile(
 
 LONG_SLEEVE_SHIRT = _profile(
     name="long_sleeve_shirt",
-    segmentation=UPPER_BODY_SEGMENTATION,
+    segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="long sleeve top",
     landmark_names=(
         "shoulder_l",
@@ -388,7 +388,7 @@ _GOWN_OPENINGS = (
 
 SLEEVELESS_GOWN = _profile(
     name="sleeveless_gown",
-    segmentation=FULL_BODY_SEGMENTATION,
+    segmentation=FULL_BODY_CLOTHING_SEGMENTATION,
     garmentiq_class="vest dress",
     landmark_names=_GOWN_LANDMARK_NAMES,
     landmark_mappings=_both_view_mappings("vest dress", _VEST_DRESS_MAPPINGS),
@@ -400,7 +400,7 @@ SLEEVELESS_GOWN = _profile(
 
 SHORT_SLEEVE_GOWN = _profile(
     name="short_sleeve_gown",
-    segmentation=FULL_BODY_SEGMENTATION,
+    segmentation=FULL_BODY_CLOTHING_SEGMENTATION,
     garmentiq_class="short sleeve dress",
     landmark_names=_GOWN_LANDMARK_NAMES,
     landmark_mappings=_both_view_mappings(
@@ -415,7 +415,7 @@ SHORT_SLEEVE_GOWN = _profile(
 
 LONG_SLEEVE_GOWN = _profile(
     name="long_sleeve_gown",
-    segmentation=FULL_BODY_SEGMENTATION,
+    segmentation=FULL_BODY_CLOTHING_SEGMENTATION,
     garmentiq_class="long sleeve dress",
     landmark_names=_GOWN_LANDMARK_NAMES,
     landmark_mappings=_both_view_mappings(
@@ -430,7 +430,7 @@ LONG_SLEEVE_GOWN = _profile(
 
 SHORT_SLEEVE_JACKET = _profile(
     name="short_sleeve_jacket",
-    segmentation=UPPER_BODY_SEGMENTATION,
+    segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="short sleeve top",
     landmark_names=SHORT_SLEEVE_SHIRT.panels[0].landmark_names,
     landmark_mappings=_both_view_mappings(
@@ -460,7 +460,7 @@ SHORT_SLEEVE_JACKET = _profile(
 
 LONG_SLEEVE_JACKET = _profile(
     name="long_sleeve_jacket",
-    segmentation=UPPER_BODY_SEGMENTATION,
+    segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="long sleeve top",
     landmark_names=LONG_SLEEVE_SHIRT.panels[0].landmark_names,
     landmark_mappings=_both_view_mappings(
@@ -484,7 +484,7 @@ LONG_SLEEVE_JACKET = _profile(
 
 SKIRT = _profile(
     name="skirt",
-    segmentation=LOWER_BODY_SEGMENTATION,
+    segmentation=LOWER_CLOTHING_SEGMENTATION,
     garmentiq_class="skirt",
     landmark_names=(
         "waist_l",
@@ -513,7 +513,7 @@ SKIRT = _profile(
 
 TROUSERS = _profile(
     name="trousers",
-    segmentation=LOWER_BODY_SEGMENTATION,
+    segmentation=LOWER_CLOTHING_SEGMENTATION,
     garmentiq_class="trousers",
     landmark_names=(
         "waist_l",
@@ -551,7 +551,7 @@ TROUSERS = _profile(
 
 SHORTS = _profile(
     name="shorts",
-    segmentation=LOWER_BODY_SEGMENTATION,
+    segmentation=LOWER_CLOTHING_SEGMENTATION,
     garmentiq_class="shorts",
     landmark_names=(
         "waist_l",
@@ -589,7 +589,7 @@ SHORTS = _profile(
 
 SHORTS_3_4 = _profile(
     name="shorts_3_4",
-    segmentation=LOWER_BODY_SEGMENTATION,
+    segmentation=LOWER_CLOTHING_SEGMENTATION,
     # GarmentIQ's shorts class is not yet a verified
     # one-to-one match for this separate FITTED profile.
     garmentiq_class=None,
