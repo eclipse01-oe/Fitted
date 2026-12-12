@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, TypeAlias
 
@@ -8,6 +8,36 @@ import numpy as np
 ImageInput: TypeAlias = str | Path | bytes | np.ndarray
 
 GarmentView = Literal["front", "back"]
+ClothCategory = Literal["upper", "lower", "full"]
+
+
+@dataclass(frozen=True)
+class SegmentationConfig:
+    """Model and optional clothing class used to extract an image mask.
+
+    ``u2net_cloth_seg`` requires one clothing category. Human segmentation
+    uses a separate model and therefore does not accept ``cloth_category``.
+    Other rembg models can be selected by their registered model name.
+    """
+
+    model: str = "u2netp"
+    cloth_category: ClothCategory | None = None
+
+    def __post_init__(self) -> None:
+        if not self.model.strip():
+            raise ValueError("Segmentation model must not be empty.")
+
+        if self.model == "u2net_cloth_seg":
+            if self.cloth_category not in ("upper", "lower", "full"):
+                raise ValueError(
+                    "u2net_cloth_seg requires cloth_category to be "
+                    "'upper', 'lower', or 'full'."
+                )
+        elif self.cloth_category is not None:
+            raise ValueError(
+                "cloth_category can only be set when model='u2net_cloth_seg'."
+            )
+
 
 MappingStatus = Literal[
     "candidate",
@@ -179,6 +209,7 @@ class GarmentProfile:
     front_openings: tuple[Edge, ...]
     back_openings: tuple[Edge, ...]
     mapping_status: MappingStatus = "candidate"
+    segmentation: SegmentationConfig = field(default_factory=SegmentationConfig)
 
 
 @dataclass

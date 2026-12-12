@@ -6,7 +6,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..garment_config.garment_types import ImageInput
+from ..garment_config.garment_types import ImageInput, SegmentationConfig
 from ..garment_utils.garment_img_preprocessing import handle_img_types, process_garment_img
 
 
@@ -144,6 +144,7 @@ def boundary_segments(
     min_component_area: float = 1000.0,
     min_hole_area: float = 25.0,
     max_width: int | None = 1000,
+    segmentation: SegmentationConfig = SegmentationConfig(),
     save_cutout_path: str | Path | None = None,
     save_mask_path: str | Path | None = None,
     save_visualization_path: str | Path | None = None,
@@ -163,6 +164,7 @@ def boundary_segments(
             measured in pixels in the processed image.
         min_hole_area: Ignore enclosed holes smaller than this area.
         max_width: Maximum inference width. Use ``None`` to avoid resizing.
+        segmentation: rembg model and optional clothing category.
         save_cutout_path: Optional destination for the transparent BGRA PNG.
         save_mask_path: Optional destination for the binary silhouette mask.
         save_visualization_path: Optional destination for a contour preview.
@@ -193,6 +195,7 @@ def boundary_segments(
         original_bgr,
         save_path=save_cutout_path,
         max_width=max_width,
+        segmentation=segmentation,
     )
 
     processed_height, processed_width = bgra.shape[:2]

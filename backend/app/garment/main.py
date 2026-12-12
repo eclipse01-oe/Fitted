@@ -86,6 +86,7 @@ class CreateGarment:
             landmark_service=self.landmark_service,
             **self._panel_output_options(garment_id, timestamp, "front"),
             max_width=self.max_width,
+            segmentation=profile.segmentation,
         )
 
         back_result = create_panel(
@@ -95,6 +96,7 @@ class CreateGarment:
             landmark_service=self.landmark_service,
             **self._panel_output_options(garment_id, timestamp, "back"),
             max_width=self.max_width,
+            segmentation=profile.segmentation,
         )
 
         panels: dict[GarmentView, GarmentPanelInstance] = {

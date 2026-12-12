@@ -2,18 +2,18 @@ from __future__ import annotations
 
 from pathlib import Path
 from threading import Lock
+from typing import Any
 
 import cv2
 import numpy as np
 from rembg import new_session, remove
 
-from ..garment_config.garment_types import ImageInput
+from ..garment_config.garment_types import ImageInput, SegmentationConfig
 
 
 MAX_WIDTH = 1000
-REMBG_MODEL = "u2netp"
 
-_SESSION = None
+_SESSIONS: dict[str, Any] = {}
 _SESSION_LOCK = Lock()
 
 
@@ -54,17 +54,15 @@ def handle_img_types(image: ImageInput) -> np.ndarray:
     return np.ascontiguousarray(img)
 
 
-def _get_rembg_session():
-    """Create the background-removal session once per process."""
+def _get_rembg_session(model: str):
+    """Reuse one rembg session per model for the lifetime of the process."""
 
-    global _SESSION
-
-    if _SESSION is None:
+    if model not in _SESSIONS:
         with _SESSION_LOCK:
-            if _SESSION is None:
-                _SESSION = new_session(REMBG_MODEL)
+            if model not in _SESSIONS:
+                _SESSIONS[model] = new_session(model)
 
-    return _SESSION
+    return _SESSIONS[model]
 
 
 def process_garment_img(
@@ -72,6 +70,7 @@ def process_garment_img(
     save_path: str | Path | None = None,
     *,
     max_width: int | None = MAX_WIDTH,
+    segmentation: SegmentationConfig = SegmentationConfig(),
 ) -> np.ndarray:
     """Remove the background and return a BGRA image.
 
@@ -80,6 +79,7 @@ def process_garment_img(
         save_path: Optional path for saving the transparent PNG.
         max_width: Resize images wider than this value before inference.
             Set to ``None`` to preserve the input dimensions.
+        segmentation: rembg model and, for cloth parsing, target clothing class.
 
     Returns:
         A uint8 OpenCV BGRA array. The alpha channel contains the foreground
@@ -109,7 +109,15 @@ def process_garment_img(
 
     # rembg interprets NumPy image arrays as RGB, whereas OpenCV loads BGR.
     rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-    cutout_rgba = remove(rgb, session=_get_rembg_session())
+    rembg_options = {}
+    if segmentation.model == "u2net_cloth_seg":
+        rembg_options["cloth_category"] = segmentation.cloth_category
+
+    cutout_rgba = remove(
+        rgb,
+        session=_get_rembg_session(segmentation.model),
+        **rembg_options,
+    )
 
     if not isinstance(cutout_rgba, np.ndarray):
         cutout_rgba = np.asarray(cutout_rgba)

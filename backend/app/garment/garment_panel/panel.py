@@ -5,7 +5,11 @@ from typing import Any
 
 import cv2
 
-from ..garment_config.garment_types import GarmentView, ImageInput
+from ..garment_config.garment_types import (
+    GarmentView,
+    ImageInput,
+    SegmentationConfig,
+)
 from ..landmark.landmark_service import GarmentLandmarkService
 from .boundary_seg import GarmentBoundaryResult, boundary_segments
 
@@ -75,6 +79,7 @@ def create_panel(
     save_visualization_path: str | Path | None = None,
     save_landmark_visualization_path: str | Path | None = None,
     max_width: int | None = 1000,
+    segmentation: SegmentationConfig = SegmentationConfig(),
 ) -> dict[str, Any]:
     """Prepare one garment view for later panel-boundary reconstruction."""
 
@@ -87,6 +92,7 @@ def create_panel(
         save_cutout_path=save_path,
         save_mask_path=save_mask_path,
         save_visualization_path=save_visualization_path,
+        segmentation=segmentation,
     )
 
     landmark_detection = landmark_service.detect(
