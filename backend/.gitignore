@@ -44,3 +44,7 @@ Thumbs.db
 /models/mediapose_model/*.task
 /Screenshots/
 /models/
+
+# Downloaded Printstar reference-test photos
+/images/reference/printstar_00095_cve_*.jpg
+/images/reference/printstar_00095_cve_*.jpg.tmp
