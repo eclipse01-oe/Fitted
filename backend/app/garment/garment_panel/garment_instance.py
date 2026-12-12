@@ -29,22 +29,19 @@ class GarmentImages:
 class GarmentInput:
     """User-provided data required to prepare a garment instance.
 
-    `profile` is the reusable construction definition. `garmentiq_class`
-    selects the GarmentIQ detector class used for both supplied views.
+    `profile` is the reusable construction definition and contains
+    the GarmentIQ detector class selected for both supplied views.
     """
 
     images: GarmentImages
     profile: GarmentProfile
-    garmentiq_class: str | None
     measurements: dict[str, float] = field(default_factory=dict)
     measurement_unit: MeasurementUnit = "cm"
 
     def __post_init__(self) -> None:
-        if self.garmentiq_class not in self.profile.garmentiq_classes:
+        if self.profile.garmentiq_class is None:
             raise ValueError(
-                f"GarmentIQ class '{self.garmentiq_class}' is not supported "
-                f"by profile '{self.profile.name}'. Supported classes: "
-                f"{self.profile.garmentiq_classes}."
+                f"Profile '{self.profile.name}' has no supported GarmentIQ class."
             )
 
         if self.profile.mapping_status == "unsupported":
@@ -139,7 +136,6 @@ class GarmentInstance:
 
     id: str
     profile: GarmentProfile
-    garmentiq_class: str
     panels: dict[GarmentView, GarmentPanelInstance]
     measurements: dict[str, float] = field(default_factory=dict)
     measurement_unit: MeasurementUnit = "cm"
@@ -151,10 +147,14 @@ class GarmentInstance:
     status: str = "prepared"
 
     def __post_init__(self) -> None:
-        if self.garmentiq_class not in self.profile.garmentiq_classes:
+        if self.profile.garmentiq_class is None:
             raise ValueError(
-                f"GarmentIQ class '{self.garmentiq_class}' is not supported "
-                f"by profile '{self.profile.name}'."
+                f"Profile '{self.profile.name}' has no supported GarmentIQ class."
+            )
+
+        if self.profile.mapping_status == "unsupported":
+            raise ValueError(
+                f"Profile '{self.profile.name}' is currently marked unsupported."
             )
 
         required_views = {"front", "back"}
@@ -174,6 +174,17 @@ class GarmentInstance:
             raise ValueError(
                 f"Unsupported measurement unit: {self.measurement_unit}"
             )
+
+    @property
+    def garmentiq_class(self) -> str:
+        """Return the detector class configured by this garment's profile."""
+
+        garmentiq_class = self.profile.garmentiq_class
+        if garmentiq_class is None:
+            raise ValueError(
+                f"Profile '{self.profile.name}' has no supported GarmentIQ class."
+            )
+        return garmentiq_class
 
     @classmethod
     def new_id(cls) -> str:
