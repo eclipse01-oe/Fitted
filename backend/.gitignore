@@ -10,18 +10,20 @@ __pycache__/
 .mypy_cache/
 
 # Generated FITTED data
-/metadata/
-/image/blender/
-/image/garments/
-/image/mannequin/
-/app/image/blender/
-/app/image/garments/
-/app/image/mannequin/
+# /metadata/
+# /image/blender/
+# /image/garments/
+# /image/mannequin/
+# /app/image/blender/
+# /app/image/garments/
+# /app/image/mannequin/
 
 # Virtual environments
 /fitted_venv/
 /venv/
 /.venv/
+/.venv-garmentiq/
+
 
 # Environment variables
 .env
@@ -41,3 +43,4 @@ Thumbs.db
 /models/garment_segmentation/model.safetensors
 /models/mediapose_model/*.task
 /Screenshots/
+/models/
