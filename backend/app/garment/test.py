@@ -1,5 +1,4 @@
 from pathlib import Path
-from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from app.config.settings import root_path
@@ -13,7 +12,7 @@ IMAGE_PATH = root_path / "images" / "reference"
 
 # Matched front/back photos of the same Printstar 00095-CVE T-shirt.
 # Source and measurement provenance are documented in:
-# images/printstar_00095_cve_reference.md
+# images/reference/printstar_00095_cve_reference.md
 REFERENCE_IMAGES = {
     "front": {
         "path": IMAGE_PATH / "printstar_00095_cve_front.jpg",
@@ -62,7 +61,7 @@ def ensure_reference_image(path: Path, url: str) -> Path:
     try:
         with urlopen(request, timeout=30) as response:
             image_bytes = response.read()
-    except URLError as exc:
+    except OSError as exc:
         raise RuntimeError(
             f"Could not download the Printstar reference image from {url}. "
             "Check the network connection and try again."
@@ -143,7 +142,10 @@ calibration = pattern_generator.calibrate(instance)
 print("\nPATTERN CALIBRATION")
 print(f"Target chest circumference: {calibration.chest_target_cm:.2f} cm")
 print(f"Target garment length: {calibration.length_target_cm:.2f} cm")
-print(f"Combined front/back armpit span: {calibration.total_chest_pixel_width:.2f} px")
+print(
+    "Combined front/back armpit span: "
+    f"{calibration.total_chest_pixel_width:.2f} px"
+)
 print(f"Shared scale: {calibration.scale_cm_per_pixel:.6f} cm/px")
 print(
     "Calibrated chest circumference: "
