@@ -32,6 +32,7 @@ instance = creator.create(
 
 print("Garment created:", instance.id)
 print("Profile:", instance.profile.name)
+print("GarmentIQ class:", instance.garmentiq_class)
 print("Measurements:", instance.measurements)
 
 for view, panel in instance.panels.items():
