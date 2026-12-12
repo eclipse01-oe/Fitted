@@ -50,7 +50,7 @@ def ensure_reference_image(path: Path, url: str) -> Path:
 
     if path.is_file():
         with path.open("rb") as image_file:
-            if image_file.read(2) == b"\\xff\\xd8":
+            if image_file.read(2) == b"\xff\xd8":
                 return path
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ def ensure_reference_image(path: Path, url: str) -> Path:
             "Check the network connection and try again."
         ) from exc
 
-    if not image_bytes.startswith(b"\\xff\\xd8"):
+    if not image_bytes.startswith(b"\xff\xd8"):
         raise ValueError(
             f"The reference image URL did not return a JPEG image: {url}"
         )
@@ -118,7 +118,7 @@ print(
 )
 
 for view, panel in instance.panels.items():
-    print(f"\\n{view.upper()} PANEL")
+    print(f"\n{view.upper()} PANEL")
     print("Mask shape:", panel.boundary.mask.shape)
     print("Components:", len(panel.boundary.components))
     print("Detected landmarks:", panel.landmark_detection["landmark_count"])
@@ -140,7 +140,7 @@ for view, panel in instance.panels.items():
 pattern_generator = ImageGuidedPatternGenerator()
 calibration = pattern_generator.calibrate(instance)
 
-print("\\nPATTERN CALIBRATION")
+print("\nPATTERN CALIBRATION")
 print(f"Target chest circumference: {calibration.chest_target_cm:.2f} cm")
 print(f"Target garment length: {calibration.length_target_cm:.2f} cm")
 print(f"Combined front/back armpit span: {calibration.total_chest_pixel_width:.2f} px")
@@ -152,7 +152,7 @@ print(
 
 for view in ("front", "back"):
     result = getattr(calibration, view)
-    print(f"\\n{view.upper()} CALIBRATION")
+    print(f"\n{view.upper()} CALIBRATION")
     print(f"Armpit span: {result.chest_pixel_width:.2f} px")
     print(f"Shoulder-to-hem height: {result.body_pixel_length:.2f} px")
     print(f"Calibrated flat width: {result.width_cm:.2f} cm")
@@ -165,7 +165,7 @@ for view in ("front", "back"):
     )
 
 pattern = pattern_generator.generate(instance)
-print("\\nGENERATED PATTERN")
+print("\nGENERATED PATTERN")
 print("Pieces:", len(pattern.pieces))
 print("Seams:", len(pattern.seams))
 print("Openings:", len(pattern.openings))
