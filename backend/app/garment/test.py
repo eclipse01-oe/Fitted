@@ -8,8 +8,8 @@ from app.garment.main import CreateGarment
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
 
 IMAGE_PATH = Path("/workspace/backend/images/")
-FRONT_IMAGE = IMAGE_PATH / "short_sleeve_top_example2_front.png"
-BACK_IMAGE = IMAGE_PATH / "short_sleeve_top_example2_back.png"
+FRONT_IMAGE = IMAGE_PATH / "short_sleeve_top_front.png"
+BACK_IMAGE = IMAGE_PATH / "short_sleeve_top_back.png"
 
 landmark_service = GarmentLandmarkService(MODEL_PATH)
 
