@@ -35,7 +35,7 @@ class GarmentInput:
 
     images: GarmentImages
     profile: GarmentProfile
-    garmentiq_class: str
+    garmentiq_class: str | None
     measurements: dict[str, float] = field(default_factory=dict)
     measurement_unit: MeasurementUnit = "cm"
 

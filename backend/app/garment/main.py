@@ -56,7 +56,7 @@ class CreateGarment:
     ) -> GarmentInstance:
         """Create and return a prepared garment instance."""
 
-        profile = get_garment_profile(profile_name)
+        profile, garmentiq_class = get_garment_profile(profile_name)
 
         garment_input = GarmentInput(
             images=GarmentImages(
