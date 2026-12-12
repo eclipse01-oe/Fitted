@@ -11,6 +11,18 @@ from .garment_types import (
     PanelDefinition,
 )
 
+from .garmentiq_landmark_profile import (
+    _LONG_SLEEVE_DRESS_MAPPINGS,
+    _LONG_SLEEVE_TOP_MAPPINGS,
+    _SHORT_SLEEVE_DRESS_MAPPINGS,
+    _SHORT_SLEEVE_TOP_MAPPINGS,
+    _SHORTS_MAPPINGS,
+    _SKIRT_MAPPINGS,
+    _TROUSERS_MAPPINGS,
+    _VEST_DRESS_MAPPINGS,
+    _VEST_MAPPINGS,
+)
+
 
 def _panels(
     landmark_names: tuple[str, ...],
@@ -156,7 +168,7 @@ def _openings(
 def _profile(
     *,
     name: str,
-    garmentiq_classes: tuple[str, ...],
+    garmentiq_class: str | None,
     landmark_names: tuple[str, ...],
     landmark_mappings: tuple[LandmarkMapping, ...],
     seams: tuple[tuple[Edge, Edge], ...],
@@ -171,7 +183,7 @@ def _profile(
 
     return GarmentProfile(
         name=name,
-        garmentiq_classes=garmentiq_classes,
+        garmentiq_class=garmentiq_class,
         panels=_panels(landmark_names),
         landmark_mappings=landmark_mappings,
         seams=seams,
@@ -183,7 +195,7 @@ def _profile(
 
 SLEEVELESS_SHIRT = _profile(
     name="sleeveless_shirt",
-    garmentiq_classes=("vest",),
+    garmentiq_class="vest",
     landmark_names=(
         "shoulder_l",
         "collar_l",
@@ -221,7 +233,7 @@ SLEEVELESS_SHIRT = _profile(
 
 SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
-    garmentiq_classes=("short sleeve top",),
+    garmentiq_class="short sleeve top",
     landmark_names=(
         "collar_center_outer",
         "collar_l",
@@ -284,7 +296,7 @@ SHORT_SLEEVE_SHIRT = _profile(
 
 LONG_SLEEVE_SHIRT = _profile(
     name="long_sleeve_shirt",
-    garmentiq_classes=("long sleeve top",),
+    garmentiq_class="long sleeve top",
     landmark_names=(
         "shoulder_l",
         "collar_l",
@@ -326,99 +338,128 @@ LONG_SLEEVE_SHIRT = _profile(
 )
 
 
-JACKET = _profile(
-    name="jacket",
-    garmentiq_classes=(),
-    landmark_names=(
-        "shoulder_l",
-        "collar_l",
-        "collar_r",
-        "shoulder_r",
-        "sleeve_cuff_r",
-        "armpit_r",
-        "hem_r",
-        "hem_l",
-        "armpit_l",
-        "sleeve_cuff_l",
-    ),
-    landmark_mappings=(),
-    seams=_paired_seams(
-        ("shoulder_l", "collar_l"),
-        ("collar_r", "shoulder_r"),
-        ("shoulder_l", "sleeve_cuff_l"),
-        ("sleeve_cuff_l", "armpit_l"),
-        ("shoulder_r", "sleeve_cuff_r"),
-        ("sleeve_cuff_r", "armpit_r"),
-        ("armpit_l", "hem_l"),
-        ("armpit_r", "hem_r"),
-    ),
-    front_openings=(
-        ("collar_l", "collar_r"),
-        ("hem_l", "hem_r"),
-        ("shoulder_l", "shoulder_r"),
-    ),
-    back_openings=(
-        ("collar_l", "collar_r"),
-        ("hem_l", "hem_r"),
-        ("shoulder_l", "shoulder_r"),
-    ),
-    mapping_status="unsupported",
+
+
+_GOWN_LANDMARK_NAMES = (
+    "shoulder_l",
+    "collar_l",
+    "collar_r",
+    "shoulder_r",
+    "armpit_r",
+    "waist_r",
+    "hem_r",
+    "hem_l",
+    "waist_l",
+    "armpit_l",
+)
+
+_GOWN_SEAMS = _paired_seams(
+    ("shoulder_l", "collar_l"),
+    ("collar_r", "shoulder_r"),
+    ("armpit_l", "hem_l"),
+    ("armpit_r", "hem_r"),
+)
+
+_GOWN_OPENINGS = (
+    ("collar_l", "collar_r"),
+    ("hem_l", "hem_r"),
 )
 
 
-GOWN = _profile(
-    name="gown",
-    garmentiq_classes=(
-        "vest dress",
+SLEEVELESS_GOWN = _profile(
+    name="sleeveless_gown",
+    garmentiq_class="vest dress",
+    landmark_names=_GOWN_LANDMARK_NAMES,
+    landmark_mappings=_both_view_mappings("vest dress", _VEST_DRESS_MAPPINGS),
+    seams=_GOWN_SEAMS,
+    front_openings=_GOWN_OPENINGS,
+    back_openings=_GOWN_OPENINGS,
+)
+
+
+SHORT_SLEEVE_GOWN = _profile(
+    name="short_sleeve_gown",
+    garmentiq_class="short sleeve dress",
+    landmark_names=_GOWN_LANDMARK_NAMES,
+    landmark_mappings=_both_view_mappings(
         "short sleeve dress",
+        _SHORT_SLEEVE_DRESS_MAPPINGS,
+    ),
+    seams=_GOWN_SEAMS,
+    front_openings=_GOWN_OPENINGS,
+    back_openings=_GOWN_OPENINGS,
+)
+
+
+LONG_SLEEVE_GOWN = _profile(
+    name="long_sleeve_gown",
+    garmentiq_class="long sleeve dress",
+    landmark_names=_GOWN_LANDMARK_NAMES,
+    landmark_mappings=_both_view_mappings(
         "long sleeve dress",
+        _LONG_SLEEVE_DRESS_MAPPINGS,
     ),
-    landmark_names=(
-        "shoulder_l",
-        "collar_l",
-        "collar_r",
-        "shoulder_r",
-        "armpit_r",
-        "waist_r",
-        "hem_r",
-        "hem_l",
-        "waist_l",
-        "armpit_l",
+    seams=_GOWN_SEAMS,
+    front_openings=_GOWN_OPENINGS,
+    back_openings=_GOWN_OPENINGS,
+)
+
+
+SHORT_SLEEVE_JACKET = _profile(
+    name="short_sleeve_jacket",
+    garmentiq_class="short sleeve top",
+    landmark_names=SHORT_SLEEVE_SHIRT.panels[0].landmark_names,
+    landmark_mappings=_both_view_mappings(
+        "short sleeve top",
+        _SHORT_SLEEVE_TOP_MAPPINGS,
     ),
-    landmark_mappings=(
-        *_both_view_mappings(
-            "vest dress",
-            _VEST_DRESS_MAPPINGS,
-        ),
-        *_both_view_mappings(
-            "short sleeve dress",
-            _SHORT_SLEEVE_DRESS_MAPPINGS,
-        ),
-        *_both_view_mappings(
-            "long sleeve dress",
-            _LONG_SLEEVE_DRESS_MAPPINGS,
-        ),
+    seams=SHORT_SLEEVE_SHIRT.seams,
+    front_openings=(
+        ("collar_inner_edge_anchor_1", "collar_center_inner"),
+        ("collar_center_inner", "collar_inner_edge_anchor_2"),
+        ("collar_center_inner", "hem_center"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+        ("cuff_l", "cuff_l_inner"),
+        ("cuff_r_inner", "cuff_r"),
     ),
-    seams=_paired_seams(
-        ("shoulder_l", "collar_l"),
-        ("collar_r", "shoulder_r"),
-        ("armpit_l", "hem_l"),
-        ("armpit_r", "hem_r"),
+    back_openings=(
+        ("collar_inner_edge_anchor_1", "collar_center_inner"),
+        ("collar_center_inner", "collar_inner_edge_anchor_2"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+        ("cuff_l", "cuff_l_inner"),
+        ("cuff_r_inner", "cuff_r"),
     ),
+)
+
+
+LONG_SLEEVE_JACKET = _profile(
+    name="long_sleeve_jacket",
+    garmentiq_class="long sleeve top",
+    landmark_names=LONG_SLEEVE_SHIRT.panels[0].landmark_names,
+    landmark_mappings=_both_view_mappings(
+        "long sleeve top",
+        _LONG_SLEEVE_TOP_MAPPINGS,
+    ),
+    seams=LONG_SLEEVE_SHIRT.seams,
     front_openings=(
         ("collar_l", "collar_r"),
         ("hem_l", "hem_r"),
+        ("cuff_l", "shoulder_l"),
+        ("cuff_r", "shoulder_r"),
     ),
     back_openings=(
         ("collar_l", "collar_r"),
         ("hem_l", "hem_r"),
+        ("cuff_l", "shoulder_l"),
+        ("cuff_r", "shoulder_r"),
     ),
 )
-
 
 SKIRT = _profile(
     name="skirt",
-    garmentiq_classes=("skirt",),
+    garmentiq_class="skirt",
     landmark_names=(
         "waist_l",
         "waist_r",
@@ -446,7 +487,7 @@ SKIRT = _profile(
 
 TROUSERS = _profile(
     name="trousers",
-    garmentiq_classes=("trousers",),
+    garmentiq_class="trousers",
     landmark_names=(
         "waist_l",
         "waist_r",
@@ -483,7 +524,7 @@ TROUSERS = _profile(
 
 SHORTS = _profile(
     name="shorts",
-    garmentiq_classes=("shorts",),
+    garmentiq_class="shorts",
     landmark_names=(
         "waist_l",
         "waist_r",
@@ -522,7 +563,7 @@ SHORTS_3_4 = _profile(
     name="shorts_3_4",
     # GarmentIQ's shorts class is not yet a verified
     # one-to-one match for this separate FITTED profile.
-    garmentiq_classes=(),
+    garmentiq_class=None,
     landmark_names=(
         "waist_l",
         "waist_r",
@@ -559,8 +600,11 @@ GARMENT_PROFILE_MAP: dict[str, GarmentProfile] = {
     "sleeveless_shirt": SLEEVELESS_SHIRT,
     "short_sleeve_shirt": SHORT_SLEEVE_SHIRT,
     "long_sleeve_shirt": LONG_SLEEVE_SHIRT,
-    "jacket": JACKET,
-    "gown": GOWN,
+    "short_sleeve_jacket": SHORT_SLEEVE_JACKET,
+    "long_sleeve_jacket": LONG_SLEEVE_JACKET,
+    "sleeveless_gown": SLEEVELESS_GOWN,
+    "short_sleeve_gown": SHORT_SLEEVE_GOWN,
+    "long_sleeve_gown": LONG_SLEEVE_GOWN,
     "skirt": SKIRT,
     "trousers": TROUSERS,
     "shorts": SHORTS,
@@ -592,8 +636,11 @@ __all__ = [
     "SLEEVELESS_SHIRT",
     "SHORT_SLEEVE_SHIRT",
     "LONG_SLEEVE_SHIRT",
-    "JACKET",
-    "GOWN",
+    "SHORT_SLEEVE_JACKET",
+    "LONG_SLEEVE_JACKET",
+    "SLEEVELESS_GOWN",
+    "SHORT_SLEEVE_GOWN",
+    "LONG_SLEEVE_GOWN",
     "SKIRT",
     "TROUSERS",
     "SHORTS",
