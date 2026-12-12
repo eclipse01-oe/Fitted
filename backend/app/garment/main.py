@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from datetime import datetime, timezone
 
 from .garment_config.garment_profiles import get_garment_profile
 from .garment_config.garment_types import GarmentProfile, ImageInput
@@ -78,12 +79,15 @@ class CreateGarment:
 
         garment_id = GarmentInstance.new_id()
 
+        created_at = datetime.now(timezone.utc)
+        timestamp = created_at.strftime("%Y-%m-%d_%H-%M-%S")
+
         front_result = create_panel(
             image=garment_input.images.front,
             view="front",
             garment_class=garment_input.garmentiq_class,
             landmark_service=self.landmark_service,
-            **self._panel_output_options(garment_id, "front"),
+            **self._panel_output_options(garment_id, timestamp, "front"),
             max_width=self.max_width,
         )
 
@@ -92,7 +96,7 @@ class CreateGarment:
             view="back",
             garment_class=garment_input.garmentiq_class,
             landmark_service=self.landmark_service,
-            **self._panel_output_options(garment_id, "back"),
+            **self._panel_output_options(garment_id, timestamp, "back"),
             max_width=self.max_width,
         )
 
@@ -133,6 +137,7 @@ class CreateGarment:
     def _panel_output_options(
         self,
         garment_id: str,
+        timestamp: str,
         view: str,
     ) -> dict[str, Any]:
         """Build optional local debug-output paths for one view."""
@@ -140,7 +145,7 @@ class CreateGarment:
         if self.output_dir is None:
             return {}
 
-        view_dir = self.output_dir / garment_id / view
+        view_dir = self.output_dir / timestamp / garment_id / view
         view_dir.mkdir(parents=True, exist_ok=True)
 
         return {

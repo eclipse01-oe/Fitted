@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from math import isfinite
@@ -80,10 +81,13 @@ class GarmentPanelInstance:
     @classmethod
     def from_panel_result(
         cls,
-        result: dict[str, Any],
+        result: Mapping[str, Any],
         expected_view: GarmentView,
     ) -> GarmentPanelInstance:
         """Convert the dictionary returned by `create_panel()` to a typed object."""
+
+        if not isinstance(result, Mapping):
+            raise TypeError("Panel result must be a mapping.")
 
         result_view = result.get("view")
         if result_view != expected_view:
@@ -98,9 +102,9 @@ class GarmentPanelInstance:
             )
 
         detection = result.get("landmark_detection")
-        if not isinstance(detection, dict):
+        if not isinstance(detection, Mapping):
             raise TypeError(
-                "The panel result does not contain landmark detection data."
+                "The panel result does not contain valid landmark detection data."
             )
 
         landmarks = result.get("landmarks_in_boundary_space")
@@ -109,11 +113,18 @@ class GarmentPanelInstance:
                 "landmarks_in_boundary_space must be a tuple or list."
             )
 
+        if not all(isinstance(landmark, Mapping) for landmark in landmarks):
+            raise TypeError(
+                "Each item in landmarks_in_boundary_space must be a mapping."
+            )
+
         return cls(
             view=expected_view,
             boundary=boundary,
-            landmark_detection=detection,
-            landmarks_in_boundary_space=tuple(landmarks),
+            landmark_detection=dict(detection),
+            landmarks_in_boundary_space=tuple(
+                dict(landmark) for landmark in landmarks
+            ),
         )
 
 

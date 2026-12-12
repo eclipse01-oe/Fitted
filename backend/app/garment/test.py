@@ -21,8 +21,8 @@ creator = CreateGarment(
 instance = creator.create(
     front_image=FRONT_IMAGE,
     back_image=BACK_IMAGE,
-    profile_name="long_sleeve_shirt",
-    garmentiq_class="long sleeve top",
+    profile_name="short_sleeve_shirt",
+    garmentiq_class="short sleeve top",
     measurements={
         "chest": 96.0,
         "waist": 88.0,
