@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from datetime import datetime, timezone
 
 from .garment_config.garment_profiles import get_garment_profile
-from .garment_config.garment_types import GarmentProfile, ImageInput
-from .landmark.landmark_service import GarmentLandmarkService
+from .garment_config.garment_types import (
+    GarmentProfile,
+    GarmentView,
+    ImageInput,
+)
 from .garment_panel.garment_instance import (
     GarmentImages,
     GarmentInput,
@@ -15,14 +18,8 @@ from .garment_panel.garment_instance import (
     MeasurementUnit,
 )
 from .garment_panel.panel import create_panel
-from .garment_config.garment_types import (
-    GarmentProfile,
-    GarmentView,
-    ImageInput,
-)
-
+from .landmark.landmark_service import GarmentLandmarkService
 from .landmark.landmark_validator import validate_profile_mappings
-
 
 
 class CreateGarment:
@@ -72,13 +69,9 @@ class CreateGarment:
             measurement_unit=measurement_unit,
         )
 
-        # This validates the garment profile data.
-        # Throws a value error if something is invalid.
-        # Returns None and continues if everything checks out.
         validate_profile_mappings(garment_input.profile)
 
         garment_id = GarmentInstance.new_id()
-
         created_at = datetime.now(timezone.utc)
         timestamp = created_at.strftime("%Y-%m-%d_%H-%M-%S")
 
@@ -111,6 +104,13 @@ class CreateGarment:
             ),
         }
 
+        for panel in panels.values():
+            self._map_panel_landmarks(
+                panel=panel,
+                profile=profile,
+                garmentiq_class=garmentiq_class,
+            )
+
         image_inputs: tuple[tuple[GarmentView, ImageInput], ...] = (
             ("front", garment_input.images.front),
             ("back", garment_input.images.back),
@@ -132,13 +132,74 @@ class CreateGarment:
             measurements=dict(garment_input.measurements),
             measurement_unit=garment_input.measurement_unit,
             local_image_paths=local_image_paths,
+            created_at=created_at,
         )
+
+    @staticmethod
+    def _map_panel_landmarks(
+        *,
+        panel: GarmentPanelInstance,
+        profile: GarmentProfile,
+        garmentiq_class: str,
+    ) -> None:
+        """Attach FITTED semantic names to detected coordinates for one view.
+
+        Coordinates are copied from landmarks_in_boundary_space, so mapped
+        landmarks use the same processed-image coordinate system. The raw
+        GarmentIQ detection remains available on the panel unchanged.
+        """
+
+        detected_by_id: dict[int, dict[str, Any]] = {}
+
+        for landmark in panel.landmarks_in_boundary_space:
+            landmark_id = landmark.get("landmark_id")
+
+            if not isinstance(landmark_id, int) or isinstance(landmark_id, bool):
+                raise TypeError(
+                    "Every detected landmark must have an integer landmark_id."
+                )
+
+            if landmark_id in detected_by_id:
+                raise ValueError(
+                    f"Duplicate detected landmark ID {landmark_id} "
+                    f"in the {panel.view} view."
+                )
+
+            detected_by_id[landmark_id] = landmark
+
+        for mapping in profile.landmark_mappings:
+            if (
+                mapping.garmentiq_class != garmentiq_class
+                or mapping.view != panel.view
+                or mapping.fitted_name is None
+            ):
+                continue
+
+            detected = detected_by_id.get(mapping.landmark_id)
+            if detected is None:
+                # Keep the mapping absent when the detector did not return
+                # that point; never fabricate a coordinate here.
+                continue
+
+            if mapping.fitted_name in panel.mapped_landmarks:
+                raise ValueError(
+                    f"Duplicate FITTED landmark name {mapping.fitted_name!r} "
+                    f"for the {panel.view} view."
+                )
+
+            panel.mapped_landmarks[mapping.fitted_name] = {
+                **detected,
+                "view": panel.view,
+                "fitted_name": mapping.fitted_name,
+                "garmentiq_name": mapping.garmentiq_name,
+                "mapping_status": mapping.status,
+            }
 
     def _panel_output_options(
         self,
         garment_id: str,
         timestamp: str,
-        view: str,
+        view: GarmentView,
     ) -> dict[str, Any]:
         """Build optional local debug-output paths for one view."""
 
@@ -149,11 +210,11 @@ class CreateGarment:
         view_dir.mkdir(parents=True, exist_ok=True)
 
         return {
-        "save_path": view_dir / "cutout.png",
-        "save_mask_path": view_dir / "mask.png",
-        "save_visualization_path": view_dir / "boundaries.png",
-        "save_landmark_visualization_path": view_dir / "landmarks.png",
-    }
+            "save_path": view_dir / "cutout.png",
+            "save_mask_path": view_dir / "mask.png",
+            "save_visualization_path": view_dir / "boundaries.png",
+            "save_landmark_visualization_path": view_dir / "landmarks.png",
+        }
 
 
 __all__ = ["CreateGarment"]
