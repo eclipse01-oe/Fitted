@@ -101,7 +101,7 @@ class LandmarkMapping:
     garmentiq_class: str
     view: GarmentView
     landmark_id: int
-    garmentiq_name: str
+    garmentiq_name: str | None
     fitted_name: str | None
     status: MappingStatus = "candidate"
 
