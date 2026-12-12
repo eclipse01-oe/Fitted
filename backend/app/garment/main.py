@@ -50,7 +50,6 @@ class CreateGarment:
         front_image: ImageInput,
         back_image: ImageInput,
         profile_name: str,
-        garmentiq_class: str,
         measurements: dict[str, float] | None = None,
         measurement_unit: MeasurementUnit = "cm",
     ) -> GarmentInstance:
@@ -64,10 +63,15 @@ class CreateGarment:
                 back=back_image,
             ),
             profile=profile,
-            garmentiq_class=garmentiq_class,
             measurements=measurements or {},
             measurement_unit=measurement_unit,
         )
+
+        garmentiq_class = garment_input.profile.garmentiq_class
+        if garmentiq_class is None:
+            raise ValueError(
+                f"Profile '{profile_name}' has no supported GarmentIQ class."
+            )
 
         validate_profile_mappings(garment_input.profile)
 
@@ -127,7 +131,6 @@ class CreateGarment:
         return GarmentInstance(
             id=garment_id,
             profile=garment_input.profile,
-            garmentiq_class=garment_input.garmentiq_class,
             panels=panels,
             measurements=dict(garment_input.measurements),
             measurement_unit=garment_input.measurement_unit,
