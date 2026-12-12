@@ -12,6 +12,10 @@ from ..garment_config.garment_types import ImageInput, SegmentationConfig
 
 
 MAX_WIDTH = 1000
+<<<<<<< HEAD
+=======
+REMBG_MODEL = "u2netp_cloth_seg"
+>>>>>>> ec1eef4 (test repo 7th commit)
 
 _SESSIONS: dict[str, Any] = {}
 _SESSION_LOCK = Lock()
