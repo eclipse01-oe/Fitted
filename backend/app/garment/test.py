@@ -39,5 +39,18 @@ for view, panel in instance.panels.items():
     print(f"\n{view.upper()} PANEL")
     print("Mask shape:", panel.boundary.mask.shape)
     print("Components:", len(panel.boundary.components))
-    print("Landmarks:", panel.landmark_detection["landmark_count"])
-    print("Mapped coordinates:", len(panel.landmarks_in_boundary_space))
+    print("Detected landmarks:", panel.landmark_detection["landmark_count"])
+    print(
+        "Landmarks in boundary space:",
+        len(panel.landmarks_in_boundary_space),
+    )
+    print("Profile-mapped landmarks:", len(panel.mapped_landmarks))
+
+    for fitted_name, landmark in panel.mapped_landmarks.items():
+        print(
+            f"  {fitted_name}: "
+            f"ID={landmark['landmark_id']}, "
+            f"x={landmark['x']:.1f}, "
+            f"y={landmark['y']:.1f}, "
+            f"confidence={landmark['confidence']:.3f}"
+        )
