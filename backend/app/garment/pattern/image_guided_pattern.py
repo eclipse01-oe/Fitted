@@ -1,12 +1,13 @@
-"""Create an initial physical 2D outline from a prepared GarmentInstance.
+"""Create calibrated 2D garment outline pieces from a prepared garment instance.
 
-This first version converts the real front/back silhouette contours into
-centimetre-scale outline pieces. It deliberately does not infer or fabricate
-internal panel cuts, separate sleeves, sewing edges, or openings.
+The initial pattern stage preserves image proportions using one shared physical
+scale. Chest circumference calibrates the combined front/back armpit spans;
+garment length is a validation target and is not used to stretch the image.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import isfinite
 from typing import TYPE_CHECKING, Any
 
@@ -25,19 +26,43 @@ _CM_PER_UNIT = {
 }
 
 
+@dataclass(frozen=True)
+class PatternViewCalibration:
+    """Image dimensions and predicted physical dimensions for one view."""
+
+    chest_pixel_width: float
+    body_pixel_length: float
+    width_cm: float
+    predicted_length_cm: float
+    length_error_cm: float
+    length_error_percent: float
+    independent_vertical_scale_cm_per_pixel: float
+    distortion_percent: float
+
+
+@dataclass(frozen=True)
+class PatternCalibration:
+    """Shared image-to-centimetre calibration and its measurement checks."""
+
+    chest_target_cm: float
+    length_target_cm: float
+    total_chest_pixel_width: float
+    scale_cm_per_pixel: float
+    front: PatternViewCalibration
+    back: PatternViewCalibration
+
+
 class ImageGuidedPatternGenerator:
     """Generate front/back outline pieces from an image-derived garment instance.
 
-    Required measurements:
-        chest: full garment chest circumference.
-        length: garment length from shoulder level to bottom hem.
+    The front and back underarm spans are combined to represent the full flat
+    chest circumference. A single scale is then applied to both image axes and
+    both views. This preserves image proportions rather than independently
+    forcing width and length to match their supplied measurements.
 
-    The front-view underarm landmark distance is treated as the flat front
-    chest width (half the full circumference). The image's shoulder-to-hem
-    contour height is calibrated to the supplied garment length.
-
-    This is an initial image-guided geometry stage, not a finished sewing
-    pattern. It produces two outline pieces and leaves seam topology empty.
+    The supplied length is reported as a validation target. It does not alter
+    the generated geometry. This stage produces two outline pieces and leaves
+    internal panels, seams, and openings for later stages.
     """
 
     PROFILE_NAME = "short_sleeve_shirt"
@@ -53,40 +78,98 @@ class ImageGuidedPatternGenerator:
             raise ValueError("contour_epsilon must be a finite non-negative number.")
         self.contour_epsilon = contour_epsilon
 
-    def generate(self, garment: GarmentInstance) -> GarmentPattern:
-        if garment.profile.name != self.PROFILE_NAME:
-            raise ValueError(
-                f"Expected profile '{self.PROFILE_NAME}', "
-                f"received '{garment.profile.name}'."
-            )
+    def calibrate(self, garment: GarmentInstance) -> PatternCalibration:
+        """Calculate a shared scale and report how well image proportions fit.
 
+        Chest circumference is distributed between the front and back views in
+        proportion to their detected armpit spans. The length measurement is
+        only a check; a large discrepancy indicates that the image framing,
+        landmarks, or supplied measurements need review.
+        """
+        self._validate_garment(garment)
         chest_cm = self._measurement_cm(garment, "chest")
         length_cm = self._measurement_cm(garment, "length")
 
+        view_data: dict[str, tuple[dict[str, dict[str, Any]], float, float]] = {}
+        total_pixel_width = 0.0
+
+        for view in ("front", "back"):
+            panel = garment.panels[view]
+            mapped = self._map_profile_landmarks(garment, panel, view)
+            _, pixel_width, body_pixel_length = self._view_geometry(
+                panel, mapped, view
+            )
+            view_data[view] = (mapped, pixel_width, body_pixel_length)
+            total_pixel_width += pixel_width
+
+        if total_pixel_width <= 1e-6:
+            raise ValueError("Combined front/back armpit span is invalid.")
+
+        scale = chest_cm / total_pixel_width
+
+        def make_view_calibration(view: str) -> PatternViewCalibration:
+            _, pixel_width, pixel_length = view_data[view]
+            width_cm = pixel_width * scale
+            predicted_length_cm = pixel_length * scale
+            length_error_cm = predicted_length_cm - length_cm
+            length_error_percent = (length_error_cm / length_cm) * 100.0
+            independent_vertical_scale = length_cm / pixel_length
+            distortion_percent = (
+                (independent_vertical_scale / scale) - 1.0
+            ) * 100.0
+            return PatternViewCalibration(
+                chest_pixel_width=pixel_width,
+                body_pixel_length=pixel_length,
+                width_cm=width_cm,
+                predicted_length_cm=predicted_length_cm,
+                length_error_cm=length_error_cm,
+                length_error_percent=length_error_percent,
+                independent_vertical_scale_cm_per_pixel=independent_vertical_scale,
+                distortion_percent=distortion_percent,
+            )
+
+        return PatternCalibration(
+            chest_target_cm=chest_cm,
+            length_target_cm=length_cm,
+            total_chest_pixel_width=total_pixel_width,
+            scale_cm_per_pixel=scale,
+            front=make_view_calibration("front"),
+            back=make_view_calibration("back"),
+        )
+
+    def generate(self, garment: GarmentInstance) -> GarmentPattern:
+        calibration = self.calibrate(garment)
         pieces: list[PatternPiece] = []
+
         for view in ("front", "back"):
             panel = garment.panels[view]
             mapped = self._map_profile_landmarks(garment, panel, view)
             panel.mapped_landmarks = mapped
+            view_calibration = getattr(calibration, view)
             pieces.append(
                 self._build_outline_piece(
                     panel=panel,
                     view=view,
                     mapped_landmarks=mapped,
-                    chest_cm=chest_cm,
-                    length_cm=length_cm,
+                    scale=calibration.scale_cm_per_pixel,
+                    view_width_cm=view_calibration.width_cm,
                 )
             )
 
         return GarmentPattern(
             profile_name=garment.profile.name,
             pieces=tuple(pieces),
-            # Seam/opening edge segmentation is the next stage. Do not invent
-            # edge references while each piece is still one continuous outline.
             seams=(),
             openings=(),
             unit="cm",
         )
+
+    def _validate_garment(self, garment: GarmentInstance) -> None:
+        if garment.profile.name != self.PROFILE_NAME:
+            raise ValueError(
+                f"Expected profile '{self.PROFILE_NAME}', "
+                f"received '{garment.profile.name}'."
+            )
 
     @staticmethod
     def _measurement_cm(garment: GarmentInstance, name: str) -> float:
@@ -118,7 +201,6 @@ class ImageGuidedPatternGenerator:
         view: str,
     ) -> dict[str, dict[str, Any]]:
         """Apply the profile's detector-ID mappings to this view's predictions."""
-
         detected_by_id = {
             int(item["landmark_id"]): item
             for item in panel.landmarks_in_boundary_space
@@ -146,32 +228,30 @@ class ImageGuidedPatternGenerator:
                 "mapping_status": mapping.status,
             }
 
-        missing = [name for name in ImageGuidedPatternGenerator.REQUIRED_LANDMARKS
-                   if name not in mapped]
+        missing = [
+            name for name in ImageGuidedPatternGenerator.REQUIRED_LANDMARKS
+            if name not in mapped
+        ]
         if missing:
             raise ValueError(
                 f"Cannot calibrate {view} outline; profile mappings did not "
                 f"produce required landmarks: {', '.join(missing)}."
             )
-
         return mapped
 
-    def _build_outline_piece(
+    def _view_geometry(
         self,
-        *,
         panel: GarmentPanelInstance,
-        view: str,
         mapped_landmarks: dict[str, dict[str, Any]],
-        chest_cm: float,
-        length_cm: float,
-    ) -> PatternPiece:
+        view: str,
+    ) -> tuple[np.ndarray, float, float]:
         if not panel.boundary.components:
             raise ValueError(f"No silhouette components found for {view} view.")
 
-        # The boundary extractor sorts components by area; use the largest
-        # connected component as the primary garment silhouette for this MVP.
-        contour = panel.boundary.components[0].outer_contour
-        contour = np.asarray(contour, dtype=np.float32).reshape(-1, 1, 2)
+        contour = np.asarray(
+            panel.boundary.components[0].outer_contour,
+            dtype=np.float32,
+        ).reshape(-1, 1, 2)
         simplified = cv2.approxPolyDP(
             contour,
             epsilon=self.contour_epsilon,
@@ -183,35 +263,46 @@ class ImageGuidedPatternGenerator:
 
         left_armpit = mapped_landmarks["armpit_l"]
         right_armpit = mapped_landmarks["armpit_r"]
-        shoulder_left = mapped_landmarks["shoulder_l"]
-        shoulder_right = mapped_landmarks["shoulder_r"]
-
-        chest_pixel_width = abs(right_armpit["x"] - left_armpit["x"])
-        if chest_pixel_width <= 1e-6:
+        pixel_width = abs(right_armpit["x"] - left_armpit["x"])
+        if pixel_width <= 1e-6:
             raise ValueError(f"Invalid armpit span in {view} landmark coordinates.")
 
-        shoulder_y = (shoulder_left["y"] + shoulder_right["y"]) / 2.0
+        shoulder_y = (
+            mapped_landmarks["shoulder_l"]["y"]
+            + mapped_landmarks["shoulder_r"]["y"]
+        ) / 2.0
         hem_y = float(np.max(simplified[:, 1]))
-        body_pixel_length = hem_y - shoulder_y
-        if body_pixel_length <= 1e-6:
+        pixel_length = hem_y - shoulder_y
+        if pixel_length <= 1e-6:
             raise ValueError(f"Invalid shoulder-to-hem height in {view} silhouette.")
 
-        # A flat front/back view represents approximately half the full chest
-        # circumference. X and Y are calibrated independently to the supplied
-        # physical garment measurements.
-        half_chest_cm = chest_cm / 2.0
-        scale_x = half_chest_cm / chest_pixel_width
-        scale_y = length_cm / body_pixel_length
+        return simplified, pixel_width, pixel_length
+
+    def _build_outline_piece(
+        self,
+        *,
+        panel: GarmentPanelInstance,
+        view: str,
+        mapped_landmarks: dict[str, dict[str, Any]],
+        scale: float,
+        view_width_cm: float,
+    ) -> PatternPiece:
+        simplified, _, _ = self._view_geometry(panel, mapped_landmarks, view)
+        left_armpit = mapped_landmarks["armpit_l"]
+        right_armpit = mapped_landmarks["armpit_r"]
+        shoulder_y = (
+            mapped_landmarks["shoulder_l"]["y"]
+            + mapped_landmarks["shoulder_r"]["y"]
+        ) / 2.0
         x_origin = (left_armpit["x"] + right_armpit["x"]) / 2.0
 
         def to_pattern_point(x: float, y: float) -> tuple[float, float]:
             return (
-                float((x - x_origin) * scale_x + half_chest_cm / 2.0),
-                float((y - shoulder_y) * scale_y),
+                float((x - x_origin) * scale + view_width_cm / 2.0),
+                float((y - shoulder_y) * scale),
             )
 
         points = [to_pattern_point(float(x), float(y)) for x, y in simplified]
-        # Drop consecutive duplicate vertices caused by contour simplification.
         deduplicated: list[tuple[float, float]] = []
         for point in points:
             if not deduplicated or not np.allclose(point, deduplicated[-1], atol=1e-7):
@@ -219,17 +310,14 @@ class ImageGuidedPatternGenerator:
         if len(deduplicated) < 3:
             raise ValueError(f"The simplified {view} outline is degenerate.")
 
-        # PatternEdge's polyline stores the complete contour as one closed edge.
         first = deduplicated[0]
-        remainder = tuple(deduplicated[1:])
         outline_edge = PatternEdge(
             name="outer_silhouette",
             start=first,
             end=first,
             curve_type="polyline",
-            control_points=remainder,
+            control_points=tuple(deduplicated[1:]),
         )
-
         pattern_landmarks = {
             name: to_pattern_point(float(item["x"]), float(item["y"]))
             for name, item in mapped_landmarks.items()
@@ -242,4 +330,8 @@ class ImageGuidedPatternGenerator:
         )
 
 
-__all__ = ["ImageGuidedPatternGenerator"]
+__all__ = [
+    "PatternViewCalibration",
+    "PatternCalibration",
+    "ImageGuidedPatternGenerator",
+]
