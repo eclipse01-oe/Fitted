@@ -185,13 +185,12 @@ def _profile(
 # GARMENTIQ LANDMARK MAPPING DEFINITIONS
 # ============================================================
 
-# These are semantic detector landmarks only.
-# Unnamed HRNet predictions are deliberately not assigned
-# invented names or FITTED correspondences.
+# GarmentIQ supplies stable numeric keypoint IDs and coordinates.
+# FITTED assigns construction-oriented semantic names to those IDs,
+# including IDs that GarmentIQ itself leaves unnamed.
 #
-# All mappings are candidates. In particular, left/right
-# orientation must still be checked against the wearer's
-# perspective in both front and back images.
+# These mappings remain candidates until their geometry and the
+# left/right convention are checked against the mannequin coordinate system.
 
 
 _VEST_MAPPINGS = (
@@ -385,20 +384,28 @@ SHORT_SLEEVE_SHIRT = _profile(
     seams=_paired_seams(
         ("shoulder_l", "collar_l"),
         ("collar_r", "shoulder_r"),
-        ("armpit_r", "hem_r"),
-        ("armpit_l", "hem_l"),
+        ("armpit_r", "hem_r_corner"),
+        ("armpit_l", "hem_l_corner"),
         ("shoulder_l", "cuff_l"),
-        ("cuff_l", "armpit_l"),
+        ("cuff_l_inner", "armpit_l"),
         ("shoulder_r", "cuff_r"),
-        ("cuff_r", "armpit_r"),
+        ("cuff_r_inner", "armpit_r"),
     ),
     front_openings=(
-        ("collar_l", "collar_r"),
-        ("hem_l", "hem_r"),
+        ("collar_inner_edge_anchor_1", "collar_center_inner"),
+        ("collar_center_inner", "collar_inner_edge_anchor_2"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+        ("cuff_l", "cuff_l_inner"),
+        ("cuff_r_inner", "cuff_r"),
     ),
     back_openings=(
-        ("collar_l", "collar_r"),
-        ("hem_l", "hem_r"),
+        ("collar_inner_edge_anchor_1", "collar_center_inner"),
+        ("collar_center_inner", "collar_inner_edge_anchor_2"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+        ("cuff_l", "cuff_l_inner"),
+        ("cuff_r_inner", "cuff_r"),
     ),
 )
 
