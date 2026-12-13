@@ -1,18 +1,20 @@
+"""Manual smoke test for the unified image-space garment reconstruction."""
+
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 from app.config.settings import root_path
 from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.main import CreateGarment
-from app.garment.pattern.image_guided_pattern import ImageGuidedPatternGenerator
+from app.garment.pattern.image_guided_reconstruction import (
+    ImageGuidedGarmentReconstructor,
+)
 
 
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
 IMAGE_PATH = root_path / "images" / "reference"
 
 # Matched front/back photos of the same Printstar 00095-CVE T-shirt.
-# Source and measurement provenance are documented in:
-# images/reference/printstar_00095_cve_reference.md
 REFERENCE_IMAGES = {
     "front": {
         "path": IMAGE_PATH / "printstar_00095_cve_front.jpg",
@@ -32,30 +34,19 @@ REFERENCE_IMAGES = {
     },
 }
 
-# Printstar 00095-CVE, size-L chart values:
-# - Flat body width (half chest): 55 cm
-# - Full chest circumference used by this calibration: 55 * 2 = 110 cm
-# - Body length: 74 cm
-# The product listing does not identify the size worn in the photos, so this
-# is a nominal reference fixture rather than a ground-truth photo calibration.
-REFERENCE_MEASUREMENTS_CM = {
-    "chest": 110.0,
-    "length": 74.0,
-}
-
 
 def ensure_reference_image(path: Path, url: str) -> Path:
     """Download a reference image only when a valid local copy is absent."""
 
     if path.is_file():
         with path.open("rb") as image_file:
-            if image_file.read(2) == b"\xff\xd8":
+            if image_file.read(2) == b"\\xff\\xd8":
                 return path
 
     path.parent.mkdir(parents=True, exist_ok=True)
     request = Request(
         url,
-        headers={"User-Agent": "FITTED development calibration test"},
+        headers={"User-Agent": "FITTED development reconstruction test"},
     )
 
     try:
@@ -63,14 +54,12 @@ def ensure_reference_image(path: Path, url: str) -> Path:
             image_bytes = response.read()
     except OSError as exc:
         raise RuntimeError(
-            f"Could not download the Printstar reference image from {url}. "
+            f"Could not download the reference image from {url}. "
             "Check the network connection and try again."
         ) from exc
 
-    if not image_bytes.startswith(b"\xff\xd8"):
-        raise ValueError(
-            f"The reference image URL did not return a JPEG image: {url}"
-        )
+    if not image_bytes.startswith(b"\\xff\\xd8"):
+        raise ValueError(f"The reference image URL did not return a JPEG: {url}")
 
     temporary_path = path.with_suffix(path.suffix + ".tmp")
     temporary_path.write_bytes(image_bytes)
@@ -78,73 +67,30 @@ def ensure_reference_image(path: Path, url: str) -> Path:
     return path
 
 
-FRONT_IMAGE = ensure_reference_image(
+front_image = ensure_reference_image(
     REFERENCE_IMAGES["front"]["path"],
     REFERENCE_IMAGES["front"]["url"],
 )
-BACK_IMAGE = ensure_reference_image(
+back_image = ensure_reference_image(
     REFERENCE_IMAGES["back"]["path"],
     REFERENCE_IMAGES["back"]["url"],
 )
 
 landmark_service = GarmentLandmarkService(MODEL_PATH)
-
 creator = CreateGarment(
     landmark_service=landmark_service,
     output_dir=root_path / "image" / "test" / "garments",
 )
 
 instance = creator.create(
-    front_image=FRONT_IMAGE,
-    back_image=BACK_IMAGE,
+    front_image=front_image,
+    back_image=back_image,
     profile_name="short_sleeve_shirt",
-    measurements=REFERENCE_MEASUREMENTS_CM,
-    measurement_unit="cm",
-)
-
-print("Garment created:", instance.id)
-print("Profile:", instance.profile.name)
-print("GarmentIQ class:", instance.garmentiq_class)
-print("Reference product: Printstar 00095-CVE")
-print("Measurement chart size: L")
-print("Reference measurements:", REFERENCE_MEASUREMENTS_CM)
-print(
-    "Source size-chart values: flat body width 55 cm, body length 74 cm, "
-    "shoulder width 50 cm, sleeve length 22 cm"
-)
-print(
-    "Note: chest circumference is derived as 2 x flat body width; "
-    "the size worn in the product photos is not specified."
-)
-
-for view, panel in instance.panels.items():
-    print(f"\n{view.upper()} PANEL")
-    print("Mask shape:", panel.boundary.mask.shape)
-    print("Components:", len(panel.boundary.components))
-    print("Detected landmarks:", panel.landmark_detection["landmark_count"])
-    print(
-        "Landmarks in boundary space:",
-        len(panel.landmarks_in_boundary_space),
-    )
-    print("Profile-mapped landmarks:", len(panel.mapped_landmarks))
-
-    for fitted_name, landmark in panel.mapped_landmarks.items():
-        print(
-            f"  {fitted_name}: "
-            f"ID={landmark['landmark_id']}, "
-            f"x={landmark['x']:.1f}, "
-            f"y={landmark['y']:.1f}, "
-            f"confidence={landmark['confidence']:.3f}"
-        )
-
-from app.garment.pattern.image_guided_reconstruction import (
-    ImageGuidedGarmentReconstructor,
 )
 
 reconstruction = ImageGuidedGarmentReconstructor().reconstruct(instance)
 
-print("\\nUNIFIED GARMENT RECONSTRUCTION")
-print("Garment ID:", reconstruction.garment_id)
+print("Garment created:", instance.id)
 print("Profile:", reconstruction.profile_name)
 print("Original front/back inputs retained:", reconstruction.source_images is not None)
 print("Coordinate space:", reconstruction.coordinate_space)
@@ -164,11 +110,9 @@ for view, geometry in reconstruction.views.items():
         )
         if region.missing_anchors:
             print("  Missing anchors:", ", ".join(region.missing_anchors))
-        else:
-            print("  All configured anchors are available.")
 
 print(
     "\\nNote: body and sleeve tracks are landmark groups within each complete "
-    "source view. No source images are cropped, and no internal panel boundary "
-    "is claimed to have been reconstructed yet."
+    "source view. No source images are cropped, and internal panel boundaries "
+    "have not yet been reconstructed."
 )
