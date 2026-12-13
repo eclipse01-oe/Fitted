@@ -55,6 +55,28 @@ class GarmentRegionTrack:
 
 
 @dataclass(frozen=True)
+class ContourProjection:
+    """Nearest point on an outer silhouette contour to one image landmark.
+
+    The distance is retained rather than hidden behind a forced snap: a large
+    distance can indicate an interior landmark, a bad detection, or a mismatch
+    between the landmark and the extracted silhouette.
+    """
+
+    contour_index: int
+    segment_index: int
+    point: Point2D
+    distance_px: float
+
+    def __post_init__(self) -> None:
+        if self.contour_index < 0 or self.segment_index < 0:
+            raise ValueError("Contour and segment indices cannot be negative.")
+        _validate_point(self.point, "Contour projection")
+        if not isfinite(self.distance_px) or self.distance_px < 0:
+            raise ValueError("Contour projection distance must be finite and non-negative.")
+
+
+@dataclass(frozen=True)
 class GarmentViewReconstruction:
     """Silhouette and semantic landmark tracks for one original image view."""
 
@@ -62,6 +84,7 @@ class GarmentViewReconstruction:
     silhouette_contours: tuple[tuple[Point2D, ...], ...]
     landmarks: dict[str, Point2D]
     regions: tuple[GarmentRegionTrack, ...]
+    landmark_contour_projections: dict[str, ContourProjection]
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
@@ -76,6 +99,8 @@ class GarmentViewReconstruction:
                 _validate_point(point, f"{self.view} silhouette")
         for point in self.landmarks.values():
             _validate_point(point, f"{self.view} landmark")
+        if set(self.landmark_contour_projections) - set(self.landmarks):
+            raise ValueError("Contour projections reference unknown landmarks.")
 
         if len(self.original_shape) != 2 or len(self.processed_shape) != 2:
             raise ValueError("Image shapes must be (height, width) pairs.")
@@ -118,6 +143,7 @@ __all__ = [
     "Point2D",
     "GarmentRegionName",
     "GarmentRegionTrack",
+    "ContourProjection",
     "GarmentViewReconstruction",
     "GarmentReconstruction",
 ]
