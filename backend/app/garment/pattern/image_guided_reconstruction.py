@@ -82,9 +82,17 @@ class ImageGuidedGarmentReconstructor:
             raise ValueError(f"No silhouette components found for {panel.view} view.")
 
         contours: list[tuple[Point2D, ...]] = []
+        hole_contours: list[tuple[Point2D, ...]] = []
         for component in panel.boundary.components:
-            points = np.asarray(component.outer_contour).reshape(-1, 2)
-            contours.append(tuple((float(x), float(y)) for x, y in points))
+            outer_points = np.asarray(component.outer_contour).reshape(-1, 2)
+            contours.append(
+                tuple((float(x), float(y)) for x, y in outer_points)
+            )
+            for hole in component.hole_contours:
+                hole_points = np.asarray(hole).reshape(-1, 2)
+                hole_contours.append(
+                    tuple((float(x), float(y)) for x, y in hole_points)
+                )
 
         landmarks = {
             name: (float(item["x"]), float(item["y"]))
@@ -110,6 +118,7 @@ class ImageGuidedGarmentReconstructor:
         return GarmentViewReconstruction(
             view=panel.view,
             silhouette_contours=tuple(contours),
+            silhouette_hole_contours=tuple(hole_contours),
             landmarks=landmarks,
             regions=regions,
             landmark_contour_projections=projections,
