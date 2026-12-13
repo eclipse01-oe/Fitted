@@ -78,6 +78,7 @@ class ImageGuidedGarmentReconstructor:
                 garment.panels[view],
                 region_definitions,
                 panel_definition.outer_boundary_landmarks,
+                panel_definition.construction_junction_landmarks,
             )
 
         return GarmentReconstruction(
@@ -92,6 +93,7 @@ class ImageGuidedGarmentReconstructor:
         panel: GarmentPanelInstance,
         region_definitions: dict[GarmentRegionName, tuple[str, ...]],
         outer_boundary_landmarks: tuple[str, ...],
+        construction_junction_landmarks: tuple[str, ...],
     ) -> GarmentViewReconstruction:
         if not panel.boundary.components:
             raise ValueError(f"No silhouette components found for {panel.view} view.")
@@ -143,6 +145,11 @@ class ImageGuidedGarmentReconstructor:
             silhouette_hole_contours=tuple(hole_contours),
             landmarks=landmarks,
             regions=regions,
+            construction_junctions={
+                name: landmarks[name]
+                for name in construction_junction_landmarks
+                if name in landmarks
+            },
             landmark_contour_projections=projections,
             original_shape=boundary.original_shape,
             processed_shape=boundary.processed_shape,
