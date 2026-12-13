@@ -16,6 +16,7 @@ from ..garment_config.garment_types import GarmentView
 
 Point2D: TypeAlias = tuple[float, float]
 GarmentRegionName: TypeAlias = Literal["body", "left_sleeve", "right_sleeve"]
+BoundaryConnection: TypeAlias = Literal["line", "curve"]
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,28 @@ class ContourProjection:
 
 
 @dataclass(frozen=True)
+class ReconstructedBoundarySegment:
+    """One ordered section of the external outline, sampled from the silhouette."""
+
+    start_landmark: str
+    end_landmark: str
+    connection: BoundaryConnection
+    contour_index: int
+    points: tuple[Point2D, ...]
+    max_deviation_px: float
+
+    def __post_init__(self) -> None:
+        if not self.start_landmark or not self.end_landmark or self.start_landmark == self.end_landmark:
+            raise ValueError("A boundary segment requires distinct endpoint landmarks.")
+        if self.contour_index < 0 or len(self.points) < 2:
+            raise ValueError("A boundary segment requires a valid contour and at least two points.")
+        for point in self.points:
+            _validate_point(point, "Reconstructed boundary segment")
+        if not isfinite(self.max_deviation_px) or self.max_deviation_px < 0:
+            raise ValueError("Boundary deviation must be finite and non-negative.")
+
+
+@dataclass(frozen=True)
 class GarmentViewReconstruction:
     """Silhouette and semantic landmark tracks for one original image view."""
 
@@ -89,6 +112,7 @@ class GarmentViewReconstruction:
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
+    outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.silhouette_contours:
@@ -107,6 +131,11 @@ class GarmentViewReconstruction:
             _validate_point(point, f"{self.view} landmark")
         if set(self.landmark_contour_projections) - set(self.landmarks):
             raise ValueError("Contour projections reference unknown landmarks.")
+        for segment in self.outer_boundary_segments:
+            if segment.start_landmark not in self.landmarks or segment.end_landmark not in self.landmarks:
+                raise ValueError("Outer boundary segments must reference detected landmarks.")
+            if segment.contour_index >= len(self.silhouette_contours):
+                raise ValueError("Outer boundary segment references an unknown contour.")
 
         if len(self.original_shape) != 2 or len(self.processed_shape) != 2:
             raise ValueError("Image shapes must be (height, width) pairs.")
@@ -150,6 +179,8 @@ __all__ = [
     "GarmentRegionName",
     "GarmentRegionTrack",
     "ContourProjection",
+    "BoundaryConnection",
+    "ReconstructedBoundarySegment",
     "GarmentViewReconstruction",
     "GarmentReconstruction",
 ]
