@@ -133,9 +133,13 @@ def render_boundary_view(
     for name, point in geometry.landmarks.items():
         pixel = _original_point(point, scale)
         is_boundary = name in boundary_names
-        color = (0, 0, 255) if is_boundary else (150, 150, 150)
-        cv2.circle(preview, pixel, 5 if is_boundary else 3, color, -1, cv2.LINE_AA)
-        if is_boundary:
+        is_junction = name in geometry.construction_junctions
+        color = (0, 0, 255) if is_boundary else ((0, 215, 255) if is_junction else (150, 150, 150))
+        if is_junction:
+            cv2.drawMarker(preview, pixel, color, cv2.MARKER_DIAMOND, 11, 2, cv2.LINE_AA)
+        else:
+            cv2.circle(preview, pixel, 5 if is_boundary else 3, color, -1, cv2.LINE_AA)
+        if is_boundary or is_junction:
             label_position = (pixel[0] + 7, pixel[1] - 7)
             cv2.putText(
                 preview,
@@ -163,8 +167,9 @@ def render_boundary_view(
         ("Blue: enclosed contour", (220, 80, 30)),
         ("Blue: line segment", (255, 120, 0)),
         ("Orange: curved segment", (0, 140, 255)),
-        ("Red: boundary landmark", (0, 0, 255)),
-        ("Purple dashed: landmark projection offset", (180, 80, 180)),
+        ("Red: outer-boundary landmark", (0, 0, 255)),
+        ("Yellow diamond: construction junction", (0, 215, 255)),
+        ("Purple dashed: boundary projection offset", (180, 80, 180)),
         ("Magenta dashed: landmark bridge", (255, 0, 255)),
     )
     missing_lines = (
