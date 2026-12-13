@@ -301,7 +301,7 @@ class ImageGuidedGarmentReconstructor:
         chord = end - start
         length = float(np.linalg.norm(chord))
         if length <= 1e-9:
-            return float("inf")
+            return 0.0
         samples = np.asarray(points, dtype=np.float64)
         offsets = samples - start
         distances = np.abs(chord[0] * offsets[:, 1] - chord[1] * offsets[:, 0]) / length
