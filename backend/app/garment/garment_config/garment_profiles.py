@@ -47,7 +47,8 @@ def _panels(
 
     Both views currently share the same FITTED landmark
     vocabulary. Their detected coordinates remain separate.
-    Boundary geometry will be defined independently.
+    Outer-boundary geometry will be defined during reconstruction.
+    Opening edges are declared separately on GarmentProfile.
     """
 
     return (
@@ -155,7 +156,11 @@ def _openings(
     back: tuple[tuple[str, str], ...] = (),
 ) -> tuple[tuple[Edge, ...], tuple[Edge, ...]]:
     """
-    Build opening-boundary edges for the front and back panels.
+    Build internal opening-boundary edges for the front and back panels.
+
+    These remain separate from PanelDefinition.boundary_segments, which
+    describe the panel's external outline. The front inner neckline is
+    retained here as an opening feature, not as an outer body edge.
 
     Each segment is represented by:
         (start_landmark, end_landmark)
