@@ -100,7 +100,8 @@ for view, geometry in reconstruction.views.items():
     print("Original image shape:", geometry.original_shape)
     print("Processed image shape:", geometry.processed_shape)
     print("Coordinate scale:", geometry.coordinate_scale)
-    print("Silhouette components:", len(geometry.silhouette_contours))
+    print("Outer silhouette contours:", len(geometry.silhouette_contours))
+    print("Enclosed silhouette holes:", len(geometry.silhouette_hole_contours))
     print("Mapped landmarks:", len(geometry.landmarks))
 
     for region in geometry.regions:
@@ -113,6 +114,8 @@ for view, geometry in reconstruction.views.items():
 
 print(
     "\nNote: body and sleeve tracks are landmark groups within each complete "
-    "source view. No source images are cropped, and internal panel boundaries "
-    "have not yet been reconstructed."
+    "source view. No source images are cropped. Outer contours and enclosed "
+    "holes are retained separately; holes are not automatically classified "
+    "as necklines or other garment openings. Ordered panel boundaries and "
+    "their line/curve connections have not yet been reconstructed."
 )
