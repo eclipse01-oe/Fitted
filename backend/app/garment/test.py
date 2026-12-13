@@ -9,6 +9,9 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
+from app.garment.pattern.boundary_visualization import (
+    save_boundary_visualizations,
+)
 
 
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -90,10 +93,17 @@ instance = creator.create(
 
 reconstruction = ImageGuidedGarmentReconstructor().reconstruct(instance)
 
+visualization_paths = save_boundary_visualizations(
+    reconstruction,
+    root_path / "image" / "test" / "boundary_visualization",
+)
+
 print("Garment created:", instance.id)
 print("Profile:", reconstruction.profile_name)
 print("Original front/back inputs retained:", reconstruction.source_images is not None)
 print("Coordinate space:", reconstruction.coordinate_space)
+for view, path in visualization_paths.items():
+    print(f"{view.upper()} boundary visualization: {path}")
 
 for view, geometry in reconstruction.views.items():
     print(f"\n{view.upper()} VIEW")
