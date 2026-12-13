@@ -41,6 +41,7 @@ FULL_BODY_CLOTHING_SEGMENTATION = SegmentationConfig(
 
 def _panels(
     landmark_names: tuple[str, ...],
+    outer_boundary_landmarks: tuple[str, ...] = (),
 ) -> tuple[PanelDefinition, ...]:
     """
     Create the front and back panel definitions.
@@ -57,12 +58,14 @@ def _panels(
             view="front",
             landmark_names=landmark_names,
             boundary_segments=(),
+            outer_boundary_landmarks=outer_boundary_landmarks,
         ),
         PanelDefinition(
             name="back",
             view="back",
             landmark_names=landmark_names,
             boundary_segments=(),
+            outer_boundary_landmarks=outer_boundary_landmarks,
         ),
     )
 
@@ -191,6 +194,7 @@ def _profile(
     garmentiq_class: str | None,
     landmark_names: tuple[str, ...],
     landmark_mappings: tuple[LandmarkMapping, ...],
+    outer_boundary_landmarks: tuple[str, ...] = (),
     seams: tuple[tuple[Edge, Edge], ...],
     segmentation: SegmentationConfig,
     front_openings: tuple[tuple[str, str], ...] = (),
@@ -205,7 +209,7 @@ def _profile(
     return GarmentProfile(
         name=name,
         garmentiq_class=garmentiq_class,
-        panels=_panels(landmark_names),
+        panels=_panels(landmark_names, outer_boundary_landmarks),
         landmark_mappings=landmark_mappings,
         seams=seams,
         front_openings=front_edges,
@@ -288,6 +292,31 @@ SHORT_SLEEVE_SHIRT = _profile(
     landmark_mappings=_both_view_mappings(
         "short sleeve top",
         _SHORT_SLEEVE_TOP_MAPPINGS,
+    ),
+    # Ordered around the external outline; inner neckline anchors are excluded.
+    outer_boundary_landmarks=(
+        "collar_center_outer",
+        "collar_l",
+        "shoulder_l",
+        "sleeve_l_outer_edge_mid",
+        "cuff_l",
+        "cuff_l_inner",
+        "sleeve_l_inner_edge",
+        "armpit_l",
+        "side_seam_l_upper",
+        "side_seam_l_mid",
+        "hem_l_corner",
+        "hem_center",
+        "hem_r_corner",
+        "side_seam_r_mid",
+        "side_seam_r_upper",
+        "armpit_r",
+        "sleeve_r_inner_edge",
+        "cuff_r_inner",
+        "cuff_r",
+        "sleeve_r_outer_edge_mid",
+        "shoulder_r",
+        "collar_r",
     ),
     seams=_paired_seams(
         ("shoulder_l", "collar_l"),
