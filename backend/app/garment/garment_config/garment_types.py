@@ -202,6 +202,7 @@ class PanelDefinition:
     landmark_names: tuple[str, ...]
     boundary_segments: tuple[PanelBoundarySegment, ...] = ()
     outer_boundary_landmarks: tuple[str, ...] = ()
+    construction_junction_landmarks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if len(self.outer_boundary_landmarks) != len(set(self.outer_boundary_landmarks)):
@@ -211,6 +212,15 @@ class PanelDefinition:
             raise ValueError(f"Outer boundary contains undeclared panel landmarks: {sorted(unknown)}")
         if self.outer_boundary_landmarks and len(self.outer_boundary_landmarks) < 3:
             raise ValueError("An outer boundary requires at least three landmarks.")
+        if len(self.construction_junction_landmarks) != len(set(self.construction_junction_landmarks)):
+            raise ValueError("Construction junction landmarks must be unique.")
+        unknown_junctions = set(self.construction_junction_landmarks) - set(self.landmark_names)
+        if unknown_junctions:
+            raise ValueError(
+                f"Construction junctions contain undeclared panel landmarks: {sorted(unknown_junctions)}"
+            )
+        if set(self.outer_boundary_landmarks) & set(self.construction_junction_landmarks):
+            raise ValueError("Construction junctions must not be treated as outer-boundary landmarks.")
 
 
 @dataclass(frozen=True)
