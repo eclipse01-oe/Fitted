@@ -82,6 +82,7 @@ class GarmentViewReconstruction:
 
     view: GarmentView
     silhouette_contours: tuple[tuple[Point2D, ...], ...]
+    silhouette_hole_contours: tuple[tuple[Point2D, ...], ...]
     landmarks: dict[str, Point2D]
     regions: tuple[GarmentRegionTrack, ...]
     landmark_contour_projections: dict[str, ContourProjection]
@@ -97,6 +98,11 @@ class GarmentViewReconstruction:
         for contour in self.silhouette_contours:
             for point in contour:
                 _validate_point(point, f"{self.view} silhouette")
+        for contour in self.silhouette_hole_contours:
+            if len(contour) < 3:
+                raise ValueError("Every silhouette hole contour must contain at least 3 points.")
+            for point in contour:
+                _validate_point(point, f"{self.view} silhouette hole")
         for point in self.landmarks.values():
             _validate_point(point, f"{self.view} landmark")
         if set(self.landmark_contour_projections) - set(self.landmarks):
