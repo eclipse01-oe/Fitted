@@ -137,6 +137,7 @@ class GarmentInstance:
     id: str
     profile: GarmentProfile
     panels: dict[GarmentView, GarmentPanelInstance]
+    source_images: GarmentImages | None = None
     measurements: dict[str, float] = field(default_factory=dict)
     measurement_unit: MeasurementUnit = "cm"
     local_image_paths: dict[GarmentView, str] = field(default_factory=dict)
