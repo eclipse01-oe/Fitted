@@ -13,6 +13,7 @@ from .reconstruction_types import (
     GarmentRegionTrack,
     GarmentViewReconstruction,
     Point2D,
+    ReconstructedBoundarySegment,
 )
 
 
@@ -61,9 +62,13 @@ class ImageGuidedGarmentReconstructor:
 
         views: dict[GarmentView, GarmentViewReconstruction] = {}
         for view in ("front", "back"):
+            panel_definition = next(
+                panel for panel in garment.profile.panels if panel.view == view
+            )
             views[view] = self._reconstruct_view(
                 garment.panels[view],
                 region_definitions,
+                panel_definition.outer_boundary_landmarks,
             )
 
         return GarmentReconstruction(
@@ -77,6 +82,7 @@ class ImageGuidedGarmentReconstructor:
     def _reconstruct_view(
         panel: GarmentPanelInstance,
         region_definitions: dict[GarmentRegionName, tuple[str, ...]],
+        outer_boundary_landmarks: tuple[str, ...],
     ) -> GarmentViewReconstruction:
         if not panel.boundary.components:
             raise ValueError(f"No silhouette components found for {panel.view} view.")
@@ -115,6 +121,13 @@ class ImageGuidedGarmentReconstructor:
         }
 
         boundary = panel.boundary
+        outer_boundary_segments, outer_boundary_missing = (\
+            ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(\
+                landmarks=landmarks,\
+                landmark_names=outer_boundary_landmarks,\
+                contours=tuple(contours),\
+            )\
+        )\
         return GarmentViewReconstruction(
             view=panel.view,
             silhouette_contours=tuple(contours),
@@ -125,7 +138,174 @@ class ImageGuidedGarmentReconstructor:
             original_shape=boundary.original_shape,
             processed_shape=boundary.processed_shape,
             coordinate_scale=boundary.coordinate_scale,
+            outer_boundary_segments=outer_boundary_segments,
+            outer_boundary_missing_landmarks=outer_boundary_missing,
         )
+
+    @staticmethod
+    def _reconstruct_outer_boundary(
+        *,
+        landmarks: dict[str, Point2D],
+        landmark_names: tuple[str, ...],
+        contours: tuple[tuple[Point2D, ...], ...],
+    ) -> tuple[tuple[ReconstructedBoundarySegment, ...], tuple[str, ...]]:
+        """Trace ordered profile landmarks along the best matching silhouette.
+
+        A complete outline is emitted only when every required profile anchor
+        exists. This avoids silently skipping a missing anchor and connecting
+        unrelated parts of the garment.
+        """
+        if not landmark_names:
+            return (), ()
+
+        missing = tuple(name for name in landmark_names if name not in landmarks)
+        if missing:
+            return (), missing
+        if not contours:
+            return (), landmark_names
+
+        best_contour_index = -1
+        best_projections: list[tuple[ContourProjection, float]] = []
+        best_total_distance = float("inf")
+        for contour_index, contour in enumerate(contours):
+            projections = [
+                ImageGuidedGarmentReconstructor._project_point_to_contour(
+                    landmarks[name], contour, contour_index
+                )
+                for name in landmark_names
+            ]
+            total_distance = sum(item[0].distance_px for item in projections)
+            if total_distance < best_total_distance:
+                best_total_distance = total_distance
+                best_contour_index = contour_index
+                best_projections = projections
+
+        if best_contour_index < 0:
+            return (), landmark_names
+
+        contour = contours[best_contour_index]
+        positions = [item[1] for item in best_projections]
+        point_count = len(contour)
+        forward_distance = sum(
+            (positions[(index + 1) % len(positions)] - position) % point_count
+            for index, position in enumerate(positions)
+        )
+        reverse_distance = sum(
+            (position - positions[(index + 1) % len(positions)]) % point_count
+            for index, position in enumerate(positions)
+        )
+        direction = 1 if forward_distance <= reverse_distance else -1
+
+        segments: list[ReconstructedBoundarySegment] = []
+        for index, start_name in enumerate(landmark_names):
+            next_index = (index + 1) % len(landmark_names)
+            end_name = landmark_names[next_index]
+            start_projection, start_position = best_projections[index]
+            end_projection, end_position = best_projections[next_index]
+            points = ImageGuidedGarmentReconstructor._trace_contour_arc(
+                contour=contour,
+                start=start_projection.point,
+                start_position=start_position,
+                end=end_projection.point,
+                end_position=end_position,
+                direction=direction,
+            )
+            deviation = ImageGuidedGarmentReconstructor._max_chord_deviation(points)
+            segments.append(
+                ReconstructedBoundarySegment(
+                    start_landmark=start_name,
+                    end_landmark=end_name,
+                    connection="line" if deviation <= 2.0 else "curve",
+                    contour_index=best_contour_index,
+                    points=points,
+                    max_deviation_px=deviation,
+                )
+            )
+
+        return tuple(segments), ()
+
+    @staticmethod
+    def _project_point_to_contour(
+        point: Point2D,
+        contour: tuple[Point2D, ...],
+        contour_index: int,
+    ) -> tuple[ContourProjection, float]:
+        """Return the nearest contour projection and its fractional vertex index."""
+        source = np.asarray(point, dtype=np.float64)
+        vertices = np.asarray(contour, dtype=np.float64)
+        starts = vertices
+        ends = np.roll(vertices, -1, axis=0)
+        vectors = ends - starts
+        lengths_squared = np.einsum("ij,ij->i", vectors, vectors)
+        parameters = np.zeros_like(lengths_squared)
+        nonzero = lengths_squared > 0
+        parameters[nonzero] = (
+            np.einsum("ij,ij->i", source - starts[nonzero], vectors[nonzero])
+            / lengths_squared[nonzero]
+        )
+        parameters = np.clip(parameters, 0.0, 1.0)
+        candidates = starts + parameters[:, None] * vectors
+        offsets = candidates - source
+        distances_squared = np.einsum("ij,ij->i", offsets, offsets)
+        segment_index = int(np.argmin(distances_squared))
+        projected = candidates[segment_index]
+        distance = float(np.sqrt(distances_squared[segment_index]))
+        position = segment_index + float(parameters[segment_index])
+        return (
+            ContourProjection(
+                contour_index=contour_index,
+                segment_index=segment_index,
+                point=(float(projected[0]), float(projected[1])),
+                distance_px=distance,
+            ),
+            position,
+        )
+
+    @staticmethod
+    def _trace_contour_arc(
+        *,
+        contour: tuple[Point2D, ...],
+        start: Point2D,
+        start_position: float,
+        end: Point2D,
+        end_position: float,
+        direction: int,
+    ) -> tuple[Point2D, ...]:
+        """Sample one directed arc between two fractional contour positions."""
+        count = len(contour)
+        points: list[Point2D] = [start]
+        if direction > 0:
+            adjusted_end = end_position
+            while adjusted_end <= start_position + 1e-9:
+                adjusted_end += count
+            vertex_index = int(np.floor(start_position)) + 1
+            while vertex_index < adjusted_end - 1e-9:
+                points.append(contour[vertex_index % count])
+                vertex_index += 1
+        else:
+            adjusted_end = end_position
+            while adjusted_end >= start_position - 1e-9:
+                adjusted_end -= count
+            vertex_index = int(np.ceil(start_position)) - 1
+            while vertex_index > adjusted_end + 1e-9:
+                points.append(contour[vertex_index % count])
+                vertex_index -= 1
+        points.append(end)
+        return tuple(points)
+
+    @staticmethod
+    def _max_chord_deviation(points: tuple[Point2D, ...]) -> float:
+        """Measure maximum distance of sampled contour points from the chord."""
+        start = np.asarray(points[0], dtype=np.float64)
+        end = np.asarray(points[-1], dtype=np.float64)
+        chord = end - start
+        length = float(np.linalg.norm(chord))
+        if length <= 1e-9:
+            return float("inf")
+        samples = np.asarray(points, dtype=np.float64)
+        offsets = samples - start
+        distances = np.abs(chord[0] * offsets[:, 1] - chord[1] * offsets[:, 0]) / length
+        return float(np.max(distances))
 
     @staticmethod
     def _track_region(
