@@ -185,14 +185,26 @@ class ImageGuidedGarmentReconstructor:
 
         contour = contours[best_contour_index]
         positions = [item[1] for item in best_projections]
-        point_count = len(contour)
+        perimeter = float(
+            np.sum(
+                np.linalg.norm(
+                    np.roll(np.asarray(contour, dtype=np.float64), -1, axis=0)
+                    - np.asarray(contour, dtype=np.float64),
+                    axis=1,
+                )
+            )
+        )
+        arc_positions = [
+            ImageGuidedGarmentReconstructor._contour_arc_length(position, contour)
+            for position in positions
+        ]
         forward_distance = sum(
-            (positions[(index + 1) % len(positions)] - position) % point_count
-            for index, position in enumerate(positions)
+            (arc_positions[(index + 1) % len(arc_positions)] - position) % perimeter
+            for index, position in enumerate(arc_positions)
         )
         reverse_distance = sum(
-            (position - positions[(index + 1) % len(positions)]) % point_count
-            for index, position in enumerate(positions)
+            (position - arc_positions[(index + 1) % len(arc_positions)]) % perimeter
+            for index, position in enumerate(arc_positions)
         )
         direction = 1 if forward_distance <= reverse_distance else -1
 
@@ -260,6 +272,19 @@ class ImageGuidedGarmentReconstructor:
             ),
             position,
         )
+
+    @staticmethod
+    def _contour_arc_length(
+        position: float,
+        contour: tuple[Point2D, ...],
+    ) -> float:
+        """Convert a fractional contour vertex index into physical pixel arc length."""
+        vertices = np.asarray(contour, dtype=np.float64)
+        vectors = np.roll(vertices, -1, axis=0) - vertices
+        lengths = np.linalg.norm(vectors, axis=1)
+        segment_index = int(np.floor(position)) % len(contour)
+        fraction = position - np.floor(position)
+        return float(np.sum(lengths[:segment_index]) + fraction * lengths[segment_index])
 
     @staticmethod
     def _trace_contour_arc(
