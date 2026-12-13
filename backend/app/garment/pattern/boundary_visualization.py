@@ -101,6 +101,16 @@ def render_boundary_view(
         source_point = _original_point(landmark, scale)
         projected_point = _original_point(projection.point, scale)
         _draw_dashed_line(preview, source_point, projected_point, (180, 80, 180))
+        cv2.putText(
+            preview,
+            f"{projection.distance_px:.1f}px",
+            (source_point[0] + 5, source_point[1] + 15),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.35,
+            (180, 80, 180),
+            1,
+            cv2.LINE_AA,
+        )
 
     for segment in geometry.outer_boundary_segments:
         color = (255, 120, 0) if segment.connection == "line" else (0, 140, 255)
@@ -146,7 +156,12 @@ def render_boundary_view(
         ("Red: boundary landmark", (0, 0, 255)),
         ("Purple dashed: landmark projection offset", (180, 80, 180)),
     )
-    overlay_height = 22 * len(legend) + 12
+    missing_lines = (
+        [f"Missing: {', '.join(geometry.outer_boundary_missing_landmarks)}"]
+        if geometry.outer_boundary_missing_landmarks
+        else []
+    )
+    overlay_height = 22 * (len(legend) + len(missing_lines)) + 12
     overlay = preview.copy()
     cv2.rectangle(
         overlay,
@@ -165,6 +180,18 @@ def render_boundary_view(
             cv2.FONT_HERSHEY_SIMPLEX,
             0.45,
             color,
+            1,
+            cv2.LINE_AA,
+        )
+    for index, label in enumerate(missing_lines, start=len(legend)):
+        y = 27 + index * 22
+        cv2.putText(
+            preview,
+            label,
+            (18, y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.4,
+            (80, 80, 255),
             1,
             cv2.LINE_AA,
         )
