@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..garment_config.garment_types import GarmentView
 from ..garment_panel.garment_instance import GarmentInstance, GarmentPanelInstance
 from .reconstruction_types import (
     GarmentReconstruction,
@@ -77,7 +78,7 @@ class ImageGuidedGarmentReconstructor:
                 f"'{garment.profile.name}'."
             )
 
-        views: dict[str, GarmentViewReconstruction] = {}
+        views: dict[GarmentView, GarmentViewReconstruction] = {}
         for view in ("front", "back"):
             panel = garment.panels[view]
             views[view] = self._reconstruct_view(panel, region_definitions)
