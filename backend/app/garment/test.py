@@ -40,7 +40,7 @@ def ensure_reference_image(path: Path, url: str) -> Path:
 
     if path.is_file():
         with path.open("rb") as image_file:
-            if image_file.read(2) == b"\\xff\\xd8":
+            if image_file.read(2) == b"\xff\xd8":
                 return path
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +58,7 @@ def ensure_reference_image(path: Path, url: str) -> Path:
             "Check the network connection and try again."
         ) from exc
 
-    if not image_bytes.startswith(b"\\xff\\xd8"):
+    if not image_bytes.startswith(b"\xff\xd8"):
         raise ValueError(f"The reference image URL did not return a JPEG: {url}")
 
     temporary_path = path.with_suffix(path.suffix + ".tmp")
@@ -96,7 +96,7 @@ print("Original front/back inputs retained:", reconstruction.source_images is no
 print("Coordinate space:", reconstruction.coordinate_space)
 
 for view, geometry in reconstruction.views.items():
-    print(f"\\n{view.upper()} VIEW")
+    print(f"\n{view.upper()} VIEW")
     print("Original image shape:", geometry.original_shape)
     print("Processed image shape:", geometry.processed_shape)
     print("Coordinate scale:", geometry.coordinate_scale)
@@ -112,7 +112,7 @@ for view, geometry in reconstruction.views.items():
             print("  Missing anchors:", ", ".join(region.missing_anchors))
 
 print(
-    "\\nNote: body and sleeve tracks are landmark groups within each complete "
+    "\nNote: body and sleeve tracks are landmark groups within each complete "
     "source view. No source images are cropped, and internal panel boundaries "
     "have not yet been reconstructed."
 )
