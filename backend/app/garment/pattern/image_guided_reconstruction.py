@@ -17,6 +17,14 @@ from .reconstruction_types import (
 )
 
 
+# Landmark detections can legitimately sit inside the extracted silhouette,
+# especially around sleeve/underarm joins that are occluded in worn photos.
+_BOUNDARY_PROJECTION_TOLERANCE_RATIO = 0.04
+_MIN_BOUNDARY_PROJECTION_TOLERANCE_PX = 8.0
+_MAX_SILHOUETTE_ARC_FRACTION = 0.30
+_MIN_DIRECTION_CONSENSUS = 0.70
+
+
 # These are semantic anchor groups, not image crops or closed panel outlines.
 _REGION_ANCHORS: dict[str, dict[GarmentRegionName, tuple[str, ...]]] = {
     "short_sleeve_shirt": {
@@ -41,9 +49,10 @@ _REGION_ANCHORS: dict[str, dict[GarmentRegionName, tuple[str, ...]]] = {
 class ImageGuidedGarmentReconstructor:
     """Combine both prepared views without separating their source images.
 
-    Landmark-to-contour projections provide geometric correspondence and a
-    measurable distance. They are diagnostics, not assumed seam curves:
-    interior landmarks can legitimately project a long way from the silhouette.
+    Silhouette projections are used only when the detected landmark is close
+    enough to the contour and its neighbouring anchors support one consistent
+    traversal direction. Displaced or out-of-order anchors remain at their
+    detected image coordinates and are joined with explicit landmark bridges.
     """
 
     def reconstruct(self, garment: GarmentInstance) -> GarmentReconstruction:
@@ -115,7 +124,7 @@ class ImageGuidedGarmentReconstructor:
         projections = {
             name: ImageGuidedGarmentReconstructor._project_to_contours(
                 point=point,
-                contours=contours,
+                contours=tuple(contours),
             )
             for name, point in landmarks.items()
         }
@@ -149,11 +158,13 @@ class ImageGuidedGarmentReconstructor:
         landmark_names: tuple[str, ...],
         contours: tuple[tuple[Point2D, ...], ...],
     ) -> tuple[tuple[ReconstructedBoundarySegment, ...], tuple[str, ...]]:
-        """Trace ordered profile landmarks along the best matching silhouette.
+        """Trace trustworthy local contour arcs and bridge unsupported sections.
 
-        A complete outline is emitted only when every required profile anchor
-        exists. This avoids silently skipping a missing anchor and connecting
-        unrelated parts of the garment.
+        A contour arc is used only when both adjacent landmarks project close to
+        the same contour, the ordered anchors agree on one traversal direction,
+        and that directed arc is local. Otherwise the original landmark
+        coordinates are connected directly. This avoids routing a short
+        sleeve/underarm section around most of the garment perimeter.
         """
         if not landmark_names:
             return (), ()
@@ -184,23 +195,66 @@ class ImageGuidedGarmentReconstructor:
             return (), landmark_names
 
         contour = contours[best_contour_index]
-        positions = [item[1] for item in best_projections]
-        contour_area = ImageGuidedGarmentReconstructor._signed_polygon_area(contour)
-        landmark_points = tuple(item[0].point for item in best_projections)
-        landmark_area = ImageGuidedGarmentReconstructor._signed_polygon_area(
-            landmark_points
+        contour_count = len(contour)
+        contour_vertices = np.asarray(contour, dtype=np.float64)
+        bounding_diagonal = float(np.linalg.norm(np.ptp(contour_vertices, axis=0)))
+        projection_tolerance = max(
+            _MIN_BOUNDARY_PROJECTION_TOLERANCE_PX,
+            bounding_diagonal * _BOUNDARY_PROJECTION_TOLERANCE_RATIO,
         )
-        if abs(contour_area) <= 1e-9 or abs(landmark_area) <= 1e-9:
-            raise ValueError(
-                "Cannot determine outer-boundary traversal direction: "
-                "the contour or ordered landmark path has near-zero signed area."
+        max_local_arc_steps = contour_count * _MAX_SILHOUETTE_ARC_FRACTION
+
+        # A displaced anchor stays at its detected coordinate. A nearby anchor
+        # may be snapped to the contour for a continuous silhouette trace.
+        effective_anchor_points: dict[str, Point2D] = {}
+        projection_distances: list[float] = []
+        positions: list[float] = []
+        for name, (projection, position) in zip(landmark_names, best_projections):
+            projection_distances.append(projection.distance_px)
+            positions.append(position)
+            effective_anchor_points[name] = (
+                projection.point
+                if projection.distance_px <= projection_tolerance
+                else landmarks[name]
             )
 
-        # The previous comparison of total forward/reverse arc lengths was
-        # ineffective: both traversals around a closed contour sum to one
-        # perimeter. Compare polygon orientation instead. The ordered profile
-        # landmarks should wind in the same direction as the sampled contour.
-        direction = 1 if contour_area * landmark_area > 0 else -1
+        # Infer a single traversal direction from reliable adjacent landmark
+        # pairs. Do not use polygon area: interior/displaced points can invert
+        # the area even when most of the anchors follow the contour correctly.
+        direction_votes = {1: 0, -1: 0}
+        for index in range(len(landmark_names)):
+            next_index = (index + 1) % len(landmark_names)
+            if (
+                projection_distances[index] > projection_tolerance
+                or projection_distances[next_index] > projection_tolerance
+            ):
+                continue
+
+            forward_steps = (
+                positions[next_index] - positions[index]
+            ) % contour_count
+            reverse_steps = (
+                positions[index] - positions[next_index]
+            ) % contour_count
+            shortest_steps = min(forward_steps, reverse_steps)
+            if (
+                shortest_steps <= 1e-6
+                or shortest_steps > max_local_arc_steps
+                or abs(forward_steps - reverse_steps) <= 1e-6
+            ):
+                continue
+
+            direction = 1 if forward_steps < reverse_steps else -1
+            direction_votes[direction] += 1
+
+        total_votes = direction_votes[1] + direction_votes[-1]
+        traversal_direction: int | None = None
+        if total_votes:
+            winning_votes = max(direction_votes.values())
+            if winning_votes / total_votes >= _MIN_DIRECTION_CONSENSUS:
+                traversal_direction = (
+                    1 if direction_votes[1] > direction_votes[-1] else -1
+                )
 
         segments: list[ReconstructedBoundarySegment] = []
         for index, start_name in enumerate(landmark_names):
@@ -208,23 +262,51 @@ class ImageGuidedGarmentReconstructor:
             end_name = landmark_names[next_index]
             start_projection, start_position = best_projections[index]
             end_projection, end_position = best_projections[next_index]
-            points = ImageGuidedGarmentReconstructor._trace_contour_arc(
-                contour=contour,
-                start=start_projection.point,
-                start_position=start_position,
-                end=end_projection.point,
-                end_position=end_position,
-                direction=direction,
+
+            geometry_source = "landmark_bridge"
+            points = (
+                effective_anchor_points[start_name],
+                effective_anchor_points[end_name],
             )
-            deviation = ImageGuidedGarmentReconstructor._max_chord_deviation(points)
+            connection = "line"
+            deviation = 0.0
+
+            if (
+                traversal_direction is not None
+                and start_projection.distance_px <= projection_tolerance
+                and end_projection.distance_px <= projection_tolerance
+            ):
+                if traversal_direction > 0:
+                    directed_steps = (end_position - start_position) % contour_count
+                else:
+                    directed_steps = (start_position - end_position) % contour_count
+
+                if (
+                    1e-6 < directed_steps <= max_local_arc_steps
+                ):
+                    points = ImageGuidedGarmentReconstructor._trace_contour_arc(
+                        contour=contour,
+                        start=start_projection.point,
+                        start_position=start_position,
+                        end=end_projection.point,
+                        end_position=end_position,
+                        direction=traversal_direction,
+                    )
+                    deviation = ImageGuidedGarmentReconstructor._max_chord_deviation(
+                        points
+                    )
+                    connection = "line" if deviation <= 2.0 else "curve"
+                    geometry_source = "silhouette"
+
             segments.append(
                 ReconstructedBoundarySegment(
                     start_landmark=start_name,
                     end_landmark=end_name,
-                    connection="line" if deviation <= 2.0 else "curve",
+                    connection=connection,
                     contour_index=best_contour_index,
                     points=points,
                     max_deviation_px=deviation,
+                    geometry_source=geometry_source,
                 )
             )
 
@@ -265,21 +347,6 @@ class ImageGuidedGarmentReconstructor:
                 distance_px=distance,
             ),
             position,
-        )
-
-    @staticmethod
-    def _signed_polygon_area(points: tuple[Point2D, ...]) -> float:
-        """Return the signed area of an ordered 2D polygon."""
-        vertices = np.asarray(points, dtype=np.float64)
-        if len(vertices) < 3:
-            return 0.0
-        following = np.roll(vertices, -1, axis=0)
-        return float(
-            0.5
-            * np.sum(
-                vertices[:, 0] * following[:, 1]
-                - following[:, 0] * vertices[:, 1]
-            )
         )
 
     @staticmethod
