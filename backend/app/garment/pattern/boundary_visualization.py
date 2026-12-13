@@ -111,12 +111,24 @@ def render_boundary_view(
         )
 
     for segment in geometry.outer_boundary_segments:
+        points = [
+            _original_point(point, scale)
+            for point in segment.points
+        ]
+        if segment.geometry_source == "landmark_bridge":
+            _draw_dashed_line(
+                preview,
+                points[0],
+                points[-1],
+                (255, 0, 255),
+                dash_length=8,
+                gap_length=5,
+            )
+            continue
+
         color = (255, 120, 0) if segment.connection == "line" else (0, 140, 255)
-        points = np.asarray(
-            [_original_point(point, scale) for point in segment.points],
-            dtype=np.int32,
-        ).reshape(-1, 1, 2)
-        cv2.polylines(preview, [points], False, color, 3, cv2.LINE_AA)
+        contour_points = np.asarray(points, dtype=np.int32).reshape(-1, 1, 2)
+        cv2.polylines(preview, [contour_points], False, color, 3, cv2.LINE_AA)
 
     for name, point in geometry.landmarks.items():
         pixel = _original_point(point, scale)
@@ -153,6 +165,7 @@ def render_boundary_view(
         ("Orange: curved segment", (0, 140, 255)),
         ("Red: boundary landmark", (0, 0, 255)),
         ("Purple dashed: landmark projection offset", (180, 80, 180)),
+        ("Magenta dashed: landmark bridge", (255, 0, 255)),
     )
     missing_lines = (
         [f"Missing: {', '.join(geometry.outer_boundary_missing_landmarks)}"]
@@ -164,7 +177,7 @@ def render_boundary_view(
     cv2.rectangle(
         overlay,
         (8, 8),
-        (390, overlay_height),
+        (430, overlay_height),
         (25, 25, 25),
         -1,
     )
@@ -194,9 +207,14 @@ def render_boundary_view(
             cv2.LINE_AA,
         )
 
+    landmark_bridge_count = sum(
+        segment.geometry_source == "landmark_bridge"
+        for segment in geometry.outer_boundary_segments
+    )
     status = (
         f"{geometry.view.upper()} | "
         f"{len(geometry.outer_boundary_segments)} boundary segments | "
+        f"{landmark_bridge_count} landmark bridges | "
         f"{len(geometry.outer_boundary_missing_landmarks)} missing anchors"
     )
     cv2.putText(
