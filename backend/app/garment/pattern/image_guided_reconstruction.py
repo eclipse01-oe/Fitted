@@ -7,6 +7,7 @@ import numpy as np
 from ..garment_config.garment_types import GarmentView
 from ..garment_panel.garment_instance import GarmentInstance, GarmentPanelInstance
 from .reconstruction_types import (
+    ContourProjection,
     GarmentReconstruction,
     GarmentRegionName,
     GarmentRegionTrack,
@@ -16,40 +17,21 @@ from .reconstruction_types import (
 
 
 # These are semantic anchor groups, not image crops or closed panel outlines.
-# The profile supplies the coordinates; this table says which anchors help
-# track each construction region for the initial short-sleeve-shirt workflow.
 _REGION_ANCHORS: dict[str, dict[GarmentRegionName, tuple[str, ...]]] = {
     "short_sleeve_shirt": {
         "body": (
-            "collar_l",
-            "collar_r",
-            "shoulder_l",
-            "shoulder_r",
-            "armpit_l",
-            "armpit_r",
-            "side_seam_l_upper",
-            "side_seam_l_mid",
-            "side_seam_r_upper",
-            "side_seam_r_mid",
-            "hem_l_corner",
-            "hem_center",
-            "hem_r_corner",
+            "collar_l", "collar_r", "shoulder_l", "shoulder_r",
+            "armpit_l", "armpit_r", "side_seam_l_upper", "side_seam_l_mid",
+            "side_seam_r_upper", "side_seam_r_mid", "hem_l_corner",
+            "hem_center", "hem_r_corner",
         ),
         "left_sleeve": (
-            "shoulder_l",
-            "sleeve_l_outer_edge_mid",
-            "cuff_l",
-            "cuff_l_inner",
-            "sleeve_l_inner_edge",
-            "armpit_l",
+            "shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l",
+            "cuff_l_inner", "sleeve_l_inner_edge", "armpit_l",
         ),
         "right_sleeve": (
-            "shoulder_r",
-            "sleeve_r_outer_edge_mid",
-            "cuff_r",
-            "cuff_r_inner",
-            "sleeve_r_inner_edge",
-            "armpit_r",
+            "shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r",
+            "cuff_r_inner", "sleeve_r_inner_edge", "armpit_r",
         ),
     }
 }
@@ -58,10 +40,9 @@ _REGION_ANCHORS: dict[str, dict[GarmentRegionName, tuple[str, ...]]] = {
 class ImageGuidedGarmentReconstructor:
     """Combine both prepared views without separating their source images.
 
-    The result preserves each complete silhouette and all mapped landmarks.
-    Body and sleeve regions are tracked through semantic anchor groups. Their
-    actual internal boundaries are intentionally left for a later geometry
-    reconstruction step; landmarks alone are not treated as boundary curves.
+    Landmark-to-contour projections provide geometric correspondence and a
+    measurable distance. They are diagnostics, not assumed seam curves:
+    interior landmarks can legitimately project a long way from the silhouette.
     """
 
     def reconstruct(self, garment: GarmentInstance) -> GarmentReconstruction:
@@ -80,8 +61,10 @@ class ImageGuidedGarmentReconstructor:
 
         views: dict[GarmentView, GarmentViewReconstruction] = {}
         for view in ("front", "back"):
-            panel = garment.panels[view]
-            views[view] = self._reconstruct_view(panel, region_definitions)
+            views[view] = self._reconstruct_view(
+                garment.panels[view],
+                region_definitions,
+            )
 
         return GarmentReconstruction(
             garment_id=garment.id,
@@ -101,14 +84,12 @@ class ImageGuidedGarmentReconstructor:
         contours: list[tuple[Point2D, ...]] = []
         for component in panel.boundary.components:
             points = np.asarray(component.outer_contour).reshape(-1, 2)
-            contours.append(
-                tuple((float(point[0]), float(point[1])) for point in points)
-            )
+            contours.append(tuple((float(x), float(y)) for x, y in points))
 
-        landmarks: dict[str, Point2D] = {}
-        for name, item in panel.mapped_landmarks.items():
-            landmarks[name] = (float(item["x"]), float(item["y"]))
-
+        landmarks = {
+            name: (float(item["x"]), float(item["y"]))
+            for name, item in panel.mapped_landmarks.items()
+        }
         regions = tuple(
             ImageGuidedGarmentReconstructor._track_region(
                 name=name,
@@ -117,6 +98,13 @@ class ImageGuidedGarmentReconstructor:
             )
             for name, anchor_names in region_definitions.items()
         )
+        projections = {
+            name: ImageGuidedGarmentReconstructor._project_to_contours(
+                point=point,
+                contours=contours,
+            )
+            for name, point in landmarks.items()
+        }
 
         boundary = panel.boundary
         return GarmentViewReconstruction(
@@ -124,6 +112,7 @@ class ImageGuidedGarmentReconstructor:
             silhouette_contours=tuple(contours),
             landmarks=landmarks,
             regions=regions,
+            landmark_contour_projections=projections,
             original_shape=boundary.original_shape,
             processed_shape=boundary.processed_shape,
             coordinate_scale=boundary.coordinate_scale,
@@ -142,8 +131,7 @@ class ImageGuidedGarmentReconstructor:
             if anchor_name in landmarks
         }
         missing = tuple(
-            anchor_name
-            for anchor_name in anchor_names
+            anchor_name for anchor_name in anchor_names
             if anchor_name not in landmarks
         )
         return GarmentRegionTrack(
@@ -151,6 +139,56 @@ class ImageGuidedGarmentReconstructor:
             anchor_names=anchor_names,
             anchors=anchors,
             missing_anchors=missing,
+        )
+
+    @staticmethod
+    def _project_to_contours(
+        *,
+        point: Point2D,
+        contours: tuple[tuple[Point2D, ...], ...],
+    ) -> ContourProjection:
+        """Project a landmark onto the nearest segment of all closed contours."""
+        source = np.asarray(point, dtype=np.float64)
+        best: tuple[float, int, int, np.ndarray] | None = None
+
+        for contour_index, contour in enumerate(contours):
+            vertices = np.asarray(contour, dtype=np.float64)
+            starts = vertices
+            ends = np.roll(vertices, -1, axis=0)
+            vectors = ends - starts
+            lengths_squared = np.einsum("ij,ij->i", vectors, vectors)
+
+            parameters = np.zeros_like(lengths_squared)
+            nonzero = lengths_squared > 0
+            parameters[nonzero] = (
+                np.einsum("ij,ij->i", source - starts[nonzero], vectors[nonzero])
+                / lengths_squared[nonzero]
+            )
+            parameters = np.clip(parameters, 0.0, 1.0)
+            candidates = starts + parameters[:, None] * vectors
+            offsets = candidates - source
+            distances_squared = np.einsum("ij,ij->i", offsets, offsets)
+
+            segment_index = int(np.argmin(distances_squared))
+            distance = float(np.sqrt(distances_squared[segment_index]))
+            candidate = (
+                distance,
+                contour_index,
+                segment_index,
+                candidates[segment_index],
+            )
+            if best is None or candidate[0] < best[0]:
+                best = candidate
+
+        if best is None:
+            raise ValueError("Cannot project a landmark without silhouette contours.")
+
+        distance, contour_index, segment_index, projected = best
+        return ContourProjection(
+            contour_index=contour_index,
+            segment_index=segment_index,
+            point=(float(projected[0]), float(projected[1])),
+            distance_px=distance,
         )
 
 
