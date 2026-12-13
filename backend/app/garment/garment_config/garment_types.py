@@ -201,6 +201,16 @@ class PanelDefinition:
     view: GarmentView
     landmark_names: tuple[str, ...]
     boundary_segments: tuple[PanelBoundarySegment, ...] = ()
+    outer_boundary_landmarks: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if len(self.outer_boundary_landmarks) != len(set(self.outer_boundary_landmarks)):
+            raise ValueError("Outer boundary landmarks must be unique and ordered.")
+        unknown = set(self.outer_boundary_landmarks) - set(self.landmark_names)
+        if unknown:
+            raise ValueError(f"Outer boundary contains undeclared panel landmarks: {sorted(unknown)}")
+        if self.outer_boundary_landmarks and len(self.outer_boundary_landmarks) < 3:
+            raise ValueError("An outer boundary requires at least three landmarks.")
 
 
 @dataclass(frozen=True)
