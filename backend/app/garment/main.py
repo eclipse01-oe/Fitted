@@ -134,6 +134,7 @@ class CreateGarment:
             id=garment_id,
             profile=garment_input.profile,
             panels=panels,
+            source_images=garment_input.images,
             measurements=dict(garment_input.measurements),
             measurement_unit=garment_input.measurement_unit,
             local_image_paths=local_image_paths,
