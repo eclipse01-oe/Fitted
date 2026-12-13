@@ -139,16 +139,48 @@ class LandmarkMapping:
 @dataclass(frozen=True)
 class PanelBoundarySegment:
     """
-    Describes one segment of a panel boundary.
+    Describes one ordered segment of a panel's outer boundary.
 
-    Landmark names refer to FITTED semantic names,
-    not GarmentIQ numeric IDs.
+    Landmark names refer to FITTED semantic names, not GarmentIQ IDs.
+    Internal openings (such as a front neckline) belong in the profile's
+    opening definitions and must not be inserted into this outer boundary.
+
+    Connection geometry is explicit:
+    - line: no control landmarks
+    - quadratic_bezier: one control landmark
+    - cubic_bezier: two control landmarks
+    - silhouette: follows an image-derived contour and has no controls
     """
 
     start_landmark: str
     end_landmark: str
     boundary_type: BoundaryType = "line"
     control_landmarks: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.start_landmark or not self.end_landmark:
+            raise ValueError("Boundary segments require start and end landmarks.")
+        if self.start_landmark == self.end_landmark:
+            raise ValueError("A boundary segment must connect two distinct landmarks.")
+
+        expected_controls = {
+            "line": 0,
+            "quadratic_bezier": 1,
+            "cubic_bezier": 2,
+            "silhouette": 0,
+        }[self.boundary_type]
+        if len(self.control_landmarks) != expected_controls:
+            raise ValueError(
+                f"{self.boundary_type} requires exactly {expected_controls} "
+                f"control landmark(s); received {len(self.control_landmarks)}."
+            )
+        if len(set(self.control_landmarks)) != len(self.control_landmarks):
+            raise ValueError("Boundary control landmarks must be unique.")
+        if set(self.control_landmarks) & {
+            self.start_landmark,
+            self.end_landmark,
+        }:
+            raise ValueError("Control landmarks must differ from segment endpoints.")
 
 
 @dataclass(frozen=True)
@@ -160,8 +192,9 @@ class PanelDefinition:
         Semantic landmarks available for constructing this panel.
 
     boundary_segments:
-        Ordered geometric segments used to construct its outline.
-        These will be populated during panel reconstruction.
+        Ordered geometric segments forming the panel's external outline.
+        Internal openings are represented separately by GarmentProfile and
+        are not part of this sequence.
     """
 
     name: str
@@ -173,12 +206,10 @@ class PanelDefinition:
 @dataclass(frozen=True)
 class Edge:
     """
-    A semantic edge of a panel.
+    A semantic edge used by a seam or opening definition.
 
-    These names refer to FITTED landmarks.
-
-    We deliberately avoid placing GarmentIQ numeric IDs
-    directly in sewing relationships.
+    These names refer to FITTED landmarks. An opening edge is internal
+    boundary information; it must not be treated as an outer silhouette edge.
     """
 
     panel: str
@@ -196,9 +227,9 @@ class GarmentProfile:
     an individual garment image. The selected GarmentIQ detector
     class is stored here so callers only need to select a profile.
 
-    Openings are stored separately for the front and back panels.
-    An opening around the garment may therefore be represented by
-    distinct boundary edges on both panels.
+    Panel boundary segments describe external outlines. Front and back
+    openings are kept separately, so an internal neckline can be retained
+    as opening geometry without becoming part of the panel's outer boundary.
     """
 
     name: str
