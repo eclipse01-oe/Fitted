@@ -121,6 +121,7 @@ class GarmentViewReconstruction:
     silhouette_hole_contours: tuple[tuple[Point2D, ...], ...]
     landmarks: dict[str, Point2D]
     regions: tuple[GarmentRegionTrack, ...]
+    construction_junctions: dict[str, Point2D]
     landmark_contour_projections: dict[str, ContourProjection]
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
@@ -143,6 +144,10 @@ class GarmentViewReconstruction:
                 _validate_point(point, f"{self.view} silhouette hole")
         for point in self.landmarks.values():
             _validate_point(point, f"{self.view} landmark")
+        if set(self.construction_junctions) - set(self.landmarks):
+            raise ValueError("Construction junctions reference unknown landmarks.")
+        for point in self.construction_junctions.values():
+            _validate_point(point, f"{self.view} construction junction")
         if set(self.landmark_contour_projections) - set(self.landmarks):
             raise ValueError("Contour projections reference unknown landmarks.")
         if len(self.outer_boundary_missing_landmarks) != len(set(self.outer_boundary_missing_landmarks)):
