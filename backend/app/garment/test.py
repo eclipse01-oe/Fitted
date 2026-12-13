@@ -103,6 +103,15 @@ for view, geometry in reconstruction.views.items():
     print("Outer silhouette contours:", len(geometry.silhouette_contours))
     print("Enclosed silhouette holes:", len(geometry.silhouette_hole_contours))
     print("Mapped landmarks:", len(geometry.landmarks))
+    print("Reconstructed outer boundary segments:", len(geometry.outer_boundary_segments))
+    if geometry.outer_boundary_missing_landmarks:
+        print("Missing outer-boundary landmarks:", ", ".join(geometry.outer_boundary_missing_landmarks))
+    for segment in geometry.outer_boundary_segments:
+        print(
+            f"  {segment.start_landmark} -> {segment.end_landmark}: "
+            f"{segment.connection} ({len(segment.points)} contour points, "
+            f"max deviation {segment.max_deviation_px:.2f}px)"
+        )
 
     for region in geometry.regions:
         print(
