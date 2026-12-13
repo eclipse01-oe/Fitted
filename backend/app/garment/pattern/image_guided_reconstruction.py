@@ -121,11 +121,11 @@ class ImageGuidedGarmentReconstructor:
         }
 
         boundary = panel.boundary
-        outer_boundary_segments, outer_boundary_missing = (\
-            ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(\
-                landmarks=landmarks,\
-                landmark_names=outer_boundary_landmarks,\
-                contours=tuple(contours),\
+        outer_boundary_segments, outer_boundary_missing = (
+            ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
+                landmarks=landmarks,
+                landmark_names=outer_boundary_landmarks,
+                contours=tuple(contours),
             )\
         )\
         return GarmentViewReconstruction(
