@@ -2,6 +2,7 @@
 
 import unittest
 
+from ..garment_config.garment_profiles import SHORT_SLEEVE_SHIRT
 from .image_guided_reconstruction import ImageGuidedGarmentReconstructor
 
 
@@ -190,6 +191,13 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
         self.assertEqual(segments[2].geometry_source, "landmark_bridge")
         self.assertEqual(segments[3].geometry_source, "landmark_bridge")
         self.assertEqual(segments[4].geometry_source, "silhouette")
+
+    def test_armpits_are_construction_junctions_not_outer_boundary_points(self) -> None:
+        for panel in SHORT_SLEEVE_SHIRT.panels:
+            self.assertIn("armpit_l", panel.construction_junction_landmarks)
+            self.assertIn("armpit_r", panel.construction_junction_landmarks)
+            self.assertNotIn("armpit_l", panel.outer_boundary_landmarks)
+            self.assertNotIn("armpit_r", panel.outer_boundary_landmarks)
 
     def test_missing_landmarks_prevent_partial_boundary(self) -> None:
         segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
