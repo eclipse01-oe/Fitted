@@ -185,28 +185,22 @@ class ImageGuidedGarmentReconstructor:
 
         contour = contours[best_contour_index]
         positions = [item[1] for item in best_projections]
-        perimeter = float(
-            np.sum(
-                np.linalg.norm(
-                    np.roll(np.asarray(contour, dtype=np.float64), -1, axis=0)
-                    - np.asarray(contour, dtype=np.float64),
-                    axis=1,
-                )
+        contour_area = ImageGuidedGarmentReconstructor._signed_polygon_area(contour)
+        landmark_points = tuple(item[0].point for item in best_projections)
+        landmark_area = ImageGuidedGarmentReconstructor._signed_polygon_area(
+            landmark_points
+        )
+        if abs(contour_area) <= 1e-9 or abs(landmark_area) <= 1e-9:
+            raise ValueError(
+                "Cannot determine outer-boundary traversal direction: "
+                "the contour or ordered landmark path has near-zero signed area."
             )
-        )
-        arc_positions = [
-            ImageGuidedGarmentReconstructor._contour_arc_length(position, contour)
-            for position in positions
-        ]
-        forward_distance = sum(
-            (arc_positions[(index + 1) % len(arc_positions)] - position) % perimeter
-            for index, position in enumerate(arc_positions)
-        )
-        reverse_distance = sum(
-            (position - arc_positions[(index + 1) % len(arc_positions)]) % perimeter
-            for index, position in enumerate(arc_positions)
-        )
-        direction = 1 if forward_distance <= reverse_distance else -1
+
+        # The previous comparison of total forward/reverse arc lengths was
+        # ineffective: both traversals around a closed contour sum to one
+        # perimeter. Compare polygon orientation instead. The ordered profile
+        # landmarks should wind in the same direction as the sampled contour.
+        direction = 1 if contour_area * landmark_area > 0 else -1
 
         segments: list[ReconstructedBoundarySegment] = []
         for index, start_name in enumerate(landmark_names):
@@ -274,17 +268,19 @@ class ImageGuidedGarmentReconstructor:
         )
 
     @staticmethod
-    def _contour_arc_length(
-        position: float,
-        contour: tuple[Point2D, ...],
-    ) -> float:
-        """Convert a fractional contour vertex index into physical pixel arc length."""
-        vertices = np.asarray(contour, dtype=np.float64)
-        vectors = np.roll(vertices, -1, axis=0) - vertices
-        lengths = np.linalg.norm(vectors, axis=1)
-        segment_index = int(np.floor(position)) % len(contour)
-        fraction = position - np.floor(position)
-        return float(np.sum(lengths[:segment_index]) + fraction * lengths[segment_index])
+    def _signed_polygon_area(points: tuple[Point2D, ...]) -> float:
+        """Return the signed area of an ordered 2D polygon."""
+        vertices = np.asarray(points, dtype=np.float64)
+        if len(vertices) < 3:
+            return 0.0
+        following = np.roll(vertices, -1, axis=0)
+        return float(
+            0.5
+            * np.sum(
+                vertices[:, 0] * following[:, 1]
+                - following[:, 0] * vertices[:, 1]
+            )
+        )
 
     @staticmethod
     def _trace_contour_arc(
