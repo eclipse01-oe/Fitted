@@ -137,47 +137,38 @@ for view, panel in instance.panels.items():
             f"confidence={landmark['confidence']:.3f}"
         )
 
-pattern_generator = ImageGuidedPatternGenerator()
-calibration = pattern_generator.calibrate(instance)
-
-print("\nPATTERN CALIBRATION")
-print(f"Target chest circumference: {calibration.chest_target_cm:.2f} cm")
-print(f"Target garment length: {calibration.length_target_cm:.2f} cm")
-print(
-    "Combined front/back armpit span: "
-    f"{calibration.total_chest_pixel_width:.2f} px"
-)
-print(f"Shared scale: {calibration.scale_cm_per_pixel:.6f} cm/px")
-print(
-    "Calibrated chest circumference: "
-    f"{calibration.front.width_cm + calibration.back.width_cm:.2f} cm"
+from app.garment.pattern.image_guided_reconstruction import (
+    ImageGuidedGarmentReconstructor,
 )
 
-for view in ("front", "back"):
-    result = getattr(calibration, view)
-    print(f"\n{view.upper()} CALIBRATION")
-    print(f"Armpit span: {result.chest_pixel_width:.2f} px")
-    print(f"Shoulder-to-hem height: {result.body_pixel_length:.2f} px")
-    print(f"Calibrated flat width: {result.width_cm:.2f} cm")
-    print(f"Predicted garment length: {result.predicted_length_cm:.2f} cm")
-    print(f"Length difference from target: {result.length_error_cm:+.2f} cm")
-    print(f"Length difference: {result.length_error_percent:+.2f}%")
-    print(
-        "Distortion required if length were forced independently: "
-        f"{result.distortion_percent:+.2f}%"
-    )
+reconstruction = ImageGuidedGarmentReconstructor().reconstruct(instance)
 
-pattern = pattern_generator.generate(instance)
-print("\nGENERATED PATTERN")
-print("Pieces:", len(pattern.pieces))
-print("Seams:", len(pattern.seams))
-print("Openings:", len(pattern.openings))
-for piece in pattern.pieces:
-    points = [
-        point
-        for edge in piece.boundary
-        for point in (edge.start, *edge.control_points, edge.end)
-    ]
-    width = max(point[0] for point in points) - min(point[0] for point in points)
-    height = max(point[1] for point in points) - min(point[1] for point in points)
-    print(f"{piece.name}: {width:.2f} cm wide x {height:.2f} cm high")
+print("\\nUNIFIED GARMENT RECONSTRUCTION")
+print("Garment ID:", reconstruction.garment_id)
+print("Profile:", reconstruction.profile_name)
+print("Original front/back inputs retained:", reconstruction.source_images is not None)
+print("Coordinate space:", reconstruction.coordinate_space)
+
+for view, geometry in reconstruction.views.items():
+    print(f"\\n{view.upper()} VIEW")
+    print("Original image shape:", geometry.original_shape)
+    print("Processed image shape:", geometry.processed_shape)
+    print("Coordinate scale:", geometry.coordinate_scale)
+    print("Silhouette components:", len(geometry.silhouette_contours))
+    print("Mapped landmarks:", len(geometry.landmarks))
+
+    for region in geometry.regions:
+        print(
+            f"{region.name}: "
+            f"{len(region.anchors)}/{len(region.anchor_names)} anchors tracked"
+        )
+        if region.missing_anchors:
+            print("  Missing anchors:", ", ".join(region.missing_anchors))
+        else:
+            print("  All configured anchors are available.")
+
+print(
+    "\\nNote: body and sleeve tracks are landmark groups within each complete "
+    "source view. No source images are cropped, and no internal panel boundary "
+    "is claimed to have been reconstructed yet."
+)
