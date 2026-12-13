@@ -114,12 +114,18 @@ for view, geometry in reconstruction.views.items():
     print("Enclosed silhouette holes:", len(geometry.silhouette_hole_contours))
     print("Mapped landmarks:", len(geometry.landmarks))
     print("Reconstructed outer boundary segments:", len(geometry.outer_boundary_segments))
+    landmark_bridge_count = sum(
+        segment.geometry_source == "landmark_bridge"
+        for segment in geometry.outer_boundary_segments
+    )
+    print("Landmark-bridged segments:", landmark_bridge_count)
     if geometry.outer_boundary_missing_landmarks:
         print("Missing outer-boundary landmarks:", ", ".join(geometry.outer_boundary_missing_landmarks))
     for segment in geometry.outer_boundary_segments:
         print(
             f"  {segment.start_landmark} -> {segment.end_landmark}: "
-            f"{segment.connection} ({len(segment.points)} contour points, "
+            f"{segment.connection} via {segment.geometry_source} "
+            f"({len(segment.points)} points, "
             f"max deviation {segment.max_deviation_px:.2f}px)"
         )
 
@@ -135,7 +141,9 @@ print(
     "\nNote: body and sleeve tracks are landmark groups within each complete "
     "source view. No source images are cropped. Outer contours and enclosed "
     "holes are retained separately; holes are not automatically classified "
-    "as necklines or other garment openings. The short-sleeve shirt profile "
-    "defines an ordered outer-boundary landmark path, which is traced along "
-    "the best-matching silhouette when all required landmarks are available."
+    "as necklines or other garment openings. Boundary sections follow the "
+    "silhouette only when adjacent landmark projections are close and support "
+    "one consistent local contour direction. Displaced or out-of-order "
+    "sections are connected using their detected landmark coordinates and "
+    "shown as magenta dashed bridges in the visualizations."
 )
