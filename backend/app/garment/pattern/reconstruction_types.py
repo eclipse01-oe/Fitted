@@ -17,6 +17,7 @@ from ..garment_config.garment_types import GarmentView
 Point2D: TypeAlias = tuple[float, float]
 GarmentRegionName: TypeAlias = Literal["body", "left_sleeve", "right_sleeve"]
 BoundaryConnection: TypeAlias = Literal["line", "curve"]
+BoundaryGeometrySource: TypeAlias = Literal["silhouette", "landmark_bridge"]
 
 
 @dataclass(frozen=True)
@@ -79,7 +80,12 @@ class ContourProjection:
 
 @dataclass(frozen=True)
 class ReconstructedBoundarySegment:
-    """One ordered section of the external outline, sampled from the silhouette."""
+    """One ordered section of the external outline.
+
+    Silhouette segments follow the extracted contour. Landmark bridges connect
+    detected landmark coordinates directly when the contour does not provide a
+    trustworthy local path, for example around an occluded underarm.
+    """
 
     start_landmark: str
     end_landmark: str
@@ -87,12 +93,19 @@ class ReconstructedBoundarySegment:
     contour_index: int
     points: tuple[Point2D, ...]
     max_deviation_px: float
+    geometry_source: BoundaryGeometrySource = "silhouette"
 
     def __post_init__(self) -> None:
-        if not self.start_landmark or not self.end_landmark or self.start_landmark == self.end_landmark:
+        if (
+            not self.start_landmark
+            or not self.end_landmark
+            or self.start_landmark == self.end_landmark
+        ):
             raise ValueError("A boundary segment requires distinct endpoint landmarks.")
         if self.contour_index < 0 or len(self.points) < 2:
             raise ValueError("A boundary segment requires a valid contour and at least two points.")
+        if self.geometry_source not in ("silhouette", "landmark_bridge"):
+            raise ValueError(f"Unsupported boundary geometry source: {self.geometry_source!r}.")
         for point in self.points:
             _validate_point(point, "Reconstructed boundary segment")
         if not isfinite(self.max_deviation_px) or self.max_deviation_px < 0:
@@ -183,6 +196,7 @@ __all__ = [
     "GarmentRegionTrack",
     "ContourProjection",
     "BoundaryConnection",
+    "BoundaryGeometrySource",
     "ReconstructedBoundarySegment",
     "GarmentViewReconstruction",
     "GarmentReconstruction",
