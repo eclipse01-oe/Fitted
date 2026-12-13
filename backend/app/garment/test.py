@@ -125,6 +125,7 @@ print(
     "\nNote: body and sleeve tracks are landmark groups within each complete "
     "source view. No source images are cropped. Outer contours and enclosed "
     "holes are retained separately; holes are not automatically classified "
-    "as necklines or other garment openings. Ordered panel boundaries and "
-    "their line/curve connections have not yet been reconstructed."
+    "as necklines or other garment openings. The short-sleeve shirt profile "
+    "defines an ordered outer-boundary landmark path, which is traced along "
+    "the best-matching silhouette when all required landmarks are available."
 )
