@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping
-
 import cv2
 import numpy as np
 
 from ..garment_config.garment_types import GarmentView, ImageInput
-from ..garment_panel.garment_instance import GarmentImages
 from .reconstruction_types import GarmentReconstruction, GarmentViewReconstruction, Point2D
 
 
