@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import cv2
 import numpy as np
 
@@ -148,8 +149,8 @@ def render_boundary_view(
     legend = (
         ("Green: detected outer silhouette", (40, 180, 40)),
         ("Blue: enclosed contour", (220, 80, 30)),
-        ("Orange: line segment", (255, 120, 0)),
-        ("Amber: curved segment", (0, 140, 255)),
+        ("Blue: line segment", (255, 120, 0)),
+        ("Orange: curved segment", (0, 140, 255)),
         ("Red: boundary landmark", (0, 0, 255)),
         ("Purple dashed: landmark projection offset", (180, 80, 180)),
     )
