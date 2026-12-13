@@ -123,12 +123,16 @@ class ImageGuidedGarmentReconstructor:
             )
             for name, anchor_names in region_definitions.items()
         )
+        # Only external-boundary landmarks are projected onto the outer
+        # silhouette. Construction junctions such as the armpits remain in
+        # image coordinates and are stored separately below.
         projections = {
             name: ImageGuidedGarmentReconstructor._project_to_contours(
-                point=point,
+                point=landmarks[name],
                 contours=tuple(contours),
             )
-            for name, point in landmarks.items()
+            for name in outer_boundary_landmarks
+            if name in landmarks
         }
 
         boundary = panel.boundary
