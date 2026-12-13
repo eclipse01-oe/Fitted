@@ -113,6 +113,7 @@ class GarmentViewReconstruction:
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
+    outer_boundary_missing_landmarks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.silhouette_contours:
@@ -131,6 +132,8 @@ class GarmentViewReconstruction:
             _validate_point(point, f"{self.view} landmark")
         if set(self.landmark_contour_projections) - set(self.landmarks):
             raise ValueError("Contour projections reference unknown landmarks.")
+        if len(self.outer_boundary_missing_landmarks) != len(set(self.outer_boundary_missing_landmarks)):
+            raise ValueError("Missing outer-boundary landmarks must be unique.")
         for segment in self.outer_boundary_segments:
             if segment.start_landmark not in self.landmarks or segment.end_landmark not in self.landmarks:
                 raise ValueError("Outer boundary segments must reference detected landmarks.")
