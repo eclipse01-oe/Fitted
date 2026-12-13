@@ -6,6 +6,15 @@ from .image_guided_reconstruction import ImageGuidedGarmentReconstructor
 
 
 class OuterBoundaryReconstructionTests(unittest.TestCase):
+    @staticmethod
+    def _rectangle_contour() -> tuple[tuple[float, float], ...]:
+        return (
+            tuple((float(x), 0.0) for x in range(0, 101, 10))
+            + tuple((100.0, float(y)) for y in range(10, 101, 10))
+            + tuple((float(x), 100.0) for x in range(90, -1, -10))
+            + tuple((0.0, float(y)) for y in range(90, 0, -10))
+        )
+
     def test_traces_landmarks_in_contour_orientation(self) -> None:
         contour = (
             (0.0, 0.0),
@@ -37,6 +46,7 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
 
         self.assertEqual(missing, ())
         self.assertEqual(len(segments), 4)
+        self.assertEqual(segments[0].geometry_source, "silhouette")
         self.assertEqual(segments[0].points[1], (5.0, 0.0))
         self.assertEqual(segments[0].points[-1], (10.0, 0.0))
 
@@ -71,16 +81,32 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
 
         self.assertEqual(missing, ())
         self.assertEqual(len(segments), 4)
+        self.assertEqual(segments[0].geometry_source, "silhouette")
         self.assertEqual(segments[0].points[1], (0.0, 5.0))
         self.assertEqual(segments[0].points[-1], (0.0, 10.0))
 
     def test_classifies_straight_and_curved_contour_sections(self) -> None:
         contour = (
             (0.0, 0.0),
-            (5.0, -4.0),
+            (2.0, -2.0),
+            (4.0, -3.0),
+            (6.0, -3.0),
+            (8.0, -2.0),
             (10.0, 0.0),
+            (10.0, 2.0),
+            (10.0, 4.0),
+            (10.0, 6.0),
+            (10.0, 8.0),
             (10.0, 10.0),
+            (8.0, 10.0),
+            (6.0, 10.0),
+            (4.0, 10.0),
+            (2.0, 10.0),
             (0.0, 10.0),
+            (0.0, 8.0),
+            (0.0, 6.0),
+            (0.0, 4.0),
+            (0.0, 2.0),
         )
         landmarks = {
             "top_left": (0.0, 0.0),
@@ -102,7 +128,68 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
 
         self.assertEqual(missing, ())
         self.assertEqual(segments[0].connection, "curve")
+        self.assertEqual(segments[0].geometry_source, "silhouette")
         self.assertEqual(segments[1].connection, "line")
+        self.assertEqual(segments[1].geometry_source, "silhouette")
+
+    def test_displaced_landmarks_use_their_detected_coordinates(self) -> None:
+        contour = self._rectangle_contour()
+        landmarks = {
+            "top_left": (0.0, 0.0),
+            "underarm": (50.0, 40.0),
+            "top_right": (100.0, 0.0),
+            "bottom_right": (100.0, 100.0),
+            "bottom_left": (0.0, 100.0),
+        }
+
+        segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
+            landmarks=landmarks,
+            landmark_names=(
+                "top_left",
+                "underarm",
+                "top_right",
+                "bottom_right",
+                "bottom_left",
+            ),
+            contours=(contour,),
+        )
+
+        self.assertEqual(missing, ())
+        self.assertEqual(segments[0].geometry_source, "landmark_bridge")
+        self.assertEqual(segments[1].geometry_source, "landmark_bridge")
+        self.assertEqual(segments[0].points, ((0.0, 0.0), (50.0, 40.0)))
+        self.assertEqual(segments[0].points[-1], segments[1].points[0])
+        self.assertEqual(segments[2].geometry_source, "silhouette")
+
+    def test_long_out_of_order_contour_jumps_become_landmark_bridges(self) -> None:
+        contour = self._rectangle_contour()
+        landmarks = {
+            "top_left": (0.0, 0.0),
+            "top_right": (100.0, 0.0),
+            "bottom_right": (100.0, 100.0),
+            # This point is on the top edge but appears in the lower-edge order.
+            "misordered": (50.0, 0.0),
+            "bottom_left": (0.0, 100.0),
+        }
+
+        segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
+            landmarks=landmarks,
+            landmark_names=(
+                "top_left",
+                "top_right",
+                "bottom_right",
+                "misordered",
+                "bottom_left",
+            ),
+            contours=(contour,),
+        )
+
+        self.assertEqual(missing, ())
+        self.assertEqual(segments[0].geometry_source, "silhouette")
+        self.assertEqual(segments[1].geometry_source, "silhouette")
+        self.assertEqual(segments[2].geometry_source, "landmark_bridge")
+        self.assertEqual(segments[3].geometry_source, "landmark_bridge")
+        self.assertEqual(segments[4].geometry_source, "silhouette")
 
     def test_missing_landmarks_prevent_partial_boundary(self) -> None:
         segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
