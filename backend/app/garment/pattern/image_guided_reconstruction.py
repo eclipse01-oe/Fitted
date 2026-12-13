@@ -126,8 +126,8 @@ class ImageGuidedGarmentReconstructor:
                 landmarks=landmarks,
                 landmark_names=outer_boundary_landmarks,
                 contours=tuple(contours),
-            )\
-        )\
+            )
+        )
         return GarmentViewReconstruction(
             view=panel.view,
             silhouette_contours=tuple(contours),
