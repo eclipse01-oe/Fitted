@@ -1,0 +1,123 @@
+"""Image-space data structures for unified garment reconstruction.
+
+These objects retain the original front/back inputs and describe geometry in
+processed-image pixel coordinates. Region tracks are landmark annotations;
+they are not cropped images or reconstructed panel polygons.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import isfinite
+from typing import Literal, TypeAlias
+
+from ..garment_panel.garment_instance import GarmentImages
+from ..garment_config.garment_types import GarmentView
+
+Point2D: TypeAlias = tuple[float, float]
+GarmentRegionName: TypeAlias = Literal["body", "left_sleeve", "right_sleeve"]
+
+
+@dataclass(frozen=True)
+class GarmentRegionTrack:
+    """Landmark anchors associated with a region of the original garment view.
+
+    A track deliberately does not claim to contain a closed region boundary.
+    That boundary is reconstructed later from image evidence and construction
+    rules, without splitting the source image into separate files.
+    """
+
+    name: GarmentRegionName
+    anchor_names: tuple[str, ...]
+    anchors: dict[str, Point2D]
+    missing_anchors: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("A garment region track requires a name.")
+        if len(self.anchor_names) != len(set(self.anchor_names)):
+            raise ValueError(f"Region '{self.name}' contains duplicate anchor names.")
+        if set(self.anchors) - set(self.anchor_names):
+            raise ValueError(
+                f"Region '{self.name}' contains anchors not declared in anchor_names."
+            )
+        if set(self.missing_anchors) - set(self.anchor_names):
+            raise ValueError(
+                f"Region '{self.name}' contains unknown missing anchor names."
+            )
+        if set(self.anchors) & set(self.missing_anchors):
+            raise ValueError(
+                f"Region '{self.name}' marks an anchor as both present and missing."
+            )
+
+        for point in self.anchors.values():
+            _validate_point(point, f"Region '{self.name}'")
+
+
+@dataclass(frozen=True)
+class GarmentViewReconstruction:
+    """Silhouette and semantic landmark tracks for one original image view."""
+
+    view: GarmentView
+    silhouette_contours: tuple[tuple[Point2D, ...], ...]
+    landmarks: dict[str, Point2D]
+    regions: tuple[GarmentRegionTrack, ...]
+    original_shape: tuple[int, int]
+    processed_shape: tuple[int, int]
+    coordinate_scale: tuple[float, float]
+
+    def __post_init__(self) -> None:
+        if not self.silhouette_contours:
+            raise ValueError(f"The {self.view} view has no silhouette contours.")
+        if any(len(contour) < 3 for contour in self.silhouette_contours):
+            raise ValueError("Every silhouette contour must contain at least 3 points.")
+        for contour in self.silhouette_contours:
+            for point in contour:
+                _validate_point(point, f"{self.view} silhouette")
+        for point in self.landmarks.values():
+            _validate_point(point, f"{self.view} landmark")
+
+        if len(self.original_shape) != 2 or len(self.processed_shape) != 2:
+            raise ValueError("Image shapes must be (height, width) pairs.")
+        if any(value <= 0 for value in (*self.original_shape, *self.processed_shape)):
+            raise ValueError("Image dimensions must be positive.")
+        if len(self.coordinate_scale) != 2 or any(
+            not isfinite(value) or value <= 0 for value in self.coordinate_scale
+        ):
+            raise ValueError("Coordinate scale must contain two positive finite values.")
+
+
+@dataclass(frozen=True)
+class GarmentReconstruction:
+    """Unified image-space reconstruction of one garment from its two views."""
+
+    garment_id: str
+    profile_name: str
+    source_images: GarmentImages
+    views: dict[GarmentView, GarmentViewReconstruction]
+    coordinate_space: Literal["processed_image_pixels"] = "processed_image_pixels"
+
+    def __post_init__(self) -> None:
+        if not self.garment_id or not self.profile_name:
+            raise ValueError("Garment reconstruction requires an ID and profile name.")
+        if set(self.views) != {"front", "back"}:
+            raise ValueError("A garment reconstruction requires front and back views.")
+        for view, geometry in self.views.items():
+            if geometry.view != view:
+                raise ValueError(
+                    f"View key '{view}' does not match geometry view '{geometry.view}'."
+                )
+
+
+def _validate_point(point: Point2D, label: str) -> None:
+    if len(point) != 2 or not all(isfinite(value) for value in point):
+        raise ValueError(f"{label} contains an invalid 2D point: {point}.")
+
+
+__all__ = [
+    "Point2D",
+    "GarmentRegionName",
+    "GarmentRegionTrack",
+    "GarmentViewReconstruction",
+    "GarmentReconstruction",
+]
