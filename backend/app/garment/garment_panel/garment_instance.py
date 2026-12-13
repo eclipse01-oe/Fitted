@@ -137,7 +137,6 @@ class GarmentInstance:
     id: str
     profile: GarmentProfile
     panels: dict[GarmentView, GarmentPanelInstance]
-    source_images: GarmentImages | None = None
     measurements: dict[str, float] = field(default_factory=dict)
     measurement_unit: MeasurementUnit = "cm"
     local_image_paths: dict[GarmentView, str] = field(default_factory=dict)
@@ -146,6 +145,7 @@ class GarmentInstance:
         default_factory=lambda: datetime.now(timezone.utc)
     )
     status: str = "prepared"
+    source_images: GarmentImages | None = None
 
     def __post_init__(self) -> None:
         if self.profile.garmentiq_class is None:
