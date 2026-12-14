@@ -7,7 +7,7 @@ landmark. A nearest-contour point is a review candidate, not an automatic fix.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot, isfinite
+from math import isfinite
 from typing import Literal
 
 import cv2
