@@ -12,7 +12,7 @@ from math import hypot, isfinite
 from typing import Literal
 
 from ..garment_config.garment_types import GarmentView
-from .reconstruction_types import GarmentReconstruction, Point2D
+from .reconstruction_types import GarmentReconstruction
 
 LengthUnit = Literal["mm", "cm", "m", "in"]
 CalibrationStatus = Literal["uncalibrated", "provisional", "calibrated"]
