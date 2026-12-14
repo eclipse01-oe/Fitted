@@ -16,6 +16,7 @@ from ..garment_config.garment_types import (
     PatternEdgeDefinition,
     SewingSeamDefinition,
 )
+from .coordinate_calibration import CoordinateCalibrationReport
 from .reconstruction_types import (
     GarmentReconstruction,
     GarmentViewReconstruction,
@@ -83,6 +84,9 @@ class SewingSeamLengthCheck:
     relative_difference: float | None
     status: SeamComparisonStatus
     reason: str
+    length_a_mm: float | None = None
+    length_b_mm: float | None = None
+    difference_mm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -124,6 +128,7 @@ class PatternEdgeGeometryReconstructor:
         self,
         reconstruction: GarmentReconstruction,
         construction: GarmentConstruction,
+        coordinate_calibration: CoordinateCalibrationReport | None = None,
     ) -> PatternEdgeGeometryReport:
         """Resolve all construction edges and assess each declared sewing seam."""
         resolved_edges = tuple(
@@ -132,7 +137,7 @@ class PatternEdgeGeometryReconstructor:
         )
         edge_map = {edge.name: edge for edge in resolved_edges}
         seam_checks = tuple(
-            self._compare_seam(seam, edge_map)
+            self._compare_seam(seam, edge_map, coordinate_calibration)
             for seam in construction.seams
         )
         return PatternEdgeGeometryReport(edges=resolved_edges, seams=seam_checks)
@@ -289,6 +294,7 @@ class PatternEdgeGeometryReconstructor:
         self,
         seam: SewingSeamDefinition,
         edges: dict[str, ResolvedPatternEdge],
+        coordinate_calibration: CoordinateCalibrationReport | None = None,
     ) -> SewingSeamLengthCheck:
         edge_a = edges[seam.edge_a]
         edge_b = edges[seam.edge_b]
@@ -328,17 +334,76 @@ class PatternEdgeGeometryReconstructor:
             )
 
         if edge_a.source_view != edge_b.source_view:
+            if coordinate_calibration is None or not coordinate_calibration.is_calibrated:
+                return SewingSeamLengthCheck(
+                    **base,
+                    difference_px=None,
+                    relative_difference=None,
+                    status="scale_unverified",
+                    reason=(
+                        "The edges come from different photographs. Both views "
+                        "need validated physical scale references before their "
+                        "lengths can be compared."
+                    ),
+                )
+            length_a_mm = coordinate_calibration.length_to_mm(
+                edge_a.source_view, length_a
+            )
+            length_b_mm = coordinate_calibration.length_to_mm(
+                edge_b.source_view, length_b
+            )
+            difference_mm = abs(length_a_mm - length_b_mm)
+            denominator = max(length_a_mm, length_b_mm, 1e-9)
+            relative_difference = difference_mm / denominator
             return SewingSeamLengthCheck(
                 **base,
                 difference_px=None,
-                relative_difference=None,
-                status="scale_unverified",
-                reason=(
-                    "The edges come from different photographs. Their pixel "
-                    "lengths cannot be compared until front/back image scale "
-                    "and perspective are calibrated."
+                relative_difference=relative_difference,
+                status=(
+                    "within_tolerance"
+                    if relative_difference <= self.seam_length_tolerance
+                    else "mismatch"
                 ),
+                reason=(
+                    "Front/back edge lengths converted to millimetres using "
+                    f"validated per-view scales; tolerance "
+                    f"{self.seam_length_tolerance:.1%}."
+                ),
+                length_a_mm=length_a_mm,
+                length_b_mm=length_b_mm,
+                difference_mm=difference_mm,
             )
+
+        if coordinate_calibration is not None:
+            estimate = coordinate_calibration.views[edge_a.source_view]
+            if estimate.status == "calibrated":
+                length_a_mm = coordinate_calibration.length_to_mm(
+                    edge_a.source_view, length_a
+                )
+                length_b_mm = coordinate_calibration.length_to_mm(
+                    edge_b.source_view, length_b
+                )
+                difference_mm = abs(length_a_mm - length_b_mm)
+                denominator = max(length_a_mm, length_b_mm, 1e-9)
+                relative_difference = difference_mm / denominator
+                return SewingSeamLengthCheck(
+                    **base,
+                    difference_px=None,
+                    relative_difference=relative_difference,
+                    status=(
+                        "within_tolerance"
+                        if relative_difference <= self.seam_length_tolerance
+                        else "mismatch"
+                    ),
+                    reason=(
+                        f"Edge lengths converted to millimetres using the "
+                        f"validated {edge_a.source_view} view scale; tolerance "
+                        f"{self.seam_length_tolerance:.1%}."
+                    ),
+                    length_a_mm=length_a_mm,
+                    length_b_mm=length_b_mm,
+                    difference_mm=difference_mm,
+                )
 
         difference = abs(length_a - length_b)
         denominator = max(length_a, length_b, 1e-9)
