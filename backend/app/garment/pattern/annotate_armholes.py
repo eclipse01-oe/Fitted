@@ -3,8 +3,8 @@
 Run from the backend directory:
     python3 -m app.garment.pattern.annotate_armholes
 
-The generated HTML can be opened in a normal browser. It downloads one JSON
-file containing front/back left/right armhole paths in processed-image pixels.
+The script serves a browser page and saves the traced front/back armhole paths
+directly to an annotation JSON file in processed-image pixel coordinates.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typing import Any
 import cv2
 
 from app.config.settings import root_path
+from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.main import CreateGarment
 from .image_guided_reconstruction import ImageGuidedGarmentReconstructor
@@ -207,7 +208,14 @@ canvas.addEventListener("pointermove", event => {
     render();
   }
 });
-canvas.addEventListener("pointerup", () => { drawing = false; });
+canvas.addEventListener("pointerup", event => {
+  if (drawing) {
+    const point = eventPoint(event);
+    if (!trace.length || distance(trace[trace.length - 1], point) >= 1.5) trace.push(point);
+  }
+  drawing = false;
+  render();
+});
 canvas.addEventListener("pointercancel", () => { drawing = false; });
 clearButton.addEventListener("click", () => {
   trace = [];
@@ -228,7 +236,7 @@ nextButton.addEventListener("click", () => {
     statusNode.textContent = error.message;
   }
 });
-downloadButton.addEventListener("click", () => {
+downloadButton.addEventListener("click", async () => {
   try {
     const task = currentTask();
     completed[task.seam_name] = { points: acceptedPoints() };
