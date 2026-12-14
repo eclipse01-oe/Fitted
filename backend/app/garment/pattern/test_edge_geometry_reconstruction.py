@@ -2,6 +2,7 @@
 
 import unittest
 
+from app.garment.garment_config.garment_profiles import SHORT_SLEEVE_SHIRT
 from app.garment.garment_config.garment_types import (
     GarmentConstruction,
     PatternEdgeDefinition,
@@ -275,6 +276,82 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(result.status, "within_tolerance")
         self.assertAlmostEqual(result.difference_px, 4.0)
         self.assertAlmostEqual(result.relative_difference, 0.04)
+
+    def test_full_short_sleeve_shirt_construction_produces_edge_report(self) -> None:
+        construction = SHORT_SLEEVE_SHIRT.construction
+        self.assertIsNotNone(construction)
+        views = {}
+
+        for view_name in ("front", "back"):
+            landmark_names = {
+                landmark
+                for piece in construction.pieces
+                if view_name in piece.source_views
+                for landmark in piece.landmark_names
+            }
+            landmarks = {
+                name: (float(index * 3), float(index * 2))
+                for index, name in enumerate(sorted(landmark_names))
+            }
+            silhouette_segments = []
+            seen_pairs = set()
+            for edge in construction.edges:
+                if edge.source_view != view_name or edge.geometry_source != "silhouette":
+                    continue
+                for start_name, end_name in zip(
+                    edge.landmark_path, edge.landmark_path[1:]
+                ):
+                    pair = (start_name, end_name)
+                    if pair in seen_pairs or pair[::-1] in seen_pairs:
+                        continue
+                    seen_pairs.add(pair)
+                    start = landmarks[start_name]
+                    end = landmarks[end_name]
+                    midpoint = (
+                        (start[0] + end[0]) / 2,
+                        (start[1] + end[1]) / 2,
+                    )
+                    silhouette_segments.append(
+                        ReconstructedBoundarySegment(
+                            start_landmark=start_name,
+                            end_landmark=end_name,
+                            connection="curve",
+                            contour_index=0,
+                            points=(start, midpoint, end),
+                            max_deviation_px=0.0,
+                            geometry_source="silhouette",
+                        )
+                    )
+            views[view_name] = make_view(
+                view_name, landmarks, tuple(silhouette_segments)
+            )
+
+        reconstruction = GarmentReconstruction(
+            garment_id="short-shirt-test",
+            profile_name="short_sleeve_shirt",
+            source_images=GarmentImages(front=b"", back=b""),
+            views=views,
+        )
+        report = self.reconstructor.reconstruct(reconstruction, construction)
+
+        self.assertEqual(len(report.edges), len(construction.edges))
+        self.assertEqual(
+            sum(edge.status == "unresolved" for edge in report.edges),
+            sum(edge.geometry_source == "construction_inference" for edge in construction.edges),
+        )
+        self.assertEqual(len(report.seams), len(construction.seams))
+        self.assertEqual(
+            sum(seam.status == "unresolved" for seam in report.seams),
+            6,
+        )
+        self.assertEqual(
+            sum(seam.status == "provisional" for seam in report.seams),
+            2,
+        )
+        self.assertEqual(
+            sum(seam.status == "scale_unverified" for seam in report.seams),
+            2,
+        )
 
     def test_cross_view_seam_lengths_are_not_compared_without_scale_calibration(self) -> None:
         pieces = (
