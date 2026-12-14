@@ -135,7 +135,7 @@ if construction is not None:
         reconstruction,
         construction,
     )
-    print("\\nPATTERN EDGE GEOMETRY")
+    print("\nPATTERN EDGE GEOMETRY")
     print("Resolved edges:", sum(edge.status == "resolved" for edge in edge_report.edges))
     print("Provisional edges:", sum(edge.status == "provisional" for edge in edge_report.edges))
     print("Unresolved edges:", sum(edge.status == "unresolved" for edge in edge_report.edges))
@@ -146,7 +146,7 @@ if construction is not None:
             + (f" — {edge.reason}" if edge.reason else "")
         )
 
-    print("\\nSEWING EDGE LENGTH CHECKS")
+    print("\nSEWING EDGE LENGTH CHECKS")
     for seam in edge_report.seams:
         lengths = (
             f"{seam.length_a_px:.2f}px / {seam.length_b_px:.2f}px"
