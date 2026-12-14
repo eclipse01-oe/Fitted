@@ -280,7 +280,9 @@ print(
     "holes are retained separately; holes are not automatically classified "
     "as necklines or other garment openings. Boundary sections follow the "
     "silhouette only when adjacent landmark projections are close and support "
-    "one consistent local contour direction. Displaced or out-of-order "
-    "sections are connected using their detected landmark coordinates and "
-    "shown as magenta dashed bridges in the visualizations."
+    "one consistent local contour direction. Only profile-whitelisted "
+    "landmarks may use bounded contour corrections; original detector "
+    "coordinates remain available. Other displaced or out-of-order sections "
+    "are connected using their detected coordinates and shown as magenta "
+    "dashed bridges in the visualizations."
 )
