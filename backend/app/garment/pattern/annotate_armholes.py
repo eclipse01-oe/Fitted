@@ -12,6 +12,8 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -72,7 +74,7 @@ _HTML = r"""<!doctype html>
     <button id="back">Back</button>
     <button id="clear" class="clear">Clear trace</button>
     <button id="next" class="primary">Accept curve &amp; next</button>
-    <button id="download" class="primary" hidden>Download annotation JSON</button>
+    <button id="download" class="primary" hidden>Save annotations</button>
   </div>
   <div id="status"></div>
   <p class="small">
@@ -247,14 +249,14 @@ downloadButton.addEventListener("click", () => {
       source_images: DATA.source_images,
       annotations
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "armhole_annotations.json";
-    link.click();
-    URL.revokeObjectURL(url);
-    statusNode.textContent = "Downloaded armhole_annotations.json. Put it in backend/image/test/ and run the smoke test with FITTED_ARMHOLE_ANNOTATIONS set.";
+    const response = await fetch("/annotations", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) throw new Error(await response.text());
+    const result = await response.json();
+    statusNode.textContent = "Saved annotations to " + result.saved_to + ". You can now close this page.";
   } catch (error) {
     statusNode.textContent = error.message;
   }
@@ -364,6 +366,77 @@ def build_annotation_page(
     return html_output
 
 
+def serve_annotation_page(
+    html_path: Path,
+    *,
+    profile_name: str,
+    expected_seam_names: set[str],
+    host: str = "0.0.0.0",
+    port: int = 8765,
+) -> None:
+    """Serve the tracing page and save its JSON POST directly into image/test."""
+    annotation_path = html_path.parent / "armhole_annotations.json"
+
+    class AnnotationRequestHandler(SimpleHTTPRequestHandler):
+        def do_POST(self) -> None:
+            if self.path != "/annotations":
+                self.send_error(404, "Unknown annotation endpoint")
+                return
+
+            content_length = int(self.headers.get("Content-Length", "0"))
+            if content_length <= 0 or content_length > 10_000_000:
+                self.send_error(413, "Annotation payload size is invalid")
+                return
+
+            try:
+                payload = json.loads(self.rfile.read(content_length))
+                if not isinstance(payload, dict):
+                    raise ValueError("The annotation payload must be an object.")
+                if payload.get("schema_version") != 1:
+                    raise ValueError("Unsupported annotation schema version.")
+                if payload.get("profile_name") != profile_name:
+                    raise ValueError("Annotation profile does not match the active profile.")
+                annotations = payload.get("annotations")
+                if not isinstance(annotations, dict):
+                    raise ValueError("The payload requires an annotations object.")
+                if set(annotations) != expected_seam_names:
+                    raise ValueError("All expected armhole seams must be annotated.")
+                annotation_path.write_text(
+                    json.dumps(payload, indent=2),
+                    encoding="utf-8",
+                )
+            except (json.JSONDecodeError, OSError, ValueError) as exc:
+                message = str(exc).encode("utf-8")
+                self.send_response(400)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(message)))
+                self.end_headers()
+                self.wfile.write(message)
+                return
+
+            response = json.dumps({"saved_to": str(annotation_path)}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+    handler = partial(
+        AnnotationRequestHandler,
+        directory=str(html_path.parent),
+    )
+    server = ThreadingHTTPServer((host, port), handler)
+    print(f"Open http://localhost:{port}/{html_path.name} in your browser.")
+    print(f"Annotations will be saved directly to: {annotation_path}")
+    print("Press Ctrl+C here after the annotations have been saved.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\\nArmhole annotation server stopped.")
+    finally:
+        server.server_close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Create a browser page for tracing the four shirt armhole seams."
@@ -381,11 +454,17 @@ def main() -> None:
         profile_name=args.profile,
     )
     print("Armhole annotation page created:", html_path)
-    print("Open this HTML file in your desktop browser and trace all four curves.")
-    print("Alternatively, serve image/test with:")
-    print("  python3 -m http.server 8765 --directory image/test")
-    print("Then open http://localhost:8765/armhole_annotation_tool.html")
-    print("The browser will download armhole_annotations.json when you finish.")
+    construction = get_garment_profile(args.profile).construction
+    if construction is None:
+        raise ValueError(f"Profile '{args.profile}' has no pattern construction.")
+    expected_seams = {
+        seam.name for seam in construction.seams if seam.seam_type == "armhole"
+    }
+    serve_annotation_page(
+        html_path,
+        profile_name=args.profile,
+        expected_seam_names=expected_seams,
+    )
 
 
 if __name__ == "__main__":
