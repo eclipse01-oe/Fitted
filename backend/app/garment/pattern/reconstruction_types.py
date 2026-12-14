@@ -84,8 +84,8 @@ class ReconstructedBoundarySegment:
     """One ordered section of the external outline.
 
     Silhouette segments follow the extracted contour. Landmark bridges connect
-    detected landmark coordinates directly when the contour does not provide a
-    trustworthy local path, for example around an occluded underarm.
+    effective geometry landmark coordinates directly when the contour does
+    not provide a trustworthy local path, for example around an occluded underarm.
     """
 
     start_landmark: str
