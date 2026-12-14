@@ -134,8 +134,8 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         )
 
     def test_landmark_path_uses_accepted_geometry_correction(self) -> None:
-        original = (5.0, 0.0)
-        candidate = (5.0, 2.0)
+        original = (5.0, 2.0)
+        candidate = (5.0, 0.0)
         view = make_view(
             "front",
             {"a": original, "b": (15.0, 0.0)},
