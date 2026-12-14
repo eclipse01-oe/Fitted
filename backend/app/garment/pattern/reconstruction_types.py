@@ -126,6 +126,7 @@ class GarmentViewReconstruction:
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
+    landmark_confidences: dict[str, float] = None
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
     outer_boundary_missing_landmarks: tuple[str, ...] = ()
 
@@ -144,6 +145,15 @@ class GarmentViewReconstruction:
                 _validate_point(point, f"{self.view} silhouette hole")
         for point in self.landmarks.values():
             _validate_point(point, f"{self.view} landmark")
+        confidences = self.landmark_confidences or {}
+        if set(confidences) - set(self.landmarks):
+            raise ValueError("Landmark confidences reference unknown landmarks.")
+        for name, confidence in confidences.items():
+            if not isfinite(confidence) or not 0.0 <= confidence <= 1.0:
+                raise ValueError(
+                    f"Landmark confidence for '{name}' must be between 0 and 1."
+                )
+        object.__setattr__(self, "landmark_confidences", confidences)
         if set(self.construction_junctions) - set(self.landmarks):
             raise ValueError("Construction junctions reference unknown landmarks.")
         for point in self.construction_junctions.values():
