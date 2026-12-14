@@ -136,6 +136,10 @@ class LandmarkCorrection:
             raise ValueError("Landmark correction limit must be positive and finite.")
         if self.status not in ("accepted", "rejected"):
             raise ValueError(f"Unsupported landmark correction status: {self.status!r}.")
+        if self.status == "accepted" and self.distance_px > self.maximum_distance_px:
+            raise ValueError("An accepted landmark correction must be within its distance limit.")
+        if self.status == "rejected" and self.distance_px <= self.maximum_distance_px:
+            raise ValueError("A rejected landmark correction must exceed its distance limit.")
 
     @property
     def accepted(self) -> bool:
