@@ -19,8 +19,10 @@ from app.garment.pattern.edge_geometry_reconstruction import (
     ResolvedPatternEdge,
 )
 from app.garment.pattern.reconstruction_types import (
+    ContourProjection,
     GarmentReconstruction,
     GarmentViewReconstruction,
+    LandmarkCorrection,
     ReconstructedBoundarySegment,
 )
 
@@ -29,6 +31,8 @@ def make_view(
     view: str,
     landmarks: dict[str, tuple[float, float]],
     segments: tuple[ReconstructedBoundarySegment, ...] = (),
+    projections: dict[str, ContourProjection] | None = None,
+    corrections: dict[str, LandmarkCorrection] | None = None,
 ) -> GarmentViewReconstruction:
     return GarmentViewReconstruction(
         view=view,
@@ -37,11 +41,12 @@ def make_view(
         landmarks=landmarks,
         regions=(),
         construction_junctions={},
-        landmark_contour_projections={},
+        landmark_contour_projections=projections or {},
         original_shape=(30, 30),
         processed_shape=(30, 30),
         coordinate_scale=(1.0, 1.0),
         outer_boundary_segments=segments,
+        landmark_corrections=corrections or {},
     )
 
 
@@ -127,6 +132,41 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
             resolved.points,
             ((10.0, 0.0), (5.0, 2.0), (0.0, 0.0)),
         )
+
+    def test_landmark_path_uses_accepted_geometry_correction(self) -> None:
+        original = (5.0, 0.0)
+        candidate = (5.0, 2.0)
+        view = make_view(
+            "front",
+            {"a": original, "b": (15.0, 0.0)},
+            projections={
+                "a": ContourProjection(0, 0, candidate, 2.0),
+            },
+            corrections={
+                "a": LandmarkCorrection(
+                    original_point=original,
+                    candidate_point=candidate,
+                    distance_px=2.0,
+                    maximum_distance_px=4.0,
+                    status="accepted",
+                ),
+            },
+        )
+        edge = PatternEdgeDefinition(
+            name="corrected_edge",
+            piece_name="bodice",
+            source_view="front",
+            role="hem",
+            landmark_path=("a", "b"),
+            geometry="line",
+            geometry_source="landmark_path",
+        )
+
+        resolved = self.reconstructor.resolve_edge(edge, view)
+
+        self.assertEqual(resolved.status, "resolved")
+        self.assertEqual(resolved.anchor_points, (candidate, (15.0, 0.0)))
+        self.assertEqual(view.landmarks["a"], original)
 
     def test_curve_from_landmark_path_is_provisional_not_a_fitted_curve(self) -> None:
         edge = PatternEdgeDefinition(
