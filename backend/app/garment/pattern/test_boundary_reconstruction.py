@@ -209,9 +209,11 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
             "shoulder_l",
             "sleeve_l_outer_edge_mid",
             "cuff_l",
+            "cuff_l_inner",
             "hem_l_corner",
             "hem_center",
             "hem_r_corner",
+            "cuff_r_inner",
             "cuff_r",
             "sleeve_r_outer_edge_mid",
             "shoulder_r",
@@ -236,6 +238,10 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
                 set(panel.outer_boundary_landmarks).isdisjoint(panel.internal_landmarks)
             )
             self.assertNotIn("collar_center_outer", panel.outer_boundary_landmarks)
+            self.assertIn("cuff_l_inner", panel.outer_boundary_landmarks)
+            self.assertIn("cuff_r_inner", panel.outer_boundary_landmarks)
+            self.assertNotIn("cuff_l_inner", panel.internal_landmarks)
+            self.assertNotIn("cuff_r_inner", panel.internal_landmarks)
             self.assertIn("armpit_l", panel.construction_junction_landmarks)
             self.assertIn("armpit_r", panel.construction_junction_landmarks)
 
