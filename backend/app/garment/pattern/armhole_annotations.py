@@ -79,6 +79,19 @@ def load_armhole_annotations(
             f"{payload.get('profile_name')!r} != {reconstruction.profile_name!r}."
         )
 
+    source_names = payload.get("source_images")
+    if source_names is not None:
+        if not isinstance(source_names, dict):
+            raise ValueError("The source_images field must be an object.")
+        for view in ("front", "back"):
+            source_image = getattr(reconstruction.source_images, view)
+            if isinstance(source_image, (str, Path)):
+                expected_name = Path(source_image).name
+                if source_names.get(view) != expected_name:
+                    raise ValueError(
+                        f"Armhole annotations were created for a different {view} image."
+                    )
+
     seam_map = {
         seam.name: seam
         for seam in construction.seams
