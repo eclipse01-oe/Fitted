@@ -126,9 +126,9 @@ class GarmentViewReconstruction:
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
-    landmark_confidences: dict[str, float] = field(default_factory=dict)
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
     outer_boundary_missing_landmarks: tuple[str, ...] = ()
+    landmark_confidences: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.silhouette_contours:
