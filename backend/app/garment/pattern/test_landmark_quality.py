@@ -80,6 +80,37 @@ class LandmarkQualityAssessorTests(unittest.TestCase):
         self.assertFalse(assessment.is_outer_boundary)
         self.assertIsNone(assessment.boundary_distance_px)
 
+    def test_internal_landmark_is_not_compared_to_outer_silhouette(self):
+        geometry = make_geometry(
+            landmarks={"side_seam_l_upper": (50.0, 50.0)},
+            confidences={"side_seam_l_upper": 0.95},
+        )
+
+        report = self.assessor.assess(
+            geometry,
+            outer_boundary_landmarks=(),
+            internal_landmarks=("side_seam_l_upper",),
+        )
+
+        assessment = report.assessments[0]
+        self.assertEqual(assessment.status, "ok")
+        self.assertTrue(assessment.is_internal_landmark)
+        self.assertFalse(assessment.is_outer_boundary)
+        self.assertIsNone(assessment.boundary_distance_px)
+        self.assertIsNone(assessment.nearest_boundary_point)
+
+    def test_internal_landmark_cannot_also_be_outer_boundary(self):
+        geometry = make_geometry(
+            landmarks={"side_seam_l_upper": (50.0, 50.0)},
+        )
+
+        with self.assertRaises(ValueError):
+            self.assessor.assess(
+                geometry,
+                outer_boundary_landmarks=("side_seam_l_upper",),
+                internal_landmarks=("side_seam_l_upper",),
+            )
+
     def test_flags_low_detector_confidence(self):
         geometry = make_geometry(
             landmarks={"shoulder_l": (25.0, 0.0)},
