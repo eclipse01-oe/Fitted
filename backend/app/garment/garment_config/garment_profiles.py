@@ -614,15 +614,14 @@ SHORT_SLEEVE_SHIRT = _profile(
         "collar_inner_edge_anchor_1",
         "collar_center_inner",
         "collar_inner_edge_anchor_2",
-        "cuff_l_inner",
         "sleeve_l_inner_edge",
         "side_seam_l_upper",
         "side_seam_l_mid",
         "side_seam_r_mid",
         "side_seam_r_upper",
         "sleeve_r_inner_edge",
-        "cuff_r_inner",
     ),
+    # cuff_*_inner remains unclassified until its edge role is confirmed.
     seams=_paired_seams(
         ("shoulder_l", "collar_l"),
         ("collar_r", "shoulder_r"),
