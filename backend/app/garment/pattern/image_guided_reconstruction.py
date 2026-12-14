@@ -19,8 +19,9 @@ from .reconstruction_types import (
 
 # Landmark detections can legitimately sit inside the extracted silhouette,
 # especially around sleeve/underarm joins that are occluded in worn photos.
-_BOUNDARY_PROJECTION_TOLERANCE_RATIO = 0.04
-_MIN_BOUNDARY_PROJECTION_TOLERANCE_PX = 8.0
+_BOUNDARY_PROJECTION_TOLERANCE_RATIO = 0.015
+_MIN_BOUNDARY_PROJECTION_TOLERANCE_PX = 6.0
+_MAX_BOUNDARY_PROJECTION_TOLERANCE_PX = 16.0
 _MAX_SILHOUETTE_ARC_FRACTION = 0.30
 _MIN_DIRECTION_CONSENSUS = 0.70
 
@@ -214,9 +215,12 @@ class ImageGuidedGarmentReconstructor:
         contour_count = len(contour)
         contour_vertices = np.asarray(contour, dtype=np.float64)
         bounding_diagonal = float(np.linalg.norm(np.ptp(contour_vertices, axis=0)))
-        projection_tolerance = max(
-            _MIN_BOUNDARY_PROJECTION_TOLERANCE_PX,
-            bounding_diagonal * _BOUNDARY_PROJECTION_TOLERANCE_RATIO,
+        projection_tolerance = min(
+            _MAX_BOUNDARY_PROJECTION_TOLERANCE_PX,
+            max(
+                _MIN_BOUNDARY_PROJECTION_TOLERANCE_PX,
+                bounding_diagonal * _BOUNDARY_PROJECTION_TOLERANCE_RATIO,
+            ),
         )
         max_local_arc_steps = contour_count * _MAX_SILHOUETTE_ARC_FRACTION
 
