@@ -307,6 +307,21 @@ class PatternEdgeGeometryReconstructor:
                 reason="At least one sewing edge has no reconstructed geometry.",
             )
 
+        if edge_a.status == "provisional" or edge_b.status == "provisional":
+            reason = "At least one edge is only a landmark polyline, not a fitted curve."
+            if edge_a.source_view != edge_b.source_view:
+                reason += (
+                    " The edges also come from different photographs, so their "
+                    "pixel scales are not calibrated."
+                )
+            return SewingSeamLengthCheck(
+                **base,
+                difference_px=None,
+                relative_difference=None,
+                status="provisional",
+                reason=reason,
+            )
+
         if edge_a.source_view != edge_b.source_view:
             return SewingSeamLengthCheck(
                 **base,
@@ -318,15 +333,6 @@ class PatternEdgeGeometryReconstructor:
                     "lengths cannot be compared until front/back image scale "
                     "and perspective are calibrated."
                 ),
-            )
-
-        if edge_a.status == "provisional" or edge_b.status == "provisional":
-            return SewingSeamLengthCheck(
-                **base,
-                difference_px=None,
-                relative_difference=None,
-                status="provisional",
-                reason="At least one edge is only a landmark polyline, not a fitted curve.",
             )
 
         difference = abs(length_a - length_b)
