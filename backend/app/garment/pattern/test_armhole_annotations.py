@@ -165,6 +165,28 @@ class ManualArmholeAnnotationTests(unittest.TestCase):
                     construction=construction,
                 )
 
+    def test_rejects_annotations_from_different_source_images(self):
+        construction, reconstruction, payload = make_inputs()
+        reconstruction = GarmentReconstruction(
+            garment_id=reconstruction.garment_id,
+            profile_name=reconstruction.profile_name,
+            source_images=GarmentImages(
+                front=Path("/tmp/other_front.jpg"),
+                back=Path("/tmp/other_back.jpg"),
+            ),
+            views=reconstruction.views,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "annotations.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "different front image"):
+                load_armhole_annotations(
+                    path,
+                    reconstruction=reconstruction,
+                    construction=construction,
+                )
+
     def test_rejects_points_outside_processed_image(self):
         construction, reconstruction, payload = make_inputs()
         payload["annotations"]["left_front_armhole"]["points"][1] = [120.0, 20.0]
