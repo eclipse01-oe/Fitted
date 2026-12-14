@@ -47,6 +47,7 @@ def _panels(
     landmark_names: tuple[str, ...],
     outer_boundary_landmarks: tuple[str, ...] = (),
     construction_junction_landmarks: tuple[str, ...] = (),
+    internal_landmarks: tuple[str, ...] = (),
 ) -> tuple[PanelDefinition, ...]:
     """
     Create the front and back panel definitions.
@@ -65,6 +66,7 @@ def _panels(
             boundary_segments=(),
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
+            internal_landmarks=internal_landmarks,
         ),
         PanelDefinition(
             name="back",
@@ -73,6 +75,7 @@ def _panels(
             boundary_segments=(),
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
+            internal_landmarks=internal_landmarks,
         ),
     )
 
@@ -207,6 +210,7 @@ def _profile(
     landmark_mappings: tuple[LandmarkMapping, ...],
     outer_boundary_landmarks: tuple[str, ...] = (),
     construction_junction_landmarks: tuple[str, ...] = (),
+    internal_landmarks: tuple[str, ...] = (),
     construction: GarmentConstruction | None = None,
     seams: tuple[tuple[Edge, Edge], ...],
     segmentation: SegmentationConfig,
@@ -226,6 +230,7 @@ def _profile(
             landmark_names,
             outer_boundary_landmarks,
             construction_junction_landmarks,
+            internal_landmarks,
         ),
         landmark_mappings=landmark_mappings,
         seams=seams,
@@ -588,28 +593,35 @@ SHORT_SLEEVE_SHIRT = _profile(
     # Armpits are internal construction junctions, not silhouette anchors.
     construction_junction_landmarks=("armpit_l", "armpit_r"),
     construction=SHORT_SLEEVE_SHIRT_CONSTRUCTION,
-    # Ordered external outline; junctions and inner neckline anchors are excluded.
+    # Only anchors that describe the visible outer contour belong here.
+    # The disputed collar_center_outer mapping remains excluded pending validation.
     outer_boundary_landmarks=(
-        "collar_center_outer",
         "collar_l",
         "shoulder_l",
         "sleeve_l_outer_edge_mid",
         "cuff_l",
-        "cuff_l_inner",
-        "sleeve_l_inner_edge",
-        "side_seam_l_upper",
-        "side_seam_l_mid",
         "hem_l_corner",
         "hem_center",
         "hem_r_corner",
-        "side_seam_r_mid",
-        "side_seam_r_upper",
-        "sleeve_r_inner_edge",
-        "cuff_r_inner",
         "cuff_r",
         "sleeve_r_outer_edge_mid",
         "shoulder_r",
         "collar_r",
+    ),
+    # These anchors describe internal openings or construction/sewing paths,
+    # not points on the outer silhouette of the photographed garment.
+    internal_landmarks=(
+        "collar_inner_edge_anchor_1",
+        "collar_center_inner",
+        "collar_inner_edge_anchor_2",
+        "cuff_l_inner",
+        "sleeve_l_inner_edge",
+        "side_seam_l_upper",
+        "side_seam_l_mid",
+        "side_seam_r_mid",
+        "side_seam_r_upper",
+        "sleeve_r_inner_edge",
+        "cuff_r_inner",
     ),
     seams=_paired_seams(
         ("shoulder_l", "collar_l"),
