@@ -1,5 +1,6 @@
 """Manual smoke test for the unified image-space garment reconstruction."""
 
+from os import environ
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -9,6 +10,7 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
+from app.garment.pattern.armhole_annotations import load_armhole_annotations
 from app.garment.pattern.boundary_visualization import (
     save_boundary_visualizations,
 )
@@ -143,10 +145,22 @@ if construction is not None:
         reconstruction,
         references=(),
     )
+    annotation_path = environ.get("FITTED_ARMHOLE_ANNOTATIONS")
+    armhole_annotations = (
+        load_armhole_annotations(
+            annotation_path,
+            reconstruction=reconstruction,
+            construction=construction,
+        )
+        if annotation_path
+        else {}
+    )
+    print("Manual armhole annotations loaded:", len(armhole_annotations))
     edge_report = PatternEdgeGeometryReconstructor().reconstruct(
         reconstruction,
         construction,
         coordinate_calibration=calibration_report,
+        armhole_annotations=armhole_annotations,
     )
     print("\nPATTERN EDGE GEOMETRY")
     print("Resolved edges:", sum(edge.status == "resolved" for edge in edge_report.edges))
