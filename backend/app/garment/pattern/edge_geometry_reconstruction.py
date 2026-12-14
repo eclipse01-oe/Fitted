@@ -160,6 +160,14 @@ class PatternEdgeGeometryReconstructor:
                 raise ValueError(
                     f"Armhole annotation '{seam_name}' does not match its edge view."
                 )
+            if (
+                len(edge_a.landmark_path) != 2
+                or edge_b.landmark_path != tuple(reversed(edge_a.landmark_path))
+                or (annotation.start_landmark, annotation.end_landmark) != edge_a.landmark_path
+            ):
+                raise ValueError(
+                    f"Armhole annotation '{seam_name}' does not match its ordered edge endpoints."
+                )
             annotated_edge_points[edge_a.name] = annotation.points
             annotated_edge_points[edge_b.name] = tuple(reversed(annotation.points))
 
