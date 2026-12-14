@@ -10,6 +10,10 @@ from app.garment.garment_config.garment_types import (
     SewingSeamDefinition,
 )
 from app.garment.garment_panel.garment_instance import GarmentImages
+from app.garment.pattern.coordinate_calibration import (
+    FrontBackCoordinateCalibrator,
+    ViewScaleReference,
+)
 from app.garment.pattern.edge_geometry_reconstruction import (
     PatternEdgeGeometryReconstructor,
     ResolvedPatternEdge,
@@ -352,6 +356,73 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
             sum(seam.status == "scale_unverified" for seam in report.seams),
             2,
         )
+
+    def test_calibrated_cross_view_seam_lengths_are_compared_in_millimetres(self) -> None:
+        pieces = (
+            PatternPieceDefinition(
+                "front_piece", "bodice", ("front",), ("a", "b", "c", "d", "e")
+            ),
+            PatternPieceDefinition(
+                "back_piece", "bodice", ("back",), ("a", "b", "c", "d", "e")
+            ),
+        )
+        edges = (
+            PatternEdgeDefinition(
+                "front_shoulder", "front_piece", "front", "shoulder_seam",
+                ("a", "b"), "line", "landmark_path",
+            ),
+            PatternEdgeDefinition(
+                "back_shoulder", "back_piece", "back", "shoulder_seam",
+                ("b", "a"), "line", "landmark_path",
+            ),
+        )
+        construction = GarmentConstruction(
+            pieces=pieces,
+            edges=edges,
+            seams=(
+                SewingSeamDefinition(
+                    "shoulder", "front_shoulder", "back_shoulder", "shoulder"
+                ),
+            ),
+        )
+        reconstruction = GarmentReconstruction(
+            garment_id="calibrated-test",
+            profile_name="test",
+            source_images=GarmentImages(front=b"", back=b""),
+            views={
+                "front": make_view("front", {
+                    "a": (0.0, 0.0), "b": (10.0, 0.0),
+                    "c": (0.0, 0.0), "d": (0.0, 200.0), "e": (100.0, 0.0),
+                }),
+                "back": make_view("back", {
+                    "a": (0.0, 0.0), "b": (20.0, 0.0),
+                    "c": (0.0, 0.0), "d": (0.0, 400.0), "e": (200.0, 0.0),
+                }),
+            },
+        )
+        calibration = FrontBackCoordinateCalibrator().calibrate(
+            reconstruction,
+            references=(
+                ViewScaleReference("front", "c", "e", 500.0, "mm", "front reference A"),
+                ViewScaleReference("front", "c", "d", 1000.0, "mm", "front reference B"),
+                ViewScaleReference("back", "c", "e", 500.0, "mm", "back reference A"),
+                ViewScaleReference("back", "c", "d", 1000.0, "mm", "back reference B"),
+            ),
+        )
+
+        self.assertTrue(calibration.is_calibrated)
+        report = self.reconstructor.reconstruct(
+            reconstruction,
+            construction,
+            coordinate_calibration=calibration,
+        )
+
+        seam = report.seams[0]
+        self.assertEqual(seam.status, "within_tolerance")
+        self.assertAlmostEqual(seam.length_a_mm, 50.0)
+        self.assertAlmostEqual(seam.length_b_mm, 50.0)
+        self.assertAlmostEqual(seam.difference_mm, 0.0)
+        self.assertIsNone(seam.difference_px)
 
     def test_cross_view_seam_lengths_are_not_compared_without_scale_calibration(self) -> None:
         pieces = (
