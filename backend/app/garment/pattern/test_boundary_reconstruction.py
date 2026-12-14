@@ -4,6 +4,10 @@ import unittest
 
 from ..garment_config.garment_profiles import SHORT_SLEEVE_SHIRT
 from .image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from .reconstruction_types import (
+    ContourProjection,
+    GarmentViewReconstruction,
+)
 
 
 class OuterBoundaryReconstructionTests(unittest.TestCase):
@@ -234,6 +238,63 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
             self.assertNotIn("collar_center_outer", panel.outer_boundary_landmarks)
             self.assertIn("armpit_l", panel.construction_junction_landmarks)
             self.assertIn("armpit_r", panel.construction_junction_landmarks)
+
+        front = next(
+            panel for panel in SHORT_SLEEVE_SHIRT.panels if panel.view == "front"
+        )
+        back = next(
+            panel for panel in SHORT_SLEEVE_SHIRT.panels if panel.view == "back"
+        )
+        self.assertEqual(
+            front.outer_boundary_correction_limits,
+            (("hem_l_corner", 0.05), ("hem_r_corner", 0.05)),
+        )
+        self.assertEqual(back.outer_boundary_correction_limits, ())
+
+    def test_only_whitelisted_landmarks_receive_bounded_corrections(self):
+        contour = self._rectangle_contour()
+        landmarks = {
+            "hem_l_corner": (20.0, -6.0),
+            "hem_r_corner": (80.0, -12.0),
+            "unlisted_anchor": (50.0, -4.0),
+        }
+        projections = {
+            name: ImageGuidedGarmentReconstructor._project_to_contours(
+                point=point,
+                contours=(contour,),
+            )
+            for name, point in landmarks.items()
+        }
+        corrections = ImageGuidedGarmentReconstructor._build_boundary_corrections(
+            landmarks=landmarks,
+            projections=projections,
+            contours=(contour,),
+            correction_limits=(
+                ("hem_l_corner", 0.05),
+                ("hem_r_corner", 0.05),
+            ),
+        )
+        geometry = GarmentViewReconstruction(
+            view="front",
+            silhouette_contours=(contour,),
+            silhouette_hole_contours=(),
+            landmarks=landmarks,
+            regions=(),
+            construction_junctions={},
+            landmark_contour_projections=projections,
+            original_shape=(120, 120),
+            processed_shape=(120, 120),
+            coordinate_scale=(1.0, 1.0),
+            landmark_corrections=corrections,
+        )
+
+        self.assertEqual(corrections["hem_l_corner"].status, "accepted")
+        self.assertEqual(corrections["hem_r_corner"].status, "rejected")
+        self.assertNotIn("unlisted_anchor", corrections)
+        self.assertEqual(geometry.landmarks["hem_l_corner"], (20.0, -6.0))
+        self.assertEqual(geometry.geometry_landmarks["hem_l_corner"], (20.0, 0.0))
+        self.assertEqual(geometry.geometry_landmarks["hem_r_corner"], (80.0, -12.0))
+        self.assertEqual(geometry.geometry_landmarks["unlisted_anchor"], (50.0, -4.0))
 
     def test_missing_landmarks_prevent_partial_boundary(self) -> None:
         segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
