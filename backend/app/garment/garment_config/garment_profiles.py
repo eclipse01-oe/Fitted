@@ -608,9 +608,11 @@ SHORT_SLEEVE_SHIRT = _profile(
         "shoulder_l",
         "sleeve_l_outer_edge_mid",
         "cuff_l",
+        "cuff_l_inner",
         "hem_l_corner",
         "hem_center",
         "hem_r_corner",
+        "cuff_r_inner",
         "cuff_r",
         "sleeve_r_outer_edge_mid",
         "shoulder_r",
@@ -635,7 +637,8 @@ SHORT_SLEEVE_SHIRT = _profile(
         "side_seam_r_upper",
         "sleeve_r_inner_edge",
     ),
-    # cuff_*_inner remains unclassified until its edge role is confirmed.
+    # Inner cuff corners are visible outer-silhouette junctions and also
+    # terminate the sleeve cuff and underarm construction edges.
     seams=_paired_seams(
         ("shoulder_l", "collar_l"),
         ("collar_r", "shoulder_r"),
