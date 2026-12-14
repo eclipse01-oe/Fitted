@@ -113,7 +113,7 @@ class PatternEdgeGeometryReconstructor:
     """Resolve visible edges and report which construction curves remain unknown.
 
     Silhouette edges are assembled from validated outer-boundary segments.
-    Landmark-path edges use ordered detected anchors and are marked provisional
+    Landmark-path edges use ordered effective geometry anchors and are marked provisional
     when the profile requests a curve. Hidden construction curves remain
     unresolved until additional geometric evidence or an inference model
     supplies their shape.
@@ -153,10 +153,11 @@ class PatternEdgeGeometryReconstructor:
             name for name in edge.landmark_path
             if name not in geometry.landmarks
         )
+        geometry_landmarks = geometry.geometry_landmarks
         anchors = tuple(
-            geometry.landmarks[name]
+            geometry_landmarks[name]
             for name in edge.landmark_path
-            if name in geometry.landmarks
+            if name in geometry_landmarks
         )
         if missing:
             return cls._unresolved(
