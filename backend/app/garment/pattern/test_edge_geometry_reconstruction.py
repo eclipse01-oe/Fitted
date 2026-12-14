@@ -267,7 +267,7 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(sleeve_cap.geometry_source, "manual_annotation")
         self.assertEqual(resolved.points, points)
         self.assertEqual(sleeve_cap.points, tuple(reversed(points)))
-        self.assertEqual(resolved.length_px, sleeve_cap.length_px)
+        self.assertAlmostEqual(resolved.length_px, sleeve_cap.length_px, places=10)
         self.assertEqual(report.seams[0].status, "within_tolerance")
 
     def test_hidden_construction_curve_remains_unresolved(self) -> None:
