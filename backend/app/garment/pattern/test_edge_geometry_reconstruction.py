@@ -379,6 +379,9 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         report = self.reconstructor.reconstruct(reconstruction, construction)
 
         self.assertEqual(len(report.edges), len(construction.edges))
+        cuff_edges = tuple(edge for edge in report.edges if edge.role == "cuff")
+        self.assertEqual(len(cuff_edges), 4)
+        self.assertTrue(all(edge.status == "resolved" for edge in cuff_edges))
         self.assertEqual(
             sum(edge.status == "unresolved" for edge in report.edges),
             sum(edge.geometry_source == "construction_inference" for edge in construction.edges),
