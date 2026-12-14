@@ -7,7 +7,7 @@ they are not cropped images or reconstructed panel polygons.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from typing import Literal, TypeAlias
 
@@ -126,7 +126,7 @@ class GarmentViewReconstruction:
     original_shape: tuple[int, int]
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
-    landmark_confidences: dict[str, float] = None
+    landmark_confidences: dict[str, float] = field(default_factory=dict)
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
     outer_boundary_missing_landmarks: tuple[str, ...] = ()
 
@@ -145,7 +145,7 @@ class GarmentViewReconstruction:
                 _validate_point(point, f"{self.view} silhouette hole")
         for point in self.landmarks.values():
             _validate_point(point, f"{self.view} landmark")
-        confidences = self.landmark_confidences or {}
+        confidences = self.landmark_confidences
         if set(confidences) - set(self.landmarks):
             raise ValueError("Landmark confidences reference unknown landmarks.")
         for name, confidence in confidences.items():
