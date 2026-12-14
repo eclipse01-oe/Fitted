@@ -54,6 +54,26 @@ class ShortSleeveShirtConstructionTests(unittest.TestCase):
             edge_b = self.edges[seam.edge_b]
             self.assertEqual(edge_a.landmark_path, tuple(reversed(edge_b.landmark_path)))
 
+    def test_underarm_seams_use_observed_intermediate_landmarks(self) -> None:
+        underarm_edges = [
+            edge for edge in self.construction.edges
+            if edge.role == "underarm_seam"
+        ]
+        self.assertEqual(len(underarm_edges), 4)
+        expected_paths = {
+            ("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
+            ("cuff_l_inner", "sleeve_l_inner_edge", "armpit_l"),
+            ("armpit_r", "sleeve_r_inner_edge", "cuff_r_inner"),
+            ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
+        }
+        self.assertEqual(
+            {edge.landmark_path for edge in underarm_edges},
+            expected_paths,
+        )
+        for edge in underarm_edges:
+            self.assertEqual(edge.geometry, "curve")
+            self.assertEqual(edge.geometry_source, "landmark_path")
+
     def test_hidden_armhole_and_sleeve_cap_curves_are_marked_as_inferred(self) -> None:
         inferred_edges = [
             edge for edge in self.construction.edges
