@@ -18,6 +18,7 @@ Point2D: TypeAlias = tuple[float, float]
 GarmentRegionName: TypeAlias = Literal["body", "left_sleeve", "right_sleeve"]
 BoundaryConnection: TypeAlias = Literal["line", "curve"]
 BoundaryGeometrySource: TypeAlias = Literal["silhouette", "landmark_bridge"]
+LandmarkCorrectionStatus: TypeAlias = Literal["accepted", "rejected"]
 
 
 @dataclass(frozen=True)
@@ -113,6 +114,35 @@ class ReconstructedBoundarySegment:
 
 
 @dataclass(frozen=True)
+class LandmarkCorrection:
+    """A bounded contour candidate, separate from the original detector point.
+
+    Accepted candidates may be used by downstream geometry. Rejected candidates
+    remain diagnostic only. The original detector coordinate is never replaced.
+    """
+
+    original_point: Point2D
+    candidate_point: Point2D
+    distance_px: float
+    maximum_distance_px: float
+    status: LandmarkCorrectionStatus
+
+    def __post_init__(self) -> None:
+        _validate_point(self.original_point, "Landmark correction original point")
+        _validate_point(self.candidate_point, "Landmark correction candidate point")
+        if not isfinite(self.distance_px) or self.distance_px < 0:
+            raise ValueError("Landmark correction distance must be finite and non-negative.")
+        if not isfinite(self.maximum_distance_px) or self.maximum_distance_px <= 0:
+            raise ValueError("Landmark correction limit must be positive and finite.")
+        if self.status not in ("accepted", "rejected"):
+            raise ValueError(f"Unsupported landmark correction status: {self.status!r}.")
+
+    @property
+    def accepted(self) -> bool:
+        return self.status == "accepted"
+
+
+@dataclass(frozen=True)
 class GarmentViewReconstruction:
     """Silhouette and semantic landmark tracks for one original image view."""
 
@@ -129,6 +159,7 @@ class GarmentViewReconstruction:
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
     outer_boundary_missing_landmarks: tuple[str, ...] = ()
     landmark_confidences: dict[str, float] = field(default_factory=dict)
+    landmark_corrections: dict[str, LandmarkCorrection] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.silhouette_contours:
@@ -160,6 +191,18 @@ class GarmentViewReconstruction:
             _validate_point(point, f"{self.view} construction junction")
         if set(self.landmark_contour_projections) - set(self.landmarks):
             raise ValueError("Contour projections reference unknown landmarks.")
+        if set(self.landmark_corrections) - set(self.landmarks):
+            raise ValueError("Landmark corrections reference unknown landmarks.")
+        for name, correction in self.landmark_corrections.items():
+            if correction.original_point != self.landmarks[name]:
+                raise ValueError(
+                    f"Landmark correction for '{name}' does not preserve its detector point."
+                )
+            projection = self.landmark_contour_projections.get(name)
+            if projection is None or correction.candidate_point != projection.point:
+                raise ValueError(
+                    f"Landmark correction for '{name}' must use its retained contour candidate."
+                )
         if len(self.outer_boundary_missing_landmarks) != len(set(self.outer_boundary_missing_landmarks)):
             raise ValueError("Missing outer-boundary landmarks must be unique.")
         for segment in self.outer_boundary_segments:
@@ -176,6 +219,18 @@ class GarmentViewReconstruction:
             not isfinite(value) or value <= 0 for value in self.coordinate_scale
         ):
             raise ValueError("Coordinate scale must contain two positive finite values.")
+
+
+    @property
+    def geometry_landmarks(self) -> dict[str, Point2D]:
+        """Return geometry coordinates with only explicitly accepted corrections."""
+        points = dict(self.landmarks)
+        points.update({
+            name: correction.candidate_point
+            for name, correction in self.landmark_corrections.items()
+            if correction.accepted
+        })
+        return points
 
 
 @dataclass(frozen=True)
@@ -213,6 +268,8 @@ __all__ = [
     "BoundaryConnection",
     "BoundaryGeometrySource",
     "ReconstructedBoundarySegment",
+    "LandmarkCorrectionStatus",
+    "LandmarkCorrection",
     "GarmentViewReconstruction",
     "GarmentReconstruction",
 ]
