@@ -9,6 +9,24 @@ ImageInput: TypeAlias = str | Path | bytes | np.ndarray
 
 GarmentView = Literal["front", "back"]
 ClothCategory = Literal["upper", "lower", "full"]
+PatternPieceKind = Literal["bodice", "sleeve"]
+PatternEdgeRole = Literal[
+    "armhole",
+    "sleeve_cap",
+    "shoulder_seam",
+    "side_seam",
+    "underarm_seam",
+    "neckline",
+    "hem",
+    "cuff",
+    "outer_sleeve_outline",
+]
+PatternEdgeGeometry = Literal["line", "curve"]
+PatternEdgeGeometrySource = Literal[
+    "silhouette",
+    "landmark_path",
+    "construction_inference",
+]
 
 
 @dataclass(frozen=True)
@@ -238,6 +256,136 @@ class Edge:
 
 
 @dataclass(frozen=True)
+class PatternPieceDefinition:
+    """One physical fabric piece in the garment's sewing construction.
+
+    A piece may draw information from more than one photograph. For example,
+    a sleeve uses its front and back views to define both halves of its cap
+    and its underarm seam. These are pattern pieces, not image crops.
+    """
+
+    name: str
+    kind: PatternPieceKind
+    source_views: tuple[GarmentView, ...]
+    landmark_names: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("A pattern piece requires a name.")
+        if not self.source_views or len(self.source_views) != len(set(self.source_views)):
+            raise ValueError("A pattern piece requires unique source views.")
+        if not self.landmark_names or len(self.landmark_names) != len(set(self.landmark_names)):
+            raise ValueError("A pattern piece requires unique landmark names.")
+
+
+@dataclass(frozen=True)
+class PatternEdgeDefinition:
+    """A named boundary or sewing edge belonging to one physical pattern piece.
+
+    The ordered landmark path records available geometric anchors. It is not
+    itself a finished spline or a measured sewing curve.
+    """
+
+    name: str
+    piece_name: str
+    source_view: GarmentView
+    role: PatternEdgeRole
+    landmark_path: tuple[str, ...]
+    geometry: PatternEdgeGeometry
+    geometry_source: PatternEdgeGeometrySource
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.piece_name:
+            raise ValueError("A pattern edge requires a name and owning piece.")
+        if len(self.landmark_path) < 2:
+            raise ValueError("A pattern edge requires at least two ordered landmarks.")
+        if len(self.landmark_path) != len(set(self.landmark_path)):
+            raise ValueError("A pattern edge landmark path cannot repeat landmarks.")
+
+
+@dataclass(frozen=True)
+class SewingSeamDefinition:
+    """Two pattern edges that are intended to be sewn together.
+
+    The edge paths should be ordered in opposite directions so their
+    corresponding endpoints meet when the pieces are assembled.
+    """
+
+    name: str
+    edge_a: str
+    edge_b: str
+    seam_type: Literal[
+        "armhole",
+        "shoulder",
+        "side",
+        "sleeve_underarm",
+    ]
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.edge_a or not self.edge_b:
+            raise ValueError("A sewing seam requires a name and two edge references.")
+        if self.edge_a == self.edge_b:
+            raise ValueError("A sewing seam must join two distinct edges.")
+
+
+@dataclass(frozen=True)
+class GarmentConstruction:
+    """Physical pattern-piece topology, separate from front/back image views.
+
+    This defines which pieces exist and which of their edges are sewn
+    together. It deliberately does not claim that hidden seams or curves
+    have already been geometrically reconstructed.
+    """
+
+    pieces: tuple[PatternPieceDefinition, ...]
+    edges: tuple[PatternEdgeDefinition, ...]
+    seams: tuple[SewingSeamDefinition, ...]
+
+    def __post_init__(self) -> None:
+        piece_map = {piece.name: piece for piece in self.pieces}
+        edge_map = {edge.name: edge for edge in self.edges}
+        if len(piece_map) != len(self.pieces):
+            raise ValueError("Garment construction contains duplicate pattern pieces.")
+        if len(edge_map) != len(self.edges):
+            raise ValueError("Garment construction contains duplicate pattern edges.")
+
+        for edge in self.edges:
+            piece = piece_map.get(edge.piece_name)
+            if piece is None:
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' references unknown piece '{edge.piece_name}'."
+                )
+            if edge.source_view not in piece.source_views:
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' uses view '{edge.source_view}', "
+                    f"which is not a source view for piece '{piece.name}'."
+                )
+            unknown_landmarks = set(edge.landmark_path) - set(piece.landmark_names)
+            if unknown_landmarks:
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' references undeclared landmarks: "
+                    f"{sorted(unknown_landmarks)}."
+                )
+
+        seam_names = [seam.name for seam in self.seams]
+        if len(seam_names) != len(set(seam_names)):
+            raise ValueError("Garment construction contains duplicate sewing seams.")
+
+        used_edges: set[str] = set()
+        for seam in self.seams:
+            for edge_name in (seam.edge_a, seam.edge_b):
+                if edge_name not in edge_map:
+                    raise ValueError(
+                        f"Sewing seam '{seam.name}' references unknown edge '{edge_name}'."
+                    )
+                if edge_name in used_edges:
+                    raise ValueError(
+                        f"Pattern edge '{edge_name}' is assigned to more than one sewing seam."
+                    )
+                used_edges.add(edge_name)
+
+
+@dataclass(frozen=True)
 class GarmentProfile:
     """
     FITTED garment construction profile.
@@ -261,6 +409,7 @@ class GarmentProfile:
     back_openings: tuple[Edge, ...]
     mapping_status: MappingStatus = "candidate"
     segmentation: SegmentationConfig = field(default_factory=SegmentationConfig)
+    construction: GarmentConstruction | None = None
 
 
 @dataclass
