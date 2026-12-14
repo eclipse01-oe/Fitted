@@ -366,6 +366,14 @@ class GarmentConstruction:
                     f"Pattern edge '{edge.name}' references undeclared landmarks: "
                     f"{sorted(unknown_landmarks)}."
                 )
+            sleeve_roles = {
+                "sleeve_cap", "underarm_seam", "outer_sleeve_outline", "cuff"
+            }
+            if (edge.role in sleeve_roles) != (piece.kind == "sleeve"):
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' role '{edge.role}' is incompatible "
+                    f"with piece kind '{piece.kind}'."
+                )
 
         seam_names = [seam.name for seam in self.seams]
         if len(seam_names) != len(set(seam_names)):
@@ -384,6 +392,52 @@ class GarmentConstruction:
                     )
                 used_edges.add(edge_name)
 
+            edge_a = edge_map[seam.edge_a]
+            edge_b = edge_map[seam.edge_b]
+            expected_roles = {
+                "armhole": {"armhole", "sleeve_cap"},
+                "shoulder": {"shoulder_seam"},
+                "side": {"side_seam"},
+                "sleeve_underarm": {"underarm_seam"},
+            }[seam.seam_type]
+            if {edge_a.role, edge_b.role} != expected_roles:
+                raise ValueError(
+                    f"Sewing seam '{seam.name}' of type '{seam.seam_type}' "
+                    f"must join edge roles {sorted(expected_roles)}."
+                )
+            if edge_a.landmark_path != tuple(reversed(edge_b.landmark_path)):
+                raise ValueError(
+                    f"Sewing seam '{seam.name}' has edge landmark paths that "
+                    "do not run in opposite directions."
+                )
+
+            piece_a = piece_map[edge_a.piece_name]
+            piece_b = piece_map[edge_b.piece_name]
+            if seam.seam_type == "sleeve_underarm":
+                if piece_a.name != piece_b.name or piece_a.kind != "sleeve":
+                    raise ValueError(
+                        f"Sleeve underarm seam '{seam.name}' must join two edges "
+                        "of the same sleeve piece."
+                    )
+                if edge_a.source_view == edge_b.source_view:
+                    raise ValueError(
+                        f"Sleeve underarm seam '{seam.name}' must combine front "
+                        "and back edge observations."
+                    )
+            else:
+                if piece_a.name == piece_b.name:
+                    raise ValueError(
+                        f"Sewing seam '{seam.name}' must join two different pieces."
+                    )
+                if edge_a.source_view != edge_b.source_view and seam.seam_type == "armhole":
+                    raise ValueError(
+                        f"Armhole seam '{seam.name}' must match edges from the same view."
+                    )
+                if seam.seam_type in ("shoulder", "side") and edge_a.source_view == edge_b.source_view:
+                    raise ValueError(
+                        f"Sewing seam '{seam.name}' must join front and back observations."
+                    )
+
 
 @dataclass(frozen=True)
 class GarmentProfile:
@@ -398,6 +452,10 @@ class GarmentProfile:
     Panel boundary segments describe external outlines. Front and back
     openings are kept separately, so an internal neckline can be retained
     as opening geometry without becoming part of the panel's outer boundary.
+
+    The optional construction field is the physical cut-and-sew topology.
+    The legacy seams field stores paired front/back reference edges; use
+    construction.seams for actual pattern-piece assembly relationships.
     """
 
     name: str
