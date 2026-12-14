@@ -440,7 +440,7 @@ def serve_annotation_page(
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\\nArmhole annotation server stopped.")
+        print("\nArmhole annotation server stopped.")
     finally:
         server.server_close()
 
