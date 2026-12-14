@@ -221,6 +221,12 @@ class PanelDefinition:
         Points on internal openings or sewing/construction paths. They remain
         available for pattern construction but are not checked against the
         photographed garment's outer silhouette.
+
+    outer_boundary_correction_limits:
+        Explicit (landmark, maximum offset ratio) rules for accepting nearest-
+        contour candidates as geometry coordinates. The ratio is relative to
+        the selected silhouette's bounding-box diagonal; detector coordinates
+        remain unchanged.
     """
 
     name: str
@@ -230,6 +236,7 @@ class PanelDefinition:
     outer_boundary_landmarks: tuple[str, ...] = ()
     construction_junction_landmarks: tuple[str, ...] = ()
     internal_landmarks: tuple[str, ...] = ()
+    outer_boundary_correction_limits: tuple[tuple[str, float], ...] = ()
 
     def __post_init__(self) -> None:
         if len(self.outer_boundary_landmarks) != len(set(self.outer_boundary_landmarks)):
@@ -262,6 +269,24 @@ class PanelDefinition:
                 "Internal landmarks must be distinct from outer-boundary landmarks "
                 "and construction junctions."
             )
+        correction_names = tuple(
+            name for name, _ in self.outer_boundary_correction_limits
+        )
+        if len(correction_names) != len(set(correction_names)):
+            raise ValueError("Outer-boundary correction rules must be unique.")
+        if set(correction_names) - set(self.outer_boundary_landmarks):
+            raise ValueError(
+                "Boundary corrections may only target declared outer-boundary landmarks."
+            )
+        for name, maximum_offset_ratio in self.outer_boundary_correction_limits:
+            if (
+                not np.isfinite(maximum_offset_ratio)
+                or maximum_offset_ratio <= 0
+                or maximum_offset_ratio > 0.25
+            ):
+                raise ValueError(
+                    f"Boundary correction limit for '{name}' must be in (0, 0.25]."
+                )
 
 
 @dataclass(frozen=True)
