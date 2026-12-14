@@ -7,10 +7,15 @@ from app.garment.pattern.coordinate_calibration import (
     FrontBackCoordinateCalibrator,
     ViewScaleReference,
 )
-from app.garment.pattern.reconstruction_types import GarmentReconstruction, GarmentViewReconstruction
+from app.garment.pattern.reconstruction_types import (
+    ContourProjection,
+    GarmentReconstruction,
+    GarmentViewReconstruction,
+    LandmarkCorrection,
+)
 
 
-def make_view(view, landmarks):
+def make_view(view, landmarks, projections=None, corrections=None):
     return GarmentViewReconstruction(
         view=view,
         silhouette_contours=(
@@ -20,10 +25,11 @@ def make_view(view, landmarks):
         landmarks=landmarks,
         regions=(),
         construction_junctions={},
-        landmark_contour_projections={},
+        landmark_contour_projections=projections or {},
         original_shape=(120, 120),
         processed_shape=(120, 120),
         coordinate_scale=(1.0, 1.0),
+        landmark_corrections=corrections or {},
     )
 
 
@@ -56,6 +62,49 @@ class FrontBackCoordinateCalibratorTests(unittest.TestCase):
         self.assertEqual(report.views["back"].status, "uncalibrated")
         with self.assertRaises(ValueError):
             report.length_to_mm("front", 100.0)
+
+    def test_uses_accepted_geometry_corrections_for_scale_reference(self):
+        corrected_front = make_view(
+            "front",
+            {"start": (10.0, 0.0), "end": (100.0, 0.0)},
+            projections={
+                "start": ContourProjection(0, 0, (0.0, 0.0), 10.0),
+            },
+            corrections={
+                "start": LandmarkCorrection(
+                    original_point=(10.0, 0.0),
+                    candidate_point=(0.0, 0.0),
+                    distance_px=10.0,
+                    maximum_distance_px=12.0,
+                    status="accepted",
+                ),
+            },
+        )
+        reconstruction = make_reconstruction(
+            corrected_front.landmarks,
+            {"start": (0.0, 0.0), "end": (80.0, 0.0)},
+        )
+        reconstruction = GarmentReconstruction(
+            garment_id=reconstruction.garment_id,
+            profile_name=reconstruction.profile_name,
+            source_images=reconstruction.source_images,
+            views={
+                "front": corrected_front,
+                "back": reconstruction.views["back"],
+            },
+        )
+
+        report = self.calibrator.calibrate(
+            reconstruction,
+            (
+                ViewScaleReference(
+                    "front", "start", "end", 500.0, "mm", "corrected front span"
+                ),
+            ),
+        )
+
+        self.assertEqual(report.views["front"].status, "provisional")
+        self.assertAlmostEqual(report.views["front"].pixels_per_mm, 0.2)
 
     def test_one_reference_per_view_is_only_provisional(self):
         reconstruction = make_reconstruction(
