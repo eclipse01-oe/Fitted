@@ -382,6 +382,12 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         cuff_edges = tuple(edge for edge in report.edges if edge.role == "cuff")
         self.assertEqual(len(cuff_edges), 4)
         self.assertTrue(all(edge.status == "resolved" for edge in cuff_edges))
+        underarm_edges = tuple(
+            edge for edge in report.edges if edge.role == "underarm_seam"
+        )
+        self.assertEqual(len(underarm_edges), 4)
+        self.assertTrue(all(edge.status == "provisional" for edge in underarm_edges))
+        self.assertTrue(all(len(edge.points) == 3 for edge in underarm_edges))
         self.assertEqual(
             sum(edge.status == "unresolved" for edge in report.edges),
             sum(edge.geometry_source == "construction_inference" for edge in construction.edges),
@@ -389,11 +395,11 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(len(report.seams), len(construction.seams))
         self.assertEqual(
             sum(seam.status == "unresolved" for seam in report.seams),
-            6,
+            4,
         )
         self.assertEqual(
             sum(seam.status == "provisional" for seam in report.seams),
-            2,
+            4,
         )
         self.assertEqual(
             sum(seam.status == "scale_unverified" for seam in report.seams),
