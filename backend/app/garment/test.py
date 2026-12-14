@@ -12,6 +12,9 @@ from app.garment.pattern.image_guided_reconstruction import (
 from app.garment.pattern.boundary_visualization import (
     save_boundary_visualizations,
 )
+from app.garment.pattern.edge_geometry_reconstruction import (
+    PatternEdgeGeometryReconstructor,
+)
 
 
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -127,6 +130,33 @@ if construction is not None:
         for edge in construction.edges
     )
     print("Construction-inferred edges:", inferred_curve_count)
+
+    edge_report = PatternEdgeGeometryReconstructor().reconstruct(
+        reconstruction,
+        construction,
+    )
+    print("\\nPATTERN EDGE GEOMETRY")
+    print("Resolved edges:", sum(edge.status == "resolved" for edge in edge_report.edges))
+    print("Provisional edges:", sum(edge.status == "provisional" for edge in edge_report.edges))
+    print("Unresolved edges:", sum(edge.status == "unresolved" for edge in edge_report.edges))
+    for edge in edge_report.edges:
+        length = f"{edge.length_px:.2f}px" if edge.length_px is not None else "not available"
+        print(
+            f"  {edge.name}: {edge.status}, {length}"
+            + (f" — {edge.reason}" if edge.reason else "")
+        )
+
+    print("\\nSEWING EDGE LENGTH CHECKS")
+    for seam in edge_report.seams:
+        lengths = (
+            f"{seam.length_a_px:.2f}px / {seam.length_b_px:.2f}px"
+            if seam.length_a_px is not None and seam.length_b_px is not None
+            else "length unavailable"
+        )
+        print(
+            f"  {seam.name}: {seam.status}, {lengths}"
+            + (f" — {seam.reason}" if seam.reason else "")
+        )
 
 for view, path in visualization_paths.items():
     print(f"{view.upper()} boundary visualization: {path}")
