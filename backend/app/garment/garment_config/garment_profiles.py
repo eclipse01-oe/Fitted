@@ -145,7 +145,11 @@ def _paired_seams(
     *segments: tuple[str, str],
 ) -> tuple[tuple[Edge, Edge], ...]:
     """
-    Create corresponding front/back seam edges.
+    Create corresponding front/back reference edges.
+
+    These pairs preserve comparable landmark spans across the two photographs;
+    they are not the physical cut-and-sew topology. That is represented by
+    GarmentProfile.construction.seams.
 
     Each segment is represented by:
         (start_landmark, end_landmark)
@@ -987,6 +991,7 @@ __all__ = [
     "FittedGarment",
     "SLEEVELESS_SHIRT",
     "SHORT_SLEEVE_SHIRT",
+    "SHORT_SLEEVE_SHIRT_CONSTRUCTION",
     "LONG_SLEEVE_SHIRT",
     "SHORT_SLEEVE_JACKET",
     "LONG_SLEEVE_JACKET",
