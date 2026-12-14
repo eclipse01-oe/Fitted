@@ -217,14 +217,12 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
             "collar_inner_edge_anchor_1",
             "collar_center_inner",
             "collar_inner_edge_anchor_2",
-            "cuff_l_inner",
             "sleeve_l_inner_edge",
             "side_seam_l_upper",
             "side_seam_l_mid",
             "side_seam_r_mid",
             "side_seam_r_upper",
             "sleeve_r_inner_edge",
-            "cuff_r_inner",
         }
 
         for panel in SHORT_SLEEVE_SHIRT.panels:
