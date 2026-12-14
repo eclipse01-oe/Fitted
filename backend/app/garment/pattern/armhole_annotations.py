@@ -11,7 +11,6 @@ import json
 from dataclasses import dataclass
 from math import hypot, isfinite
 from pathlib import Path
-from typing import Any
 
 from ..garment_config.garment_types import GarmentConstruction, GarmentView
 from .reconstruction_types import (
