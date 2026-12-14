@@ -264,7 +264,12 @@ class PatternEdgeGeometryReconstructor:
                 )
 
             segment_points = match.points[::-1] if reverse else match.points
-            if points and _points_close(points[-1], segment_points[0]):
+            if points:
+                if not _points_close(points[-1], segment_points[0]):
+                    return None, (
+                        f"Adjacent silhouette segments do not meet at "
+                        f"landmark '{start_name}'."
+                    )
                 points.extend(segment_points[1:])
             else:
                 points.extend(segment_points)
