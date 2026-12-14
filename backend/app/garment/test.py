@@ -15,6 +15,10 @@ from app.garment.pattern.boundary_visualization import (
 from app.garment.pattern.edge_geometry_reconstruction import (
     PatternEdgeGeometryReconstructor,
 )
+from app.garment.pattern.landmark_quality import LandmarkQualityAssessor
+from app.garment.pattern.coordinate_calibration import (
+    FrontBackCoordinateCalibrator,
+)
 
 
 MODEL_PATH = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -105,6 +109,10 @@ print("Garment created:", instance.id)
 print("Profile:", reconstruction.profile_name)
 print("Original front/back inputs retained:", reconstruction.source_images is not None)
 print("Coordinate space:", reconstruction.coordinate_space)
+print(
+    "Raster resize scales (original/processed pixels):",
+    {view: geometry.coordinate_scale for view, geometry in reconstruction.views.items()},
+)
 
 construction = instance.profile.construction
 if construction is not None:
@@ -192,6 +200,58 @@ for view, geometry in reconstruction.views.items():
         )
         if region.missing_anchors:
             print("  Missing anchors:", ", ".join(region.missing_anchors))
+
+    panel_definition = next(
+        panel for panel in instance.profile.panels if panel.view == view
+    )
+    quality_report = LandmarkQualityAssessor().assess(
+        geometry,
+        outer_boundary_landmarks=panel_definition.outer_boundary_landmarks,
+        construction_junction_landmarks=panel_definition.construction_junction_landmarks,
+    )
+    print("\\nLANDMARK QUALITY")
+    print(
+        f"Boundary review tolerance: {quality_report.boundary_tolerance_px:.1f}px; "
+        f"landmarks needing review: {quality_report.review_count}"
+    )
+    for assessment in quality_report.review_assessments:
+        confidence = (
+            f"{assessment.confidence:.3f}"
+            if assessment.confidence is not None
+            else "unavailable"
+        )
+        offset = (
+            f"{assessment.boundary_distance_px:.1f}px"
+            if assessment.boundary_distance_px is not None
+            else "not applicable"
+        )
+        candidate = (
+            f", nearest contour candidate={assessment.nearest_boundary_point}"
+            if assessment.nearest_boundary_point is not None
+            else ""
+        )
+        print(
+            f"  {assessment.name}: {', '.join(assessment.issues)}; "
+            f"confidence={confidence}; boundary offset={offset}{candidate}"
+        )
+
+print("\\nFRONT/BACK PHYSICAL SCALE CALIBRATION")
+calibration_report = FrontBackCoordinateCalibrator().calibrate(
+    reconstruction,
+    references=(),
+)
+for view, estimate in calibration_report.views.items():
+    print(
+        f"  {view}: {estimate.status}; "
+        f"references={estimate.reference_count}; "
+        f"pixels/mm={estimate.pixels_per_mm}"
+    )
+    for issue in estimate.issues:
+        print(f"    {issue}")
+print(
+    "  Physical front/back comparison enabled:",
+    calibration_report.is_calibrated,
+)
 
 print(
     "\nNote: body and sleeve tracks are landmark groups within each complete "
