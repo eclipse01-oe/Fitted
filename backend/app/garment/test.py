@@ -219,6 +219,20 @@ for view, geometry in reconstruction.views.items():
     internal_landmark_count = sum(
         item.is_internal_landmark for item in quality_report.assessments
     )
+    print("\nLANDMARK CORRECTIONS")
+    print(
+        "Accepted geometry corrections:",
+        sum(correction.accepted for correction in geometry.landmark_corrections.values()),
+    )
+    for name, correction in geometry.landmark_corrections.items():
+        print(
+            f"  {name}: {correction.status}; "
+            f"detector={correction.original_point}; "
+            f"candidate={correction.candidate_point}; "
+            f"offset={correction.distance_px:.1f}px / "
+            f"limit={correction.maximum_distance_px:.1f}px"
+        )
+
     print("\nLANDMARK QUALITY")
     print(
         f"Boundary review tolerance: {quality_report.boundary_tolerance_px:.1f}px; "
