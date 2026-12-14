@@ -158,6 +158,11 @@ class ImageGuidedGarmentReconstructor:
             original_shape=boundary.original_shape,
             processed_shape=boundary.processed_shape,
             coordinate_scale=boundary.coordinate_scale,
+            landmark_confidences={
+                name: float(item["confidence"])
+                for name, item in panel.mapped_landmarks.items()
+                if name in landmarks and item.get("confidence") is not None
+            },
             outer_boundary_segments=outer_boundary_segments,
             outer_boundary_missing_landmarks=outer_boundary_missing,
         )
