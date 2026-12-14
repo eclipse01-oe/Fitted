@@ -12,6 +12,7 @@ from .reconstruction_types import (
     GarmentRegionName,
     GarmentRegionTrack,
     GarmentViewReconstruction,
+    LandmarkCorrection,
     Point2D,
     ReconstructedBoundarySegment,
 )
@@ -52,8 +53,8 @@ class ImageGuidedGarmentReconstructor:
 
     Silhouette projections are used only when the detected landmark is close
     enough to the contour and its neighbouring anchors support one consistent
-    traversal direction. Displaced or out-of-order anchors remain at their
-    detected image coordinates and are joined with explicit landmark bridges.
+    traversal direction. A profile may explicitly approve bounded corrections
+    for named landmarks; their detector coordinates remain available unchanged.
     """
 
     def reconstruct(self, garment: GarmentInstance) -> GarmentReconstruction:
@@ -80,6 +81,7 @@ class ImageGuidedGarmentReconstructor:
                 region_definitions,
                 panel_definition.outer_boundary_landmarks,
                 panel_definition.construction_junction_landmarks,
+                panel_definition.outer_boundary_correction_limits,
             )
 
         return GarmentReconstruction(
@@ -95,6 +97,7 @@ class ImageGuidedGarmentReconstructor:
         region_definitions: dict[GarmentRegionName, tuple[str, ...]],
         outer_boundary_landmarks: tuple[str, ...],
         construction_junction_landmarks: tuple[str, ...],
+        outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
     ) -> GarmentViewReconstruction:
         if not panel.boundary.components:
             raise ValueError(f"No silhouette components found for {panel.view} view.")
@@ -135,11 +138,25 @@ class ImageGuidedGarmentReconstructor:
             for name in outer_boundary_landmarks
             if name in landmarks
         }
+        landmark_corrections = (
+            ImageGuidedGarmentReconstructor._build_boundary_corrections(
+                landmarks=landmarks,
+                projections=projections,
+                contours=tuple(contours),
+                correction_limits=outer_boundary_correction_limits,
+            )
+        )
+        geometry_landmarks = dict(landmarks)
+        geometry_landmarks.update({
+            name: correction.candidate_point
+            for name, correction in landmark_corrections.items()
+            if correction.accepted
+        })
 
         boundary = panel.boundary
         outer_boundary_segments, outer_boundary_missing = (
             ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
-                landmarks=landmarks,
+                landmarks=geometry_landmarks,
                 landmark_names=outer_boundary_landmarks,
                 contours=tuple(contours),
             )
@@ -166,7 +183,44 @@ class ImageGuidedGarmentReconstructor:
             },
             outer_boundary_segments=outer_boundary_segments,
             outer_boundary_missing_landmarks=outer_boundary_missing,
+            landmark_corrections=landmark_corrections,
         )
+
+    @staticmethod
+    def _build_boundary_corrections(
+        *,
+        landmarks: dict[str, Point2D],
+        projections: dict[str, ContourProjection],
+        contours: tuple[tuple[Point2D, ...], ...],
+        correction_limits: tuple[tuple[str, float], ...],
+    ) -> dict[str, LandmarkCorrection]:
+        """Accept only profile-whitelisted candidates within their size-relative limits."""
+        corrections: dict[str, LandmarkCorrection] = {}
+        for name, maximum_offset_ratio in correction_limits:
+            projection = projections.get(name)
+            original_point = landmarks.get(name)
+            if projection is None or original_point is None:
+                continue
+
+            contour = np.asarray(
+                contours[projection.contour_index],
+                dtype=np.float64,
+            )
+            bounding_diagonal = float(np.linalg.norm(np.ptp(contour, axis=0)))
+            maximum_distance = bounding_diagonal * maximum_offset_ratio
+            status = (
+                "accepted"
+                if projection.distance_px <= maximum_distance
+                else "rejected"
+            )
+            corrections[name] = LandmarkCorrection(
+                original_point=original_point,
+                candidate_point=projection.point,
+                distance_px=projection.distance_px,
+                maximum_distance_px=maximum_distance,
+                status=status,
+            )
+        return corrections
 
     @staticmethod
     def _reconstruct_outer_boundary(
