@@ -139,9 +139,14 @@ if construction is not None:
     )
     print("Construction-inferred edges:", inferred_curve_count)
 
+    calibration_report = FrontBackCoordinateCalibrator().calibrate(
+        reconstruction,
+        references=(),
+    )
     edge_report = PatternEdgeGeometryReconstructor().reconstruct(
         reconstruction,
         construction,
+        coordinate_calibration=calibration_report,
     )
     print("\nPATTERN EDGE GEOMETRY")
     print("Resolved edges:", sum(edge.status == "resolved" for edge in edge_report.edges))
@@ -156,11 +161,12 @@ if construction is not None:
 
     print("\nSEWING EDGE LENGTH CHECKS")
     for seam in edge_report.seams:
-        lengths = (
-            f"{seam.length_a_px:.2f}px / {seam.length_b_px:.2f}px"
-            if seam.length_a_px is not None and seam.length_b_px is not None
-            else "length unavailable"
-        )
+        if seam.length_a_mm is not None and seam.length_b_mm is not None:
+            lengths = f"{seam.length_a_mm:.2f}mm / {seam.length_b_mm:.2f}mm"
+        elif seam.length_a_px is not None and seam.length_b_px is not None:
+            lengths = f"{seam.length_a_px:.2f}px / {seam.length_b_px:.2f}px"
+        else:
+            lengths = "length unavailable"
         print(
             f"  {seam.name}: {seam.status}, {lengths}"
             + (f" — {seam.reason}" if seam.reason else "")
@@ -173,7 +179,7 @@ for view, geometry in reconstruction.views.items():
     print(f"\n{view.upper()} VIEW")
     print("Original image shape:", geometry.original_shape)
     print("Processed image shape:", geometry.processed_shape)
-    print("Coordinate scale:", geometry.coordinate_scale)
+    print("Raster resize scale (original/processed pixels):", geometry.coordinate_scale)
     print("Outer silhouette contours:", len(geometry.silhouette_contours))
     print("Enclosed silhouette holes:", len(geometry.silhouette_hole_contours))
     print("Mapped landmarks:", len(geometry.landmarks))
@@ -209,7 +215,7 @@ for view, geometry in reconstruction.views.items():
         outer_boundary_landmarks=panel_definition.outer_boundary_landmarks,
         construction_junction_landmarks=panel_definition.construction_junction_landmarks,
     )
-    print("\\nLANDMARK QUALITY")
+    print("\nLANDMARK QUALITY")
     print(
         f"Boundary review tolerance: {quality_report.boundary_tolerance_px:.1f}px; "
         f"landmarks needing review: {quality_report.review_count}"
@@ -235,11 +241,7 @@ for view, geometry in reconstruction.views.items():
             f"confidence={confidence}; boundary offset={offset}{candidate}"
         )
 
-print("\\nFRONT/BACK PHYSICAL SCALE CALIBRATION")
-calibration_report = FrontBackCoordinateCalibrator().calibrate(
-    reconstruction,
-    references=(),
-)
+print("\nFRONT/BACK PHYSICAL SCALE CALIBRATION")
 for view, estimate in calibration_report.views.items():
     print(
         f"  {view}: {estimate.status}; "
