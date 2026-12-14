@@ -213,6 +213,14 @@ class PanelDefinition:
         Ordered geometric segments forming the panel's external outline.
         Internal openings are represented separately by GarmentProfile and
         are not part of this sequence.
+
+    construction_junction_landmarks:
+        Points where panel construction paths meet, such as an underarm junction.
+
+    internal_landmarks:
+        Points on internal openings or sewing/construction paths. They remain
+        available for pattern construction but are not checked against the
+        photographed garment's outer silhouette.
     """
 
     name: str
