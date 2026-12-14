@@ -130,6 +130,39 @@ def render_boundary_view(
         contour_points = np.asarray(points, dtype=np.int32).reshape(-1, 1, 2)
         cv2.polylines(preview, [contour_points], False, color, 3, cv2.LINE_AA)
 
+    for name, correction in geometry.landmark_corrections.items():
+        if not correction.accepted:
+            continue
+        original_pixel = _original_point(correction.original_point, scale)
+        candidate_pixel = _original_point(correction.candidate_point, scale)
+        cv2.line(
+            preview,
+            original_pixel,
+            candidate_pixel,
+            (255, 255, 0),
+            2,
+            cv2.LINE_AA,
+        )
+        cv2.drawMarker(
+            preview,
+            candidate_pixel,
+            (255, 255, 0),
+            cv2.MARKER_DIAMOND,
+            13,
+            2,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            preview,
+            f"{name} corrected",
+            (candidate_pixel[0] + 7, candidate_pixel[1] + 15),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.38,
+            (255, 255, 0),
+            1,
+            cv2.LINE_AA,
+        )
+
     for name, point in geometry.landmarks.items():
         pixel = _original_point(point, scale)
         is_boundary = name in boundary_names
@@ -171,6 +204,7 @@ def render_boundary_view(
         ("Yellow diamond: construction junction", (0, 215, 255)),
         ("Purple dashed: boundary projection offset", (180, 80, 180)),
         ("Magenta dashed: landmark bridge", (255, 0, 255)),
+        ("Cyan diamond: accepted geometry correction", (255, 255, 0)),
     )
     missing_lines = (
         [f"Missing: {', '.join(geometry.outer_boundary_missing_landmarks)}"]
@@ -216,10 +250,15 @@ def render_boundary_view(
         segment.geometry_source == "landmark_bridge"
         for segment in geometry.outer_boundary_segments
     )
+    accepted_correction_count = sum(
+        correction.accepted
+        for correction in geometry.landmark_corrections.values()
+    )
     status = (
         f"{geometry.view.upper()} | "
         f"{len(geometry.outer_boundary_segments)} boundary segments | "
         f"{landmark_bridge_count} landmark bridges | "
+        f"{accepted_correction_count} accepted corrections | "
         f"{len(geometry.outer_boundary_missing_landmarks)} missing anchors"
     )
     cv2.putText(
