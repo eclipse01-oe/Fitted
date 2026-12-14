@@ -199,6 +199,44 @@ class OuterBoundaryReconstructionTests(unittest.TestCase):
             self.assertNotIn("armpit_l", panel.outer_boundary_landmarks)
             self.assertNotIn("armpit_r", panel.outer_boundary_landmarks)
 
+    def test_short_sleeve_profile_separates_outer_and_internal_landmarks(self) -> None:
+        expected_outer = (
+            "collar_l",
+            "shoulder_l",
+            "sleeve_l_outer_edge_mid",
+            "cuff_l",
+            "hem_l_corner",
+            "hem_center",
+            "hem_r_corner",
+            "cuff_r",
+            "sleeve_r_outer_edge_mid",
+            "shoulder_r",
+            "collar_r",
+        )
+        expected_internal = {
+            "collar_inner_edge_anchor_1",
+            "collar_center_inner",
+            "collar_inner_edge_anchor_2",
+            "cuff_l_inner",
+            "sleeve_l_inner_edge",
+            "side_seam_l_upper",
+            "side_seam_l_mid",
+            "side_seam_r_mid",
+            "side_seam_r_upper",
+            "sleeve_r_inner_edge",
+            "cuff_r_inner",
+        }
+
+        for panel in SHORT_SLEEVE_SHIRT.panels:
+            self.assertEqual(panel.outer_boundary_landmarks, expected_outer)
+            self.assertEqual(set(panel.internal_landmarks), expected_internal)
+            self.assertTrue(
+                set(panel.outer_boundary_landmarks).isdisjoint(panel.internal_landmarks)
+            )
+            self.assertNotIn("collar_center_outer", panel.outer_boundary_landmarks)
+            self.assertIn("armpit_l", panel.construction_junction_landmarks)
+            self.assertIn("armpit_r", panel.construction_junction_landmarks)
+
     def test_missing_landmarks_prevent_partial_boundary(self) -> None:
         segments, missing = ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
             landmarks={"top_left": (0.0, 0.0)},
