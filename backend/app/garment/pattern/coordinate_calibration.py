@@ -136,8 +136,9 @@ class FrontBackCoordinateCalibrator:
         issues: list[str] = []
 
         for reference in view_references:
-            start = geometry.landmarks.get(reference.start_landmark)
-            end = geometry.landmarks.get(reference.end_landmark)
+            geometry_landmarks = geometry.geometry_landmarks
+            start = geometry_landmarks.get(reference.start_landmark)
+            end = geometry_landmarks.get(reference.end_landmark)
             if start is None or end is None:
                 missing = [
                     name for name, point in (
