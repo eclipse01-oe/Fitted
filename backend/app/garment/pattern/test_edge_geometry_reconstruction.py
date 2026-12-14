@@ -11,6 +11,7 @@ from app.garment.garment_config.garment_types import (
 from app.garment.garment_panel.garment_instance import GarmentImages
 from app.garment.pattern.edge_geometry_reconstruction import (
     PatternEdgeGeometryReconstructor,
+    ResolvedPatternEdge,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
@@ -207,6 +208,73 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(resolved.points, ())
         self.assertEqual(resolved.anchor_points, ((1.0, 2.0),))
         self.assertIsNone(resolved.length_px)
+
+    def test_discontinuous_silhouette_segments_are_rejected(self) -> None:
+        segments = (
+            ReconstructedBoundarySegment(
+                start_landmark="a",
+                end_landmark="b",
+                connection="curve",
+                contour_index=0,
+                points=((0.0, 0.0), (5.0, 0.0), (10.0, 0.0)),
+                max_deviation_px=0.0,
+                geometry_source="silhouette",
+            ),
+            ReconstructedBoundarySegment(
+                start_landmark="b",
+                end_landmark="c",
+                connection="curve",
+                contour_index=0,
+                points=((12.0, 0.0), (15.0, 5.0), (20.0, 10.0)),
+                max_deviation_px=2.0,
+                geometry_source="silhouette",
+            ),
+        )
+        edge = PatternEdgeDefinition(
+            name="broken_outline",
+            piece_name="bodice",
+            source_view="front",
+            role="hem",
+            landmark_path=("a", "b", "c"),
+            geometry="curve",
+            geometry_source="silhouette",
+        )
+
+        resolved = self.reconstructor.resolve_edge(
+            edge,
+            make_view("front", {
+                "a": (0.0, 0.0), "b": (10.0, 0.0), "c": (20.0, 10.0)
+            }, segments),
+        )
+
+        self.assertEqual(resolved.status, "unresolved")
+        self.assertIsNone(resolved.length_px)
+        self.assertIn("do not meet", resolved.reason)
+
+    def test_same_view_resolved_seam_edges_are_compared_with_tolerance(self) -> None:
+        seam = SewingSeamDefinition(
+            "same_view_pair", "edge_a", "edge_b", "shoulder"
+        )
+        edge_a = ResolvedPatternEdge(
+            name="edge_a", piece_name="piece_a", source_view="front",
+            role="shoulder_seam", geometry="line", geometry_source="landmark_path",
+            status="resolved", points=((0.0, 0.0), (100.0, 0.0)),
+            anchor_points=((0.0, 0.0), (100.0, 0.0)), length_px=100.0,
+        )
+        edge_b = ResolvedPatternEdge(
+            name="edge_b", piece_name="piece_b", source_view="front",
+            role="shoulder_seam", geometry="line", geometry_source="landmark_path",
+            status="resolved", points=((0.0, 0.0), (96.0, 0.0)),
+            anchor_points=((0.0, 0.0), (96.0, 0.0)), length_px=96.0,
+        )
+
+        result = self.reconstructor._compare_seam(
+            seam, {"edge_a": edge_a, "edge_b": edge_b}
+        )
+
+        self.assertEqual(result.status, "within_tolerance")
+        self.assertAlmostEqual(result.difference_px, 4.0)
+        self.assertAlmostEqual(result.relative_difference, 0.04)
 
     def test_cross_view_seam_lengths_are_not_compared_without_scale_calibration(self) -> None:
         pieces = (
