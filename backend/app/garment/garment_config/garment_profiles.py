@@ -465,14 +465,14 @@ SHORT_SLEEVE_SHIRT_CONSTRUCTION = GarmentConstruction(
         PatternEdgeDefinition(
             name="left_sleeve_front_underarm", piece_name="left_sleeve",
             source_view="front", role="underarm_seam",
-            landmark_path=("armpit_l", "cuff_l_inner"),
-            geometry="curve", geometry_source="construction_inference",
+            landmark_path=("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
+            geometry="curve", geometry_source="landmark_path",
         ),
         PatternEdgeDefinition(
             name="left_sleeve_back_underarm", piece_name="left_sleeve",
             source_view="back", role="underarm_seam",
-            landmark_path=("cuff_l_inner", "armpit_l"),
-            geometry="curve", geometry_source="construction_inference",
+            landmark_path=("cuff_l_inner", "sleeve_l_inner_edge", "armpit_l"),
+            geometry="curve", geometry_source="landmark_path",
         ),
         PatternEdgeDefinition(
             name="left_sleeve_front_outline", piece_name="left_sleeve",
@@ -514,14 +514,14 @@ SHORT_SLEEVE_SHIRT_CONSTRUCTION = GarmentConstruction(
         PatternEdgeDefinition(
             name="right_sleeve_front_underarm", piece_name="right_sleeve",
             source_view="front", role="underarm_seam",
-            landmark_path=("armpit_r", "cuff_r_inner"),
-            geometry="curve", geometry_source="construction_inference",
+            landmark_path=("armpit_r", "sleeve_r_inner_edge", "cuff_r_inner"),
+            geometry="curve", geometry_source="landmark_path",
         ),
         PatternEdgeDefinition(
             name="right_sleeve_back_underarm", piece_name="right_sleeve",
             source_view="back", role="underarm_seam",
-            landmark_path=("cuff_r_inner", "armpit_r"),
-            geometry="curve", geometry_source="construction_inference",
+            landmark_path=("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
+            geometry="curve", geometry_source="landmark_path",
         ),
         PatternEdgeDefinition(
             name="right_sleeve_front_outline", piece_name="right_sleeve",
