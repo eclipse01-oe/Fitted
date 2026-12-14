@@ -48,6 +48,8 @@ def _panels(
     outer_boundary_landmarks: tuple[str, ...] = (),
     construction_junction_landmarks: tuple[str, ...] = (),
     internal_landmarks: tuple[str, ...] = (),
+    front_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
+    back_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
 ) -> tuple[PanelDefinition, ...]:
     """
     Create the front and back panel definitions.
@@ -67,6 +69,7 @@ def _panels(
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
             internal_landmarks=internal_landmarks,
+            outer_boundary_correction_limits=front_outer_boundary_correction_limits,
         ),
         PanelDefinition(
             name="back",
@@ -76,6 +79,7 @@ def _panels(
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
             internal_landmarks=internal_landmarks,
+            outer_boundary_correction_limits=back_outer_boundary_correction_limits,
         ),
     )
 
@@ -211,6 +215,8 @@ def _profile(
     outer_boundary_landmarks: tuple[str, ...] = (),
     construction_junction_landmarks: tuple[str, ...] = (),
     internal_landmarks: tuple[str, ...] = (),
+    front_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
+    back_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
     construction: GarmentConstruction | None = None,
     seams: tuple[tuple[Edge, Edge], ...],
     segmentation: SegmentationConfig,
@@ -227,10 +233,12 @@ def _profile(
         name=name,
         garmentiq_class=garmentiq_class,
         panels=_panels(
-            landmark_names,
-            outer_boundary_landmarks,
-            construction_junction_landmarks,
-            internal_landmarks,
+            landmark_names=landmark_names,
+            outer_boundary_landmarks=outer_boundary_landmarks,
+            construction_junction_landmarks=construction_junction_landmarks,
+            internal_landmarks=internal_landmarks,
+            front_outer_boundary_correction_limits=front_outer_boundary_correction_limits,
+            back_outer_boundary_correction_limits=back_outer_boundary_correction_limits,
         ),
         landmark_mappings=landmark_mappings,
         seams=seams,
@@ -607,6 +615,12 @@ SHORT_SLEEVE_SHIRT = _profile(
         "sleeve_r_outer_edge_mid",
         "shoulder_r",
         "collar_r",
+    ),
+    # Only these two displaced front hem anchors are approved for bounded
+    # nearest-contour correction. The back detections remain unmodified.
+    front_outer_boundary_correction_limits=(
+        ("hem_l_corner", 0.05),
+        ("hem_r_corner", 0.05),
     ),
     # These anchors describe internal openings or construction/sewing paths,
     # not points on the outer silhouette of the photographed garment.
