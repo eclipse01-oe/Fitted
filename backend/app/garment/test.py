@@ -214,11 +214,16 @@ for view, geometry in reconstruction.views.items():
         geometry,
         outer_boundary_landmarks=panel_definition.outer_boundary_landmarks,
         construction_junction_landmarks=panel_definition.construction_junction_landmarks,
+        internal_landmarks=panel_definition.internal_landmarks,
+    )
+    internal_landmark_count = sum(
+        item.is_internal_landmark for item in quality_report.assessments
     )
     print("\nLANDMARK QUALITY")
     print(
         f"Boundary review tolerance: {quality_report.boundary_tolerance_px:.1f}px; "
-        f"landmarks needing review: {quality_report.review_count}"
+        f"landmarks needing review: {quality_report.review_count}; "
+        f"internal landmarks excluded from silhouette checks: {internal_landmark_count}"
     )
     for assessment in quality_report.review_assessments:
         confidence = (
