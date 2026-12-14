@@ -39,6 +39,7 @@ class LandmarkQualityAssessment:
     boundary_distance_px: float | None
     signed_contour_distance_px: float | None
     issues: tuple[LandmarkIssue, ...]
+    is_internal_landmark: bool = False
 
     @property
     def status(self) -> Literal["ok", "review"]:
@@ -113,11 +114,13 @@ class LandmarkQualityAssessor:
         *,
         outer_boundary_landmarks: tuple[str, ...],
         construction_junction_landmarks: tuple[str, ...] = (),
+        internal_landmarks: tuple[str, ...] = (),
     ) -> LandmarkQualityReport:
         """Assess all mapped points without modifying any input coordinates."""
         boundary_names = set(outer_boundary_landmarks)
         junction_names = set(construction_junction_landmarks)
-        unknown_names = (boundary_names | junction_names) - set(geometry.landmarks)
+        internal_names = set(internal_landmarks)
+        unknown_names = (boundary_names | junction_names | internal_names) - set(geometry.landmarks)
         if unknown_names:
             raise ValueError(
                 f"Cannot assess landmarks absent from {geometry.view} view: "
@@ -129,6 +132,14 @@ class LandmarkQualityAssessor:
                 "A landmark cannot be both an outer-boundary point and a "
                 "construction junction."
             )
+        if boundary_names & internal_names:
+            raise ValueError(
+                "A landmark cannot be both an outer-boundary point and an internal landmark."
+            )
+        if junction_names & internal_names:
+            raise ValueError(
+                "A construction junction cannot also be classified as an internal landmark."
+            )
 
         tolerance = self._boundary_tolerance(geometry)
         assessments = tuple(
@@ -138,6 +149,7 @@ class LandmarkQualityAssessor:
                 geometry=geometry,
                 is_outer_boundary=name in boundary_names,
                 is_construction_junction=name in junction_names,
+                is_internal_landmark=name in internal_names,
                 boundary_tolerance_px=tolerance,
             )
             for name, point in geometry.landmarks.items()
@@ -169,6 +181,7 @@ class LandmarkQualityAssessor:
         geometry: GarmentViewReconstruction,
         is_outer_boundary: bool,
         is_construction_junction: bool,
+        is_internal_landmark: bool,
         boundary_tolerance_px: float,
     ) -> LandmarkQualityAssessment:
         confidence = geometry.landmark_confidences.get(name)
@@ -213,6 +226,7 @@ class LandmarkQualityAssessor:
             boundary_distance_px=boundary_distance,
             signed_contour_distance_px=signed_distance,
             issues=tuple(dict.fromkeys(issues)),
+            is_internal_landmark=is_internal_landmark,
         )
 
 
