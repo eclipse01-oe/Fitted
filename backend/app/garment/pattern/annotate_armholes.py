@@ -18,7 +18,6 @@ from typing import Any
 import cv2
 
 from app.config.settings import root_path
-from app.garment.garment_config.garment_types import GarmentConstruction
 from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.main import CreateGarment
 from .image_guided_reconstruction import ImageGuidedGarmentReconstructor
@@ -383,6 +382,9 @@ def main() -> None:
     )
     print("Armhole annotation page created:", html_path)
     print("Open this HTML file in your desktop browser and trace all four curves.")
+    print("Alternatively, serve image/test with:")
+    print("  python3 -m http.server 8765 --directory image/test")
+    print("Then open http://localhost:8765/armhole_annotation_tool.html")
     print("The browser will download armhole_annotations.json when you finish.")
 
 
