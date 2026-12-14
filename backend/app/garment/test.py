@@ -102,6 +102,32 @@ print("Garment created:", instance.id)
 print("Profile:", reconstruction.profile_name)
 print("Original front/back inputs retained:", reconstruction.source_images is not None)
 print("Coordinate space:", reconstruction.coordinate_space)
+
+construction = instance.profile.construction
+if construction is not None:
+    edge_map = {edge.name: edge for edge in construction.edges}
+    print("\nPATTERN CONSTRUCTION")
+    print("Physical pattern pieces:", len(construction.pieces))
+    for piece in construction.pieces:
+        print(
+            f"  {piece.name}: {piece.kind}, "
+            f"source views={', '.join(piece.source_views)}"
+        )
+    print("Sewing seam pairs:", len(construction.seams))
+    for seam in construction.seams:
+        edge_a = edge_map[seam.edge_a]
+        edge_b = edge_map[seam.edge_b]
+        print(
+            f"  {seam.name} ({seam.seam_type}): "
+            f"{edge_a.piece_name}.{edge_a.name} <-> "
+            f"{edge_b.piece_name}.{edge_b.name}"
+        )
+    inferred_curve_count = sum(
+        edge.geometry_source == "construction_inference"
+        for edge in construction.edges
+    )
+    print("Construction-inferred edges:", inferred_curve_count)
+
 for view, path in visualization_paths.items():
     print(f"{view.upper()} boundary visualization: {path}")
 
