@@ -16,7 +16,6 @@ from ..garment_config.garment_types import (
     PatternEdgeDefinition,
     SewingSeamDefinition,
 )
-from .armhole_annotations import ManualArmholeAnnotation
 from .coordinate_calibration import CoordinateCalibrationReport
 from .reconstruction_types import (
     GarmentReconstruction,
@@ -130,52 +129,12 @@ class PatternEdgeGeometryReconstructor:
         reconstruction: GarmentReconstruction,
         construction: GarmentConstruction,
         coordinate_calibration: CoordinateCalibrationReport | None = None,
-        armhole_annotations: dict[str, ManualArmholeAnnotation] | None = None,
     ) -> PatternEdgeGeometryReport:
-        """Resolve construction edges, using traced paths for annotated armholes."""
-        annotations = armhole_annotations or {}
-        armhole_seams = {
-            seam.name: seam
-            for seam in construction.seams
-            if seam.seam_type == "armhole"
-        }
-        unknown_annotations = set(annotations) - set(armhole_seams)
-        if unknown_annotations:
-            raise ValueError(
-                f"Annotations reference unknown armhole seams: {sorted(unknown_annotations)}."
-            )
-
-        annotated_edge_points: dict[str, tuple[Point2D, ...]] = {}
-        edge_definitions = {edge.name: edge for edge in construction.edges}
-        for seam_name, annotation in annotations.items():
-            seam = armhole_seams[seam_name]
-            edge_a = edge_definitions[seam.edge_a]
-            edge_b = edge_definitions[seam.edge_b]
-            if annotation.seam_name != seam_name:
-                raise ValueError(
-                    f"Armhole annotation key '{seam_name}' does not match "
-                    f"its annotation seam name '{annotation.seam_name}'."
-                )
-            if annotation.view != edge_a.source_view or edge_a.source_view != edge_b.source_view:
-                raise ValueError(
-                    f"Armhole annotation '{seam_name}' does not match its edge view."
-                )
-            if (
-                len(edge_a.landmark_path) != 2
-                or edge_b.landmark_path != tuple(reversed(edge_a.landmark_path))
-                or (annotation.start_landmark, annotation.end_landmark) != edge_a.landmark_path
-            ):
-                raise ValueError(
-                    f"Armhole annotation '{seam_name}' does not match its ordered edge endpoints."
-                )
-            annotated_edge_points[edge_a.name] = annotation.points
-            annotated_edge_points[edge_b.name] = tuple(reversed(annotation.points))
-
+        """Resolve each construction edge from the available image evidence."""
         resolved_edges = tuple(
             self.resolve_edge(
                 edge,
                 reconstruction.views[edge.source_view],
-                manual_points=annotated_edge_points.get(edge.name),
             )
             for edge in construction.edges
         )
@@ -191,8 +150,6 @@ class PatternEdgeGeometryReconstructor:
         cls,
         edge: PatternEdgeDefinition,
         geometry: GarmentViewReconstruction,
-        *,
-        manual_points: tuple[Point2D, ...] | None = None,
     ) -> ResolvedPatternEdge:
         """Resolve one edge without fabricating missing curves."""
 
@@ -211,54 +168,6 @@ class PatternEdgeGeometryReconstructor:
                 edge,
                 anchors,
                 f"Missing landmark(s): {', '.join(missing)}.",
-            )
-
-        if manual_points is not None:
-            if edge.role not in {"armhole", "sleeve_cap"}:
-                return cls._unresolved(
-                    edge,
-                    anchors,
-                    "A manual armhole path was supplied for a non-armhole edge.",
-                )
-            if len(anchors) != 2:
-                return cls._unresolved(
-                    edge,
-                    anchors,
-                    "A manual armhole path requires both detected endpoint landmarks.",
-                )
-            start_distance = hypot(
-                manual_points[0][0] - anchors[0][0],
-                manual_points[0][1] - anchors[0][1],
-            )
-            end_distance = hypot(
-                manual_points[-1][0] - anchors[-1][0],
-                manual_points[-1][1] - anchors[-1][1],
-            )
-            if start_distance > 12.0 or end_distance > 12.0:
-                return cls._unresolved(
-                    edge,
-                    anchors,
-                    "The manual armhole path endpoints do not match the edge landmarks.",
-                )
-            points = (anchors[0], *manual_points[1:-1], anchors[-1])
-            if len(points) < 3:
-                return cls._unresolved(
-                    edge,
-                    anchors,
-                    "The manual armhole path requires at least one intermediate point.",
-                )
-            return ResolvedPatternEdge(
-                name=edge.name,
-                piece_name=edge.piece_name,
-                source_view=edge.source_view,
-                role=edge.role,
-                geometry=edge.geometry,
-                geometry_source="manual_annotation",
-                status="resolved",
-                points=tuple(points),
-                anchor_points=anchors,
-                length_px=cls._polyline_length(tuple(points)),
-                reason="Manually traced armhole path; the same path is reused for its mating sleeve-cap edge.",
             )
 
         if edge.geometry_source == "construction_inference":

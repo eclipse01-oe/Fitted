@@ -14,7 +14,6 @@ from app.garment.pattern.coordinate_calibration import (
     FrontBackCoordinateCalibrator,
     ViewScaleReference,
 )
-from app.garment.pattern.armhole_annotations import ManualArmholeAnnotation
 from app.garment.pattern.edge_geometry_reconstruction import (
     PatternEdgeGeometryReconstructor,
     ResolvedPatternEdge,
@@ -189,86 +188,6 @@ class PatternEdgeGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(resolved.points, ((0.0, 0.0), (5.0, 2.0), (10.0, 0.0)))
         self.assertAlmostEqual(resolved.length_px, 10.7703296143)
         self.assertIn("curve fitting has not been performed", resolved.reason)
-
-    def test_one_manual_armhole_path_resolves_bodice_and_sleeve_cap_edges(self) -> None:
-        pieces = (
-            PatternPieceDefinition(
-                "front_bodice", "bodice", ("front",),
-                ("shoulder_l", "armpit_l"),
-            ),
-            PatternPieceDefinition(
-                "left_sleeve", "sleeve", ("front",),
-                ("shoulder_l", "armpit_l"),
-            ),
-        )
-        edges = (
-            PatternEdgeDefinition(
-                "front_left_armhole", "front_bodice", "front", "armhole",
-                ("shoulder_l", "armpit_l"), "curve", "construction_inference",
-            ),
-            PatternEdgeDefinition(
-                "left_sleeve_front_cap", "left_sleeve", "front", "sleeve_cap",
-                ("armpit_l", "shoulder_l"), "curve", "construction_inference",
-            ),
-        )
-        construction = GarmentConstruction(
-            pieces=pieces,
-            edges=edges,
-            seams=(
-                SewingSeamDefinition(
-                    "left_front_armhole",
-                    "front_left_armhole",
-                    "left_sleeve_front_cap",
-                    "armhole",
-                ),
-            ),
-        )
-        points = (
-            (5.0, 2.0),
-            (4.0, 4.0),
-            (5.0, 7.0),
-            (8.0, 9.0),
-            (15.0, 18.0),
-        )
-        annotation = ManualArmholeAnnotation(
-            seam_name="left_front_armhole",
-            view="front",
-            start_landmark="shoulder_l",
-            end_landmark="armpit_l",
-            points=points,
-        )
-        reconstruction = GarmentReconstruction(
-            garment_id="annotated-armhole",
-            profile_name="short_sleeve_shirt",
-            source_images=GarmentImages(front=b"", back=b""),
-            views={
-                "front": make_view("front", {
-                    "shoulder_l": points[0],
-                    "armpit_l": points[-1],
-                }),
-                "back": make_view("back", {
-                    "shoulder_l": (5.0, 2.0),
-                    "armpit_l": (15.0, 18.0),
-                }),
-            },
-        )
-
-        report = self.reconstructor.reconstruct(
-            reconstruction,
-            construction,
-            armhole_annotations={"left_front_armhole": annotation},
-        )
-        resolved = report.edge_map["front_left_armhole"]
-        sleeve_cap = report.edge_map["left_sleeve_front_cap"]
-
-        self.assertEqual(resolved.status, "resolved")
-        self.assertEqual(sleeve_cap.status, "resolved")
-        self.assertEqual(resolved.geometry_source, "manual_annotation")
-        self.assertEqual(sleeve_cap.geometry_source, "manual_annotation")
-        self.assertEqual(resolved.points, points)
-        self.assertEqual(sleeve_cap.points, tuple(reversed(points)))
-        self.assertAlmostEqual(resolved.length_px, sleeve_cap.length_px, places=10)
-        self.assertEqual(report.seams[0].status, "within_tolerance")
 
     def test_hidden_construction_curve_remains_unresolved(self) -> None:
         edge = PatternEdgeDefinition(
