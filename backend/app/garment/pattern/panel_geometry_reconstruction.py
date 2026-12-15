@@ -53,6 +53,10 @@ class PatternPieceGeometry:
         area = _polygon_area(self.outline)
         if area <= 1e-6:
             raise ValueError(f"Pattern piece '{self.piece_name}' has a degenerate outline.")
+        if _polygon_self_intersects(self.outline):
+            raise ValueError(
+                f"Pattern piece '{self.piece_name}' has a self-intersecting outline."
+            )
 
         unknown_inferred = set(self.inferred_edges) - {
             name for name, _ in self.edges
@@ -135,6 +139,10 @@ class PatternPanelGeometryReconstructor:
 
         if edge.role in {"armhole", "sleeve_cap"}:
             points = self._infer_armhole_edge(edge, view)
+        elif edge.role == "neckline" and edge.source_view == "back" and (
+            self._should_infer_back_neckline(edge, view)
+        ):
+            points = self._infer_back_neckline(edge, view)
         else:
             resolved = self._edge_reconstructor.resolve_edge(edge, view)
             points = resolved.points or resolved.anchor_points
@@ -143,6 +151,73 @@ class PatternPanelGeometryReconstructor:
             raise ValueError(
                 f"Could not create usable geometry for pattern edge '{edge_name}'."
             )
+        return tuple(points)
+
+    @staticmethod
+    def _should_infer_back_neckline(
+        edge: PatternEdgeDefinition,
+        view: GarmentViewReconstruction,
+        confidence_threshold: float = 0.55,
+    ) -> bool:
+        """Replace a noisy back neckline trace when its interior anchors are weak."""
+        return any(
+            view.landmark_confidences.get(name, 0.0) < confidence_threshold
+            for name in edge.landmark_path[1:-1]
+        )
+
+    @staticmethod
+    def _infer_back_neckline(
+        edge: PatternEdgeDefinition,
+        view: GarmentViewReconstruction,
+    ) -> tuple[Point2D, ...]:
+        """Build a shallow, smooth back neckline when detector anchors are weak."""
+        landmarks = view.geometry_landmarks
+        start_name, end_name = edge.landmark_path[0], edge.landmark_path[-1]
+        try:
+            start = landmarks[start_name]
+            end = landmarks[end_name]
+        except KeyError as exc:
+            raise ValueError(
+                f"Cannot infer '{edge.name}': missing endpoint landmark '{exc.args[0]}'."
+            ) from exc
+
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        chord_length = hypot(dx, dy)
+        if chord_length <= 1e-6:
+            raise ValueError(f"Cannot infer '{edge.name}' from coincident endpoints.")
+
+        baseline_y = (start[1] + end[1]) / 2.0
+        center_name = edge.landmark_path[len(edge.landmark_path) // 2]
+        center = landmarks.get(center_name)
+        center_confidence = view.landmark_confidences.get(center_name, 0.0)
+        if center is not None and center_confidence >= 0.55:
+            depth = center[1] - baseline_y
+            if depth <= 0:
+                depth = max(3.0, chord_length * 0.035)
+        else:
+            depth = max(3.0, chord_length * 0.035)
+
+        control_y = baseline_y + depth / 0.75
+        control_1 = (start[0] + dx / 3.0, control_y)
+        control_2 = (start[0] + 2.0 * dx / 3.0, control_y)
+        points: list[Point2D] = []
+        for index in range(33):
+            t = index / 32.0
+            inverse = 1.0 - t
+            x = (
+                inverse ** 3 * start[0]
+                + 3.0 * inverse ** 2 * t * control_1[0]
+                + 3.0 * inverse * t ** 2 * control_2[0]
+                + t ** 3 * end[0]
+            )
+            y = (
+                inverse ** 3 * start[1]
+                + 3.0 * inverse ** 2 * t * control_1[1]
+                + 3.0 * inverse * t ** 2 * control_2[1]
+                + t ** 3 * end[1]
+            )
+            points.append((float(x), float(y)))
         return tuple(points)
 
     def _infer_armhole_edge(
@@ -259,8 +334,17 @@ class PatternPanelGeometryReconstructor:
             piece_name,
         )
         inferred = tuple(
-            name for name in edge_names
+            name
+            for name in edge_names
             if edge_definitions[name].role == "armhole"
+            or (
+                name == f"{prefix}_neckline"
+                and view == "back"
+                and self._should_infer_back_neckline(
+                    edge_definitions[name],
+                    reconstruction.views[view],
+                )
+            )
         )
         return PatternPieceGeometry(
             piece_name=piece_name,
@@ -527,6 +611,72 @@ def _midpoint(first: Point2D, second: Point2D) -> Point2D:
     return (
         (first[0] + second[0]) / 2.0,
         (first[1] + second[1]) / 2.0,
+    )
+
+
+def _polygon_self_intersects(
+    points: tuple[Point2D, ...],
+    tolerance: float = 1e-9,
+) -> bool:
+    """Return whether a closed polygon crosses or touches itself non-adjacently."""
+    count = len(points)
+    for first_index in range(count):
+        a = points[first_index]
+        b = points[(first_index + 1) % count]
+        for second_index in range(first_index + 1, count):
+            if second_index == first_index + 1:
+                continue
+            if first_index == 0 and second_index == count - 1:
+                continue
+            c = points[second_index]
+            d = points[(second_index + 1) % count]
+            if _segments_intersect(a, b, c, d, tolerance):
+                return True
+    return False
+
+
+def _segments_intersect(
+    a: Point2D,
+    b: Point2D,
+    c: Point2D,
+    d: Point2D,
+    tolerance: float,
+) -> bool:
+    def cross(first: Point2D, second: Point2D, third: Point2D) -> float:
+        return (
+            (second[0] - first[0]) * (third[1] - first[1])
+            - (second[1] - first[1]) * (third[0] - first[0])
+        )
+
+    def on_segment(first: Point2D, point: Point2D, second: Point2D) -> bool:
+        return (
+            min(first[0], second[0]) - tolerance
+            <= point[0]
+            <= max(first[0], second[0]) + tolerance
+            and min(first[1], second[1]) - tolerance
+            <= point[1]
+            <= max(first[1], second[1]) + tolerance
+        )
+
+    orientation_1 = cross(a, b, c)
+    orientation_2 = cross(a, b, d)
+    orientation_3 = cross(c, d, a)
+    orientation_4 = cross(c, d, b)
+
+    if (
+        ((orientation_1 > tolerance and orientation_2 < -tolerance)
+         or (orientation_1 < -tolerance and orientation_2 > tolerance))
+        and
+        ((orientation_3 > tolerance and orientation_4 < -tolerance)
+         or (orientation_3 < -tolerance and orientation_4 > tolerance))
+    ):
+        return True
+
+    return (
+        (abs(orientation_1) <= tolerance and on_segment(a, c, b))
+        or (abs(orientation_2) <= tolerance and on_segment(a, d, b))
+        or (abs(orientation_3) <= tolerance and on_segment(c, a, d))
+        or (abs(orientation_4) <= tolerance and on_segment(c, b, d))
     )
 
 
