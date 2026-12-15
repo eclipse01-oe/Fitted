@@ -1,0 +1,549 @@
+"""Create approximate, closed 2D pattern-piece outlines from garment views."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import hypot, isfinite
+from typing import Literal
+
+import numpy as np
+
+from ..garment_config.garment_types import (
+    GarmentConstruction,
+    PatternEdgeDefinition,
+)
+from .edge_geometry_reconstruction import PatternEdgeGeometryReconstructor
+from .reconstruction_types import (
+    GarmentReconstruction,
+    GarmentViewReconstruction,
+    Point2D,
+)
+
+PatternPieceKind = Literal["bodice", "sleeve"]
+
+
+@dataclass(frozen=True)
+class PatternPieceGeometry:
+    """A closed 2D outline and its named boundary/sewing paths."""
+
+    piece_name: str
+    kind: PatternPieceKind
+    source_views: tuple[str, ...]
+    coordinate_space: str
+    outline: tuple[Point2D, ...]
+    edges: tuple[tuple[str, tuple[Point2D, ...]], ...]
+    inferred_edges: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.piece_name or len(self.outline) < 3:
+            raise ValueError("A pattern piece requires a name and at least three outline points.")
+        if not self.source_views:
+            raise ValueError("A pattern piece must identify its source views.")
+        if len({name for name, _ in self.edges}) != len(self.edges):
+            raise ValueError(f"Pattern piece '{self.piece_name}' has duplicate edge names.")
+
+        for point in self.outline:
+            _validate_point(point, self.piece_name)
+        for edge_name, points in self.edges:
+            if not edge_name or len(points) < 2:
+                raise ValueError("Every pattern edge requires a name and at least two points.")
+            for point in points:
+                _validate_point(point, edge_name)
+
+        area = _polygon_area(self.outline)
+        if area <= 1e-6:
+            raise ValueError(f"Pattern piece '{self.piece_name}' has a degenerate outline.")
+
+        unknown_inferred = set(self.inferred_edges) - {
+            name for name, _ in self.edges
+        }
+        if unknown_inferred:
+            raise ValueError(
+                f"Pattern piece '{self.piece_name}' marks unknown inferred edges: "
+                f"{sorted(unknown_inferred)}."
+            )
+
+    @property
+    def edge_map(self) -> dict[str, tuple[Point2D, ...]]:
+        return dict(self.edges)
+
+
+class PatternPanelGeometryReconstructor:
+    """Build closed bodice and sleeve outlines from the configured construction.
+
+    The result is deliberately approximate. Visible edges follow the image
+    silhouette where available; hidden armhole curves use a small, inward
+    quadratic bend between their detected endpoints. Sleeve front/back paths
+    are aligned and averaged so each sleeve produces one usable 2D outline.
+    """
+
+    _ARMHOLE_SAMPLES = 17
+    _SLEEVE_EDGE_SAMPLES = 24
+    _MAX_JOIN_GAP_PX = 24.0
+
+    def __init__(self) -> None:
+        self._edge_reconstructor = PatternEdgeGeometryReconstructor()
+
+    def reconstruct(
+        self,
+        reconstruction: GarmentReconstruction,
+        construction: GarmentConstruction,
+    ) -> tuple[PatternPieceGeometry, ...]:
+        """Return one closed 2D geometry for every configured physical piece."""
+        edge_definitions = {edge.name: edge for edge in construction.edges}
+        geometries: list[PatternPieceGeometry] = []
+
+        for piece in construction.pieces:
+            if piece.kind == "bodice":
+                if len(piece.source_views) != 1:
+                    raise ValueError(
+                        f"Bodice '{piece.name}' must use exactly one source view."
+                    )
+                geometries.append(
+                    self._reconstruct_bodice(
+                        piece.name,
+                        piece.source_views[0],
+                        edge_definitions,
+                        reconstruction,
+                    )
+                )
+            elif piece.kind == "sleeve":
+                side = "l" if "shoulder_l" in piece.landmark_names else "r"
+                geometries.append(
+                    self._reconstruct_sleeve(
+                        piece.name,
+                        side,
+                        edge_definitions,
+                        reconstruction,
+                    )
+                )
+            else:
+                raise ValueError(
+                    f"Unsupported pattern piece kind '{piece.kind}' for '{piece.name}'."
+                )
+
+        return tuple(geometries)
+
+    def _edge_points(
+        self,
+        edge_name: str,
+        edge_definitions: dict[str, PatternEdgeDefinition],
+        reconstruction: GarmentReconstruction,
+    ) -> tuple[Point2D, ...]:
+        edge = edge_definitions[edge_name]
+        view = reconstruction.views[edge.source_view]
+
+        if edge.role in {"armhole", "sleeve_cap"}:
+            points = self._infer_armhole_edge(edge, view)
+        else:
+            resolved = self._edge_reconstructor.resolve_edge(edge, view)
+            points = resolved.points or resolved.anchor_points
+
+        if len(points) < 2:
+            raise ValueError(
+                f"Could not create usable geometry for pattern edge '{edge_name}'."
+            )
+        return tuple(points)
+
+    def _infer_armhole_edge(
+        self,
+        edge: PatternEdgeDefinition,
+        view: GarmentViewReconstruction,
+    ) -> tuple[Point2D, ...]:
+        """Approximate a hidden armhole with a shallow curve toward the torso."""
+        start_name, end_name = edge.landmark_path[0], edge.landmark_path[-1]
+        landmarks = view.geometry_landmarks
+        try:
+            start = landmarks[start_name]
+            end = landmarks[end_name]
+        except KeyError as exc:
+            raise ValueError(
+                f"Cannot infer '{edge.name}': missing endpoint landmark '{exc.args[0]}'."
+            ) from exc
+
+        # Armhole edges run shoulder -> armpit; sleeve-cap edges run opposite.
+        if edge.role == "sleeve_cap":
+            start, end = end, start
+
+        center = (
+            landmarks.get("hem_center")
+            or landmarks.get("collar_center_inner")
+        )
+        if center is None:
+            center_x = (
+                landmarks.get("shoulder_l", start)[0]
+                + landmarks.get("shoulder_r", end)[0]
+            ) / 2.0
+        else:
+            center_x = center[0]
+
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        chord_length = hypot(dx, dy)
+        if chord_length <= 1e-6:
+            raise ValueError(f"Cannot infer '{edge.name}' from coincident endpoints.")
+
+        midpoint_x = (start[0] + end[0]) / 2.0
+        midpoint_y = (start[1] + end[1]) / 2.0
+        direction = 1.0 if center_x >= midpoint_x else -1.0
+        control = (
+            midpoint_x + direction * chord_length * 0.14,
+            midpoint_y,
+        )
+
+        points: list[Point2D] = []
+        for index in range(self._ARMHOLE_SAMPLES):
+            t = index / (self._ARMHOLE_SAMPLES - 1)
+            inverse = 1.0 - t
+            x = (
+                inverse * inverse * start[0]
+                + 2.0 * inverse * t * control[0]
+                + t * t * end[0]
+            )
+            y = (
+                inverse * inverse * start[1]
+                + 2.0 * inverse * t * control[1]
+                + t * t * end[1]
+            )
+            points.append((float(x), float(y)))
+        return tuple(points)
+
+    def _reconstruct_bodice(
+        self,
+        piece_name: str,
+        view: str,
+        edge_definitions: dict[str, PatternEdgeDefinition],
+        reconstruction: GarmentReconstruction,
+    ) -> PatternPieceGeometry:
+        prefix = view
+        edge_names = (
+            f"{prefix}_left_shoulder",
+            f"{prefix}_left_armhole",
+            f"{prefix}_left_side",
+            f"{prefix}_hem",
+            f"{prefix}_right_side",
+            f"{prefix}_right_armhole",
+            f"{prefix}_right_shoulder",
+            f"{prefix}_neckline",
+        )
+        paths = {
+            name: self._edge_points(name, edge_definitions, reconstruction)
+            for name in edge_names
+        }
+
+        if view == "front":
+            outline_order = (
+                (f"{prefix}_left_shoulder", False),
+                (f"{prefix}_left_armhole", False),
+                (f"{prefix}_left_side", False),
+                (f"{prefix}_hem", False),
+                (f"{prefix}_right_side", True),
+                (f"{prefix}_right_armhole", True),
+                (f"{prefix}_right_shoulder", False),
+                (f"{prefix}_neckline", True),
+            )
+        else:
+            outline_order = (
+                (f"{prefix}_left_shoulder", True),
+                (f"{prefix}_left_armhole", False),
+                (f"{prefix}_left_side", True),
+                (f"{prefix}_hem", True),
+                (f"{prefix}_right_side", False),
+                (f"{prefix}_right_armhole", True),
+                (f"{prefix}_right_shoulder", True),
+                (f"{prefix}_neckline", True),
+            )
+
+        outline = _join_paths(
+            tuple(
+                tuple(reversed(paths[name])) if reverse else paths[name]
+                for name, reverse in outline_order
+            ),
+            self._MAX_JOIN_GAP_PX,
+            piece_name,
+        )
+        inferred = tuple(
+            name for name in edge_names
+            if edge_definitions[name].role == "armhole"
+        )
+        return PatternPieceGeometry(
+            piece_name=piece_name,
+            kind="bodice",
+            source_views=(view,),
+            coordinate_space=f"{view}_image_pixels",
+            outline=outline,
+            edges=tuple((name, paths[name]) for name in edge_names),
+            inferred_edges=inferred,
+        )
+
+    def _reconstruct_sleeve(
+        self,
+        piece_name: str,
+        side: str,
+        edge_definitions: dict[str, PatternEdgeDefinition],
+        reconstruction: GarmentReconstruction,
+    ) -> PatternPieceGeometry:
+        front = reconstruction.views["front"]
+        back = reconstruction.views["back"]
+        transform = self._fit_back_to_front(side, front, back)
+
+        edge_names = {
+            "front_cap": f"{piece_name}_front_cap",
+            "back_cap": f"{piece_name}_back_cap",
+            "front_outline": f"{piece_name}_front_outline",
+            "back_outline": f"{piece_name}_back_outline",
+            "front_cuff": f"{piece_name}_front_cuff",
+            "back_cuff": f"{piece_name}_back_cuff",
+            "front_underarm": f"{piece_name}_front_underarm",
+            "back_underarm": f"{piece_name}_back_underarm",
+        }
+        front_paths = {
+            key: self._edge_points(name, edge_definitions, reconstruction)
+            for key, name in edge_names.items()
+            if key.startswith("front_")
+        }
+        back_paths = {
+            key: _transform_path(
+                self._edge_points(name, edge_definitions, reconstruction),
+                transform,
+            )
+            for key, name in edge_names.items()
+            if key.startswith("back_")
+        }
+
+        # The profile stores the back cuff and underarm observations in the
+        # reverse direction so their sewing paths oppose the front edges.
+        back_paths["back_cuff"] = tuple(reversed(back_paths["back_cuff"]))
+        back_paths["back_underarm"] = tuple(reversed(back_paths["back_underarm"]))
+
+        landmark_names = (
+            f"armpit_{side}",
+            f"shoulder_{side}",
+            f"cuff_{side}",
+            f"cuff_{side}_inner",
+        )
+        aligned_landmarks = {
+            name: (
+                front.geometry_landmarks[name],
+                _transform_path((back.geometry_landmarks[name],), transform)[0],
+            )
+            for name in landmark_names
+        }
+
+        cap = _average_paths(
+            front_paths["front_cap"],
+            back_paths["back_cap"],
+            self._SLEEVE_EDGE_SAMPLES,
+            _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+            _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+        )
+        outline_edge = _average_paths(
+            front_paths["front_outline"],
+            back_paths["back_outline"],
+            self._SLEEVE_EDGE_SAMPLES,
+            _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+            _midpoint(*aligned_landmarks[f"cuff_{side}"]),
+        )
+        cuff = _average_paths(
+            front_paths["front_cuff"],
+            back_paths["back_cuff"],
+            self._SLEEVE_EDGE_SAMPLES,
+            _midpoint(*aligned_landmarks[f"cuff_{side}"]),
+            _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
+        )
+        underarm = _average_paths(
+            front_paths["front_underarm"],
+            back_paths["back_underarm"],
+            self._SLEEVE_EDGE_SAMPLES,
+            _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+            _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
+        )
+
+        boundary = _join_paths(
+            (
+                cap,
+                outline_edge,
+                cuff,
+                tuple(reversed(underarm)),
+            ),
+            self._MAX_JOIN_GAP_PX,
+            piece_name,
+        )
+        named_edges = (
+            (edge_names["front_cap"], cap),
+            (edge_names["back_cap"], cap),
+            (edge_names["front_outline"], outline_edge),
+            (edge_names["back_outline"], outline_edge),
+            (edge_names["front_cuff"], cuff),
+            (edge_names["back_cuff"], tuple(reversed(cuff))),
+            (edge_names["front_underarm"], underarm),
+            (edge_names["back_underarm"], tuple(reversed(underarm))),
+        )
+        inferred = (
+            edge_names["front_cap"],
+            edge_names["back_cap"],
+        )
+        return PatternPieceGeometry(
+            piece_name=piece_name,
+            kind="sleeve",
+            source_views=("front", "back"),
+            coordinate_space="front_image_pixels",
+            outline=boundary,
+            edges=named_edges,
+            inferred_edges=inferred,
+        )
+
+    @staticmethod
+    def _fit_back_to_front(
+        side: str,
+        front: GarmentViewReconstruction,
+        back: GarmentViewReconstruction,
+    ) -> np.ndarray:
+        """Fit a simple affine alignment from matching sleeve landmarks."""
+        names = (
+            f"shoulder_{side}",
+            f"armpit_{side}",
+            f"sleeve_{side}_outer_edge_mid",
+            f"sleeve_{side}_inner_edge",
+            f"cuff_{side}",
+            f"cuff_{side}_inner",
+        )
+        try:
+            source = np.asarray(
+                [back.geometry_landmarks[name] for name in names],
+                dtype=np.float64,
+            )
+            target = np.asarray(
+                [front.geometry_landmarks[name] for name in names],
+                dtype=np.float64,
+            )
+        except KeyError as exc:
+            raise ValueError(
+                f"Cannot align the {side} sleeve views: missing landmark '{exc.args[0]}'."
+            ) from exc
+
+        design = np.column_stack((source, np.ones(len(source))))
+        if np.linalg.matrix_rank(design) < 3:
+            raise ValueError(
+                f"Cannot align the {side} sleeve views from collinear landmarks."
+            )
+        transform, _, _, _ = np.linalg.lstsq(design, target, rcond=None)
+        return transform
+
+
+def _transform_path(
+    points: tuple[Point2D, ...],
+    transform: np.ndarray,
+) -> tuple[Point2D, ...]:
+    values = np.asarray(points, dtype=np.float64)
+    design = np.column_stack((values, np.ones(len(values))))
+    mapped = design @ transform
+    return tuple((float(x), float(y)) for x, y in mapped)
+
+
+def _average_paths(
+    first: tuple[Point2D, ...],
+    second: tuple[Point2D, ...],
+    sample_count: int,
+    start: Point2D,
+    end: Point2D,
+) -> tuple[Point2D, ...]:
+    a = np.asarray(_resample_path(first, sample_count), dtype=np.float64)
+    b = np.asarray(_resample_path(second, sample_count), dtype=np.float64)
+    averaged = (a + b) / 2.0
+    averaged[0] = start
+    averaged[-1] = end
+    return tuple((float(x), float(y)) for x, y in averaged)
+
+
+def _resample_path(
+    points: tuple[Point2D, ...],
+    sample_count: int,
+) -> tuple[Point2D, ...]:
+    if len(points) < 2:
+        raise ValueError("Cannot resample a path with fewer than two points.")
+    values = np.asarray(points, dtype=np.float64)
+    lengths = np.linalg.norm(np.diff(values, axis=0), axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(lengths)))
+    total = float(cumulative[-1])
+    if total <= 1e-8:
+        raise ValueError("Cannot resample a zero-length path.")
+
+    samples = np.linspace(0.0, total, sample_count)
+    result = []
+    for distance in samples:
+        segment = min(
+            int(np.searchsorted(cumulative, distance, side="right") - 1),
+            len(lengths) - 1,
+        )
+        segment_length = lengths[segment]
+        ratio = (
+            0.0
+            if segment_length <= 1e-8
+            else (distance - cumulative[segment]) / segment_length
+        )
+        point = values[segment] + ratio * (values[segment + 1] - values[segment])
+        result.append((float(point[0]), float(point[1])))
+    return tuple(result)
+
+
+def _join_paths(
+    paths: tuple[tuple[Point2D, ...], ...],
+    maximum_gap: float,
+    piece_name: str,
+) -> tuple[Point2D, ...]:
+    joined: list[Point2D] = []
+    for path in paths:
+        if len(path) < 2:
+            raise ValueError(f"Pattern piece '{piece_name}' contains an incomplete edge.")
+        if joined:
+            gap = hypot(
+                joined[-1][0] - path[0][0],
+                joined[-1][1] - path[0][1],
+            )
+            if gap > maximum_gap:
+                raise ValueError(
+                    f"Pattern piece '{piece_name}' has a {gap:.1f}px gap "
+                    "between adjacent boundary edges."
+                )
+            joined.extend(path[1:])
+        else:
+            joined.extend(path)
+
+    closing_gap = hypot(
+        joined[-1][0] - joined[0][0],
+        joined[-1][1] - joined[0][1],
+    )
+    if closing_gap > maximum_gap:
+        raise ValueError(
+            f"Pattern piece '{piece_name}' does not close "
+            f"(gap {closing_gap:.1f}px)."
+        )
+    joined.pop()
+    return tuple(joined)
+
+
+def _midpoint(first: Point2D, second: Point2D) -> Point2D:
+    return (
+        (first[0] + second[0]) / 2.0,
+        (first[1] + second[1]) / 2.0,
+    )
+
+
+def _polygon_area(points: tuple[Point2D, ...]) -> float:
+    twice_area = sum(
+        start[0] * end[1] - end[0] * start[1]
+        for start, end in zip(points, points[1:] + points[:1])
+    )
+    return abs(twice_area) / 2.0
+
+
+def _validate_point(point: Point2D, label: str) -> None:
+    if len(point) != 2 or not all(isfinite(value) for value in point):
+        raise ValueError(f"'{label}' contains an invalid 2D point: {point}.")
+
+
+__all__ = [
+    "PatternPieceGeometry",
+    "PatternPanelGeometryReconstructor",
+]
