@@ -19,6 +19,10 @@ The garment smoke test writes:
 - `image/test/pattern_geometry/pattern_piece_outlines.png` — image-space visual review.
 - `image/test/pattern_geometry/pattern_geometry.json` — four outlines,
   named edges, inferred-edge flags, and all ten sewing relationships.
+- `image/test/pattern_geometry/pattern_layout.blend` — Blender scene with
+  triangulated panels, color-coded seam/inferred edge guides, and a top-down camera.
+- `image/test/pattern_geometry/pattern_layout.png` — optional rendered preview
+  when the Blender command includes `--render`.
 
 The JSON remains in image pixels until physical references calibrate both
 photographs. It must not be treated as a measured sewing pattern.
@@ -30,7 +34,8 @@ Run this with Blender's own Python interpreter from the `backend` directory:
 ```bash
 blender --background --python app/blender/import_pattern_geometry.py -- \
   --pattern image/test/pattern_geometry/pattern_geometry.json \
-  --output image/test/pattern_geometry/pattern_layout.blend
+  --output image/test/pattern_geometry/pattern_layout.blend \
+  --render image/test/pattern_geometry/pattern_layout.png
 ```
 
 To include the saved HMR2 mannequin as a separate wireframe reference:
