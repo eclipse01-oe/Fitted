@@ -1,23 +1,23 @@
 # FITTED Blender handoff
 
-The current image reconstruction stage produces four 2D panel outlines and
-their named sewing-edge paths. \`pattern_geometry.json\` is the interchange
-file between the regular Python application and Blender.
+The image reconstruction stage produces four 2D panel outlines and their
+named sewing-edge paths. `pattern_geometry.json` is the interchange file
+between the regular Python application and Blender.
 
 ## 1. Generate the pattern handoff
 
-From the \`backend\` directory:
+From the `backend` directory:
 
-\`\`\`bash
+```bash
 python3 -m app.garment.pattern.test_panel_geometry_reconstruction
 python3 -m app.garment.pattern.test_pattern_geometry_export
 python3 -m app.garment.test
-\`\`\`
+```
 
 The garment smoke test writes:
 
-- \`image/test/pattern_geometry/pattern_piece_outlines.png\` — image-space visual review.
-- \`image/test/pattern_geometry/pattern_geometry.json\` — four outlines,
+- `image/test/pattern_geometry/pattern_piece_outlines.png` — image-space visual review.
+- `image/test/pattern_geometry/pattern_geometry.json` — four outlines,
   named edges, inferred-edge flags, and all ten sewing relationships.
 
 The JSON remains in image pixels until physical references calibrate both
@@ -25,22 +25,22 @@ photographs. It must not be treated as a measured sewing pattern.
 
 ## 2. Create the Blender layout scene
 
-Run this with Blender's own Python interpreter from the \`backend\` directory:
+Run this with Blender's own Python interpreter from the `backend` directory:
 
-\`\`\`bash
-blender --background --python app/blender/import_pattern_geometry.py -- \\
-  --pattern image/test/pattern_geometry/pattern_geometry.json \\
+```bash
+blender --background --python app/blender/import_pattern_geometry.py -- \
+  --pattern image/test/pattern_geometry/pattern_geometry.json \
   --output image/test/pattern_geometry/pattern_layout.blend
-\`\`\`
+```
 
 To include the saved HMR2 mannequin as a separate wireframe reference:
 
-\`\`\`bash
-blender --background --python app/blender/import_pattern_geometry.py -- \\
-  --pattern image/test/pattern_geometry/pattern_geometry.json \\
-  --mannequin image/blender/c455b809-4f00-4b50-9403-faf6419262fa.obj \\
+```bash
+blender --background --python app/blender/import_pattern_geometry.py -- \
+  --pattern image/test/pattern_geometry/pattern_geometry.json \
+  --mannequin image/blender/c455b809-4f00-4b50-9403-faf6419262fa.obj \
   --output image/test/pattern_geometry/pattern_layout.blend
-\`\`\`
+```
 
 The scene contains:
 
@@ -49,35 +49,35 @@ The scene contains:
 - the source seam topology in scene metadata;
 - an optional mannequin reference, placed beside the flat pattern layout.
 
-For uncalibrated pixel JSON, the default \`1 px = 1 mm\` is only a display
+For uncalibrated pixel JSON, the default `1 px = 1 mm` is only a display
 convention that makes the panels easy to inspect. It does not establish real
 garment dimensions.
 
 ## 3. Import with measured scale
 
-When real measurements are available, pass a validated scale for each source
+When real measurements are available, pass a known scale for each source
 view:
 
-\`\`\`bash
-blender --background --python app/blender/import_pattern_geometry.py -- \\
-  --pattern image/test/pattern_geometry/pattern_geometry.json \\
-  --front-mm-per-pixel <measured-front-scale> \\
-  --back-mm-per-pixel <measured-back-scale> \\
-  --mannequin image/blender/<mannequin-id>.obj \\
+```bash
+blender --background --python app/blender/import_pattern_geometry.py -- \
+  --pattern image/test/pattern_geometry/pattern_geometry.json \
+  --front-mm-per-pixel <measured-front-scale> \
+  --back-mm-per-pixel <measured-back-scale> \
+  --mannequin image/blender/<mannequin-id>.obj \
   --output image/test/pattern_geometry/pattern_layout.blend
-\`\`\`
+```
 
-The manual scale overrides are marked \`manual_scale_unverified\` in each
+Manual scale overrides are marked `manual_scale_unverified` in each
 piece's custom properties. Prefer generating millimetre JSON through
-\`save_pattern_geometry_document(..., calibration=...)\` with a
-\`CoordinateCalibrationReport\` whose front and back estimates both have
-\`calibrated\` status.
+`save_pattern_geometry_document(..., calibration=...)` with a
+`CoordinateCalibrationReport` whose front and back estimates both have
+`calibrated` status.
 
 ## Current boundary of this handoff
 
 The Blender script creates and saves the panel meshes for inspection. It does
 not sew them, place them around the mannequin, or run cloth simulation. Those
 operations require physical garment scale and a 3D placement of the panels
-around the body. The existing \`fit_grment.py\` script expects an already
+around the body. The existing `fit_grment.py` script expects an already
 fitted 3D garment OBJ; this handoff does not pretend a flat 2D pattern is that
 input.
