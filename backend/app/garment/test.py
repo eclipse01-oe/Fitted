@@ -12,6 +12,9 @@ from app.garment.pattern.image_guided_reconstruction import (
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
 )
+from app.garment.pattern.panel_geometry_visualization import (
+    save_panel_geometry_visualization,
+)
 from app.garment.pattern.boundary_visualization import (
     save_boundary_visualizations,
 )
@@ -146,6 +149,10 @@ if construction is not None:
         reconstruction,
         construction,
     )
+    panel_visualization_path = save_panel_geometry_visualization(
+        panel_geometries,
+        root_path / "image" / "test" / "pattern_geometry" / "pattern_piece_outlines.png",
+    )
     print("\n2D PATTERN PIECE GEOMETRY")
     for panel_geometry in panel_geometries:
         print(
@@ -154,6 +161,7 @@ if construction is not None:
             f"space={panel_geometry.coordinate_space}; "
             f"inferred edges={len(panel_geometry.inferred_edges)}"
         )
+    print("  Pattern panel visualization:", panel_visualization_path)
 
     calibration_report = FrontBackCoordinateCalibrator().calibrate(
         reconstruction,
