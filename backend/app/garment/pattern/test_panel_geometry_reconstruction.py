@@ -8,6 +8,8 @@ from app.garment.garment_config.garment_profiles import (
 from app.garment.garment_panel.garment_instance import GarmentImages
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
+    PatternPieceGeometry,
+    _polygon_self_intersects,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
@@ -157,6 +159,42 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
         self.assertEqual(
             sleeve_edges["left_sleeve_back_cuff"],
             tuple(reversed(sleeve_edges["left_sleeve_front_cuff"])),
+        )
+
+    def test_low_confidence_back_neckline_uses_a_smooth_inferred_curve(self) -> None:
+        back_bodice = self.piece_map["back_bodice"]
+        neckline = back_bodice.edge_map["back_neckline"]
+
+        self.assertEqual(len(neckline), 33)
+        self.assertIn("back_neckline", back_bodice.inferred_edges)
+        self.assertEqual(neckline[0], self.reconstruction.views["back"].geometry_landmarks["collar_l"])
+        self.assertEqual(neckline[-1], self.reconstruction.views["back"].geometry_landmarks["collar_r"])
+        self.assertGreater(
+            neckline[len(neckline) // 2][1],
+            (neckline[0][1] + neckline[-1][1]) / 2.0,
+        )
+
+    def test_polygon_validator_detects_self_intersections(self) -> None:
+        self.assertTrue(
+            _polygon_self_intersects(
+                (
+                    (0.0, 0.0),
+                    (4.0, 4.0),
+                    (0.0, 4.0),
+                    (4.0, 0.0),
+                    (3.0, -1.0),
+                )
+            )
+        )
+        self.assertFalse(
+            _polygon_self_intersects(
+                (
+                    (0.0, 0.0),
+                    (4.0, 0.0),
+                    (4.0, 4.0),
+                    (0.0, 4.0),
+                )
+            )
         )
 
     def test_sleeve_uses_both_views_but_outputs_in_front_image_coordinates(self) -> None:
