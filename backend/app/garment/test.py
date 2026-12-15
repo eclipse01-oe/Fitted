@@ -15,6 +15,9 @@ from app.garment.pattern.panel_geometry_reconstruction import (
 from app.garment.pattern.panel_geometry_visualization import (
     save_panel_geometry_visualization,
 )
+from app.garment.pattern.pattern_geometry_export import (
+    save_pattern_geometry_document,
+)
 from app.garment.pattern.boundary_visualization import (
     save_boundary_visualizations,
 )
@@ -149,6 +152,12 @@ if construction is not None:
         reconstruction,
         construction,
     )
+    pattern_geometry_path = save_pattern_geometry_document(
+        panel_geometries,
+        construction,
+        root_path / "image" / "test" / "pattern_geometry" / "pattern_geometry.json",
+        profile_name=reconstruction.profile_name,
+    )
     panel_visualization_path = save_panel_geometry_visualization(
         panel_geometries,
         root_path / "image" / "test" / "pattern_geometry" / "pattern_piece_outlines.png",
@@ -162,6 +171,7 @@ if construction is not None:
             f"inferred edges={len(panel_geometry.inferred_edges)}"
         )
     print("  Pattern panel visualization:", panel_visualization_path)
+    print("  Blender pattern JSON:", pattern_geometry_path)
 
     calibration_report = FrontBackCoordinateCalibrator().calibrate(
         reconstruction,
