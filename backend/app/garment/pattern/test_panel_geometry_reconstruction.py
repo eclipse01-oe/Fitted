@@ -1,0 +1,177 @@
+"""Tests for closed 2D pattern-piece outline reconstruction."""
+
+import unittest
+
+from app.garment.garment_config.garment_profiles import (
+    SHORT_SLEEVE_SHIRT_CONSTRUCTION,
+)
+from app.garment.garment_panel.garment_instance import GarmentImages
+from app.garment.pattern.panel_geometry_reconstruction import (
+    PatternPanelGeometryReconstructor,
+)
+from app.garment.pattern.reconstruction_types import (
+    GarmentReconstruction,
+    GarmentViewReconstruction,
+    ReconstructedBoundarySegment,
+)
+
+
+_BASE_LANDMARKS = {
+    "collar_l": (42.0, 10.0),
+    "collar_r": (58.0, 10.0),
+    "collar_inner_edge_anchor_1": (45.0, 14.0),
+    "collar_center_inner": (50.0, 15.0),
+    "collar_inner_edge_anchor_2": (55.0, 14.0),
+    "shoulder_l": (30.0, 20.0),
+    "shoulder_r": (70.0, 20.0),
+    "armpit_l": (34.0, 42.0),
+    "armpit_r": (66.0, 42.0),
+    "side_seam_l_upper": (32.0, 55.0),
+    "side_seam_l_mid": (33.0, 72.0),
+    "side_seam_r_upper": (68.0, 55.0),
+    "side_seam_r_mid": (67.0, 72.0),
+    "hem_l_corner": (37.0, 90.0),
+    "hem_center": (50.0, 92.0),
+    "hem_r_corner": (63.0, 90.0),
+    "sleeve_l_outer_edge_mid": (14.0, 27.0),
+    "sleeve_l_inner_edge": (28.0, 46.0),
+    "cuff_l": (10.0, 45.0),
+    "cuff_l_inner": (22.0, 48.0),
+    "sleeve_r_outer_edge_mid": (86.0, 27.0),
+    "sleeve_r_inner_edge": (72.0, 46.0),
+    "cuff_r": (90.0, 45.0),
+    "cuff_r_inner": (78.0, 48.0),
+}
+
+
+def make_view(view: str, scale: float, offset: tuple[float, float]):
+    landmarks = {
+        name: (point[0] * scale + offset[0], point[1] * scale + offset[1])
+        for name, point in _BASE_LANDMARKS.items()
+    }
+    silhouette_pairs = (
+        ("shoulder_l", "sleeve_l_outer_edge_mid"),
+        ("sleeve_l_outer_edge_mid", "cuff_l"),
+        ("cuff_l", "cuff_l_inner"),
+        ("shoulder_r", "sleeve_r_outer_edge_mid"),
+        ("sleeve_r_outer_edge_mid", "cuff_r"),
+        ("cuff_r", "cuff_r_inner"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+    )
+    segments = tuple(
+        ReconstructedBoundarySegment(
+            start_landmark=start,
+            end_landmark=end,
+            connection="line",
+            contour_index=0,
+            points=(landmarks[start], landmarks[end]),
+            max_deviation_px=0.0,
+            geometry_source="silhouette",
+        )
+        for start, end in silhouette_pairs
+    )
+    return GarmentViewReconstruction(
+        view=view,
+        silhouette_contours=(
+            (
+                (0.0, 0.0),
+                (150.0, 0.0),
+                (150.0, 150.0),
+                (0.0, 150.0),
+            ),
+        ),
+        silhouette_hole_contours=(),
+        landmarks=landmarks,
+        regions=(),
+        construction_junctions={
+            "armpit_l": landmarks["armpit_l"],
+            "armpit_r": landmarks["armpit_r"],
+        },
+        landmark_contour_projections={},
+        original_shape=(150, 150),
+        processed_shape=(150, 150),
+        coordinate_scale=(1.0, 1.0),
+        outer_boundary_segments=segments,
+    )
+
+
+def make_reconstruction() -> GarmentReconstruction:
+    return GarmentReconstruction(
+        garment_id="panel-geometry-test",
+        profile_name="short_sleeve_shirt",
+        source_images=GarmentImages(front=b"", back=b""),
+        views={
+            "front": make_view("front", 1.0, (0.0, 0.0)),
+            "back": make_view("back", 1.05, (4.0, 3.0)),
+        },
+    )
+
+
+class PatternPanelGeometryReconstructionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.reconstruction = make_reconstruction()
+        self.pieces = PatternPanelGeometryReconstructor().reconstruct(
+            self.reconstruction,
+            SHORT_SLEEVE_SHIRT_CONSTRUCTION,
+        )
+        self.piece_map = {piece.piece_name: piece for piece in self.pieces}
+
+    def test_reconstructs_four_closed_pattern_piece_outlines(self) -> None:
+        self.assertEqual(
+            set(self.piece_map),
+            {
+                "front_bodice",
+                "back_bodice",
+                "left_sleeve",
+                "right_sleeve",
+            },
+        )
+        for piece in self.pieces:
+            self.assertGreaterEqual(len(piece.outline), 20)
+            self.assertGreater(len(piece.edge_map), 0)
+
+    def test_bodice_armhole_and_sleeve_cap_share_the_same_inferred_curve(self) -> None:
+        front_bodice = self.piece_map["front_bodice"].edge_map
+        left_sleeve = self.piece_map["left_sleeve"].edge_map
+
+        self.assertEqual(
+            front_bodice["front_left_armhole"],
+            tuple(reversed(left_sleeve["left_sleeve_front_cap"])),
+        )
+        self.assertGreater(
+            len(front_bodice["front_left_armhole"]),
+            2,
+        )
+        self.assertIn(
+            "front_left_armhole",
+            self.piece_map["front_bodice"].inferred_edges,
+        )
+
+    def test_sleeve_back_and_front_underarm_edges_are_mating_reversals(self) -> None:
+        sleeve_edges = self.piece_map["left_sleeve"].edge_map
+        self.assertEqual(
+            sleeve_edges["left_sleeve_back_underarm"],
+            tuple(reversed(sleeve_edges["left_sleeve_front_underarm"])),
+        )
+        self.assertEqual(
+            sleeve_edges["left_sleeve_back_cuff"],
+            tuple(reversed(sleeve_edges["left_sleeve_front_cuff"])),
+        )
+
+    def test_sleeve_uses_both_views_but_outputs_in_front_image_coordinates(self) -> None:
+        sleeve = self.piece_map["right_sleeve"]
+        self.assertEqual(sleeve.source_views, ("front", "back"))
+        self.assertEqual(sleeve.coordinate_space, "front_image_pixels")
+        self.assertEqual(
+            self.piece_map["front_bodice"].coordinate_space,
+            "front_image_pixels",
+        )
+        self.assertEqual(
+            self.piece_map["back_bodice"].coordinate_space,
+            "back_image_pixels",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
