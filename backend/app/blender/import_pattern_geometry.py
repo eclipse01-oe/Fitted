@@ -61,6 +61,10 @@ def parse_args() -> argparse.Namespace:
         default=80.0,
         help="Gap between the flat pieces in the Blender layout.",
     )
+    parser.add_argument(
+        "--render",
+        help="Optional path for a top-down PNG preview rendered by Blender.",
+    )
     return parser.parse_args(argv)
 
 
@@ -190,6 +194,7 @@ def create_panel_mesh(
         quad_method="BEAUTY",
         ngon_method="BEAUTY",
     )
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     bm.to_mesh(mesh)
     bm.free()
@@ -214,7 +219,10 @@ def create_edge_guides(
     x_offset: float,
     metres_per_unit: float,
     collection: bpy.types.Collection,
-    material: bpy.types.Material,
+    seam_material: bpy.types.Material,
+    inferred_material: bpy.types.Material,
+    boundary_material: bpy.types.Material,
+    seam_map: dict[str, str],
 ) -> None:
     outline = piece["outline"]
     min_x = min(float(point[0]) for point in outline)
@@ -225,8 +233,12 @@ def create_edge_guides(
         if len(points) < 2:
             continue
 
+        edge_name = edge["name"]
+        seam_name = seam_map.get(f"{piece['name']}::{edge_name}")
+        inferred = bool(edge.get("inferred", False))
+
         curve = bpy.data.curves.new(
-            f"{piece['name']}__{edge['name']}_curve",
+            f"{piece['name']}__{edge_name}_curve",
             type="CURVE",
         )
         curve.dimensions = "3D"
@@ -242,15 +254,20 @@ def create_edge_guides(
             spline.points[index].co = (x, y, 0.0015, 1.0)
 
         guide = bpy.data.objects.new(
-            f"{piece['name']}__{edge['name']}",
+            f"{piece['name']}__{edge_name}",
             curve,
         )
         collection.objects.link(guide)
-        guide.data.materials.append(material)
+        guide.data.materials.append(
+            seam_material if seam_name
+            else inferred_material if inferred
+            else boundary_material
+        )
         guide.hide_select = True
-        guide["edge_name"] = edge["name"]
+        guide["edge_name"] = edge_name
         guide["edge_role"] = edge.get("role", "unknown")
-        guide["inferred"] = bool(edge.get("inferred", False))
+        guide["inferred"] = inferred
+        guide["sewing_seam"] = seam_name or ""
 
 
 def import_mannequin_reference(
@@ -293,6 +310,62 @@ def import_mannequin_reference(
         obj["reference_only"] = True
 
 
+def configure_top_down_camera(
+    scene: bpy.types.Scene,
+    objects: list[bpy.types.Object],
+) -> None:
+    """Frame the flat pattern layout and optional mannequin reference."""
+    world_points = [
+        obj.matrix_world @ Vector(corner)
+        for obj in objects
+        for corner in obj.bound_box
+    ]
+    if not world_points:
+        raise RuntimeError("Cannot frame an empty Blender layout.")
+
+    min_x = min(point.x for point in world_points)
+    max_x = max(point.x for point in world_points)
+    min_y = min(point.y for point in world_points)
+    max_y = max(point.y for point in world_points)
+    min_z = min(point.z for point in world_points)
+    max_z = max(point.z for point in world_points)
+
+    width = max(max_x - min_x, 0.1)
+    height = max(max_y - min_y, 0.1)
+    depth = max(max_z - min_z, 0.1)
+    span = max(width, height, depth)
+
+    center_x = (min_x + max_x) / 2.0
+    center_y = (min_y + max_y) / 2.0
+    center_z = (min_z + max_z) / 2.0
+
+    camera_data = bpy.data.cameras.new("FITTED_Layout_Camera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = span * 1.18
+    camera = bpy.data.objects.new("FITTED_Layout_Camera", camera_data)
+    scene.collection.objects.link(camera)
+    camera.location = (center_x, center_y, max_z + span * 2.5)
+    camera.rotation_euler = (0.0, 0.0, 0.0)
+    scene.camera = camera
+
+    light_data = bpy.data.lights.new("FITTED_Layout_Area_Light", type="AREA")
+    light_data.energy = 1800.0
+    light_data.shape = "DISK"
+    light_data.size = span * 1.2
+    light = bpy.data.objects.new("FITTED_Layout_Area_Light", light_data)
+    scene.collection.objects.link(light)
+    light.location = (center_x, center_y, max_z + span * 1.4)
+    light.rotation_euler = (0.0, 0.0, 0.0)
+
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    if scene.world is not None:
+        scene.world.color = (0.08, 0.08, 0.08)
+
+
 def main() -> None:
     args = parse_args()
     pattern_path = Path(args.pattern).expanduser().resolve()
@@ -324,6 +397,15 @@ def main() -> None:
     ]
     seam_material = create_material("Sewing_Edge_Guides", (0.9, 0.18, 0.12, 1.0))
     inferred_material = create_material("Inferred_Edge_Guides", (0.95, 0.55, 0.08, 1.0))
+    boundary_material = create_material("Pattern_Boundary_Guides", (0.08, 0.08, 0.08, 1.0))
+
+    seam_map: dict[str, str] = {}
+    for seam in document.get("seams", []):
+        for edge_reference in (seam["edge_a"], seam["edge_b"]):
+            key = f"{edge_reference['piece']}::{edge_reference['name']}"
+            if key in seam_map:
+                raise ValueError(f"Pattern edge '{key}' is assigned to multiple seams.")
+            seam_map[key] = seam["name"]
 
     cursor_x = 0.0
     layout_height = 0.0
@@ -347,7 +429,10 @@ def main() -> None:
             x_offset=cursor_x,
             metres_per_unit=metres_per_unit,
             collection=edges_collection,
-            material=inferred_material,
+            seam_material=seam_material,
+            inferred_material=inferred_material,
+            boundary_material=boundary_material,
+            seam_map=seam_map,
         )
         cursor_x += width + args.piece_gap_mm * 0.001
         layout_height = max(layout_height, height)
@@ -367,13 +452,26 @@ def main() -> None:
     ).get("status", "unknown")
     scene["pattern_piece_count"] = len(document["pieces"])
     scene["sewing_seam_count"] = len(document.get("seams", []))
+    scene["sewing_seams_json"] = json.dumps(document.get("seams", []))
     scene["note"] = (
         "Flat pattern layout for Blender inspection only. Panels are not "
         "positioned or sewn onto the mannequin."
     )
 
+    bpy.context.view_layer.update()
+    scene_objects = list(pieces_collection.objects) + list(edges_collection.objects)
+    scene_objects.extend(mannequin_collection.objects)
+    configure_top_down_camera(scene, scene_objects)
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(output_path))
+
+    if args.render:
+        render_path = Path(args.render).expanduser().resolve()
+        render_path.parent.mkdir(parents=True, exist_ok=True)
+        scene.render.filepath = str(render_path)
+        bpy.ops.render.render(write_still=True)
+        print(f"Rendered layout preview: {render_path}")
 
     print("FITTED Blender pattern scene created.")
     print(f"Pattern pieces: {len(mesh_objects)}")
