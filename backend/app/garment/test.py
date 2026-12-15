@@ -9,6 +9,9 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
+from app.garment.pattern.panel_geometry_reconstruction import (
+    PatternPanelGeometryReconstructor,
+)
 from app.garment.pattern.boundary_visualization import (
     save_boundary_visualizations,
 )
@@ -138,6 +141,19 @@ if construction is not None:
         for edge in construction.edges
     )
     print("Construction-inferred edges:", inferred_curve_count)
+
+    panel_geometries = PatternPanelGeometryReconstructor().reconstruct(
+        reconstruction,
+        construction,
+    )
+    print("\n2D PATTERN PIECE GEOMETRY")
+    for panel_geometry in panel_geometries:
+        print(
+            f"  {panel_geometry.piece_name}: "
+            f"{len(panel_geometry.outline)} outline points; "
+            f"space={panel_geometry.coordinate_space}; "
+            f"inferred edges={len(panel_geometry.inferred_edges)}"
+        )
 
     calibration_report = FrontBackCoordinateCalibrator().calibrate(
         reconstruction,
