@@ -161,10 +161,6 @@ class PatternPanelGeometryReconstructor:
                 f"Cannot infer '{edge.name}': missing endpoint landmark '{exc.args[0]}'."
             ) from exc
 
-        # Armhole edges run shoulder -> armpit; sleeve-cap edges run opposite.
-        if edge.role == "sleeve_cap":
-            start, end = end, start
-
         center = (
             landmarks.get("hem_center")
             or landmarks.get("collar_center_inner")
