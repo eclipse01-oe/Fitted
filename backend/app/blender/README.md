@@ -19,8 +19,11 @@ The garment smoke test writes:
 - `image/test/pattern_geometry/pattern_piece_outlines.png` — image-space visual review.
 - `image/test/pattern_geometry/pattern_geometry.json` — four outlines,
   named edges, inferred-edge flags, and all ten sewing relationships.
-- `image/test/pattern_geometry/pattern_layout.blend` — Blender scene with
-  triangulated panels, color-coded seam/inferred edge guides, and a top-down camera.
+
+The Blender importer then creates:
+
+- `image/test/pattern_geometry/pattern_layout.blend` — scene with triangulated
+  panels, color-coded seam/inferred edge guides, and a top-down camera.
 - `image/test/pattern_geometry/pattern_layout.png` — optional rendered preview
   when the Blender command includes `--render`.
 
