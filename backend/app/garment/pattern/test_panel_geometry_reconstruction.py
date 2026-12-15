@@ -8,7 +8,6 @@ from app.garment.garment_config.garment_profiles import (
 from app.garment.garment_panel.garment_instance import GarmentImages
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
-    PatternPieceGeometry,
     _polygon_self_intersects,
 )
 from app.garment.pattern.reconstruction_types import (
