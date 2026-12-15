@@ -355,6 +355,10 @@ class PatternPanelGeometryReconstructor:
             _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
         )
 
+        # The averaged cap is only used to close the approximate sleeve
+        # outline. Keep each view's original inferred cap as its sewing edge:
+        # the front bodice mates to the front cap, and the back bodice to the
+        # aligned back cap. Do not replace either seam with the average.
         boundary = _join_paths(
             (
                 cap,
@@ -366,8 +370,8 @@ class PatternPanelGeometryReconstructor:
             piece_name,
         )
         named_edges = (
-            (edge_names["front_cap"], cap),
-            (edge_names["back_cap"], cap),
+            (edge_names["front_cap"], front_paths["front_cap"]),
+            (edge_names["back_cap"], back_paths["back_cap"]),
             (edge_names["front_outline"], outline_edge),
             (edge_names["back_outline"], outline_edge),
             (edge_names["front_cuff"], cuff),
