@@ -3,7 +3,8 @@
 import unittest
 from math import hypot
 
-from app.garment.pattern.pattern_types import PatternEdge
+from app.garment.pattern.pattern_cutting import apply_seam_allowances
+from app.garment.pattern.pattern_types import PatternEdge, PatternPiece
 
 from app.garment.pattern.mens_xl_tshirt_pattern import (
     build_mens_xl_regular_fit_tshirt_pattern,
@@ -210,6 +211,79 @@ class MensXLTShirtPatternTests(unittest.TestCase):
             right.end[1] - right.start[1],
         )
         self.assertAlmostEqual(left_length, right_length, places=6)
+
+
+    def test_generates_closed_cutting_lines_with_profile_allowances(self) -> None:
+        expected_pieces = {
+            "front_bodice": {
+                "hem": 2.5,
+                "left_side_seam": 1.0,
+                "left_armhole": 1.0,
+                "neckline": 1.0,
+            },
+            "back_bodice": {
+                "hem": 2.5,
+                "right_side_seam": 1.0,
+                "right_armhole": 1.0,
+                "neckline": 1.0,
+            },
+            "sleeve": {
+                "front_sleeve_cap": 1.0,
+                "back_sleeve_cap": 1.0,
+                "left_underarm_seam": 1.0,
+                "sleeve_hem": 2.0,
+            },
+        }
+
+        for piece_name, expected_allowances in expected_pieces.items():
+            piece = self.pieces[piece_name]
+            self.assertGreaterEqual(len(piece.cut_boundary), 4)
+            self.assertEqual(piece.cut_boundary[0], piece.cut_boundary[-1])
+            for edge_name, allowance in expected_allowances.items():
+                self.assertAlmostEqual(piece.seam_allowances[edge_name], allowance)
+            self.assertEqual(
+                set(piece.seam_allowances),
+                {edge.name for edge in piece.boundary},
+            )
+
+        self.assertAlmostEqual(
+            max(point[1] for point in self.pieces["front_bodice"].cut_boundary),
+            76.5,
+            delta=0.01,
+        )
+        self.assertAlmostEqual(
+            max(point[1] for point in self.pieces["back_bodice"].cut_boundary),
+            78.5,
+            delta=0.01,
+        )
+
+    def test_seam_allowance_offset_preserves_the_original_stitch_line(self) -> None:
+        piece = PatternPiece(
+            name="test_rectangle",
+            boundary=(
+                PatternEdge("bottom", (0.0, 0.0), (10.0, 0.0)),
+                PatternEdge("right", (10.0, 0.0), (10.0, 10.0)),
+                PatternEdge("top", (10.0, 10.0), (0.0, 10.0)),
+                PatternEdge("left", (0.0, 10.0), (0.0, 0.0)),
+            ),
+        )
+
+        cut_piece = apply_seam_allowances(
+            piece,
+            {
+                "bottom": 1.0,
+                "right": 1.0,
+                "top": 1.0,
+                "left": 1.0,
+            },
+        )
+
+        self.assertEqual(piece.cut_boundary, ())
+        self.assertEqual(cut_piece.boundary, piece.boundary)
+        self.assertAlmostEqual(min(point[0] for point in cut_piece.cut_boundary), -1.0)
+        self.assertAlmostEqual(max(point[0] for point in cut_piece.cut_boundary), 11.0)
+        self.assertAlmostEqual(min(point[1] for point in cut_piece.cut_boundary), -1.0)
+        self.assertAlmostEqual(max(point[1] for point in cut_piece.cut_boundary), 11.0)
 
     def test_rejects_inconsistent_flat_width_and_circumference(self) -> None:
         invalid_profile = {
