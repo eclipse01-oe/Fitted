@@ -1,20 +1,18 @@
-"""Build the men's XL regular-fit T-shirt bodice from its measurement profile.
+"""Build the men's XL regular-fit T-shirt pattern from its measurement profile.
 
-Coordinates are centimetres, with the centre line at x=0 and y increasing
-from the shoulder/neck reference toward the hem. The generated front and back
-are full-width, symmetric panels. Their centre lines are intended as fold
-references when laying out the fabric.
+Coordinates are centimetres, with y increasing from the shoulder/neck
+reference toward the hems. The front and back bodices are full-width symmetric
+panels; one sleeve piece is generated and marked to be cut twice.
 
-This first construction stage produces stitch-line geometry only. Seam
-allowances remain in the source measurement profile and are not added here.
-The armhole curves are provisional cubic approximations because the profile
-does not contain measured armhole contours or sleeve-cap lengths. They must be
-checked against the generated sleeve before the pattern is treated as final.
+This builder produces stitch-line geometry only. Seam allowances remain in
+the source measurement profile and are not added here. The bodice armholes are
+provisional cubic approximations. The sleeve cap is fitted to their calculated
+lengths using a circular-arc approximation, so its geometry must still be
+visually and physically validated before the pattern is treated as final.
+
 The approximate neckline circumference in the profile is retained as source
 data but is not forced onto curves defined by the supplied neckline width and
 front/back depths.
-
-Sleeve pieces are deliberately outside this builder.
 """
 
 from __future__ import annotations
@@ -481,11 +479,12 @@ def _build_bodice_piece(
 def build_mens_xl_regular_fit_tshirt_pattern(
     profile: Mapping[str, Any],
 ) -> GarmentPattern:
-    """Build front and back bodice pieces from an XL T-shirt profile.
+    """Build front/back bodices and a sleeve from an XL T-shirt profile.
 
     The supplied armhole depth is treated as the nominal average of the front
     and back underarm depths. Body lengths and the independently supplied side
-    seam length determine each panel's underarm position.
+    seam length determine each panel's underarm position. The sleeve cap is
+    then fitted to the resulting front and back armhole curve lengths.
     """
     profile_metadata = profile.get("profile")
     if not isinstance(profile_metadata, Mapping):
@@ -706,7 +705,7 @@ def build_mens_xl_regular_fit_tshirt_pattern(
 def load_mens_xl_regular_fit_tshirt_pattern(
     profile_path: str | Path = DEFAULT_MEASUREMENT_PROFILE,
 ) -> GarmentPattern:
-    """Load the committed measurement profile and generate its bodice pattern."""
+    """Load the committed measurement profile and generate its sewing pattern."""
     return build_mens_xl_regular_fit_tshirt_pattern(
         load_mens_xl_measurement_profile(profile_path)
     )
