@@ -20,7 +20,7 @@ Sleeve pieces are deliberately outside this builder.
 from __future__ import annotations
 
 import json
-from math import hypot, isclose, isfinite
+from math import cos, hypot, isclose, isfinite, pi, sin, tan
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -105,6 +105,226 @@ def _side_seam_vertical_span(
             high = vertical_half
 
     return low + high
+
+
+def _cubic_bezier_length(edge: PatternEdge, samples: int = 2048) -> float:
+    """Approximate a cubic Bézier edge length using uniform parameter samples."""
+    if edge.curve_type != "cubic_bezier":
+        raise ValueError(
+            f"Expected a cubic Bézier armhole edge, received '{edge.curve_type}'."
+        )
+
+    p0 = edge.start
+    p1, p2 = edge.control_points
+    p3 = edge.end
+    previous = p0
+    length = 0.0
+
+    for index in range(1, samples + 1):
+        t = index / samples
+        one_minus_t = 1.0 - t
+        point = (
+            one_minus_t**3 * p0[0]
+            + 3 * one_minus_t**2 * t * p1[0]
+            + 3 * one_minus_t * t**2 * p2[0]
+            + t**3 * p3[0],
+            one_minus_t**3 * p0[1]
+            + 3 * one_minus_t**2 * t * p1[1]
+            + 3 * one_minus_t * t**2 * p2[1]
+            + t**3 * p3[1],
+        )
+        length += hypot(point[0] - previous[0], point[1] - previous[1])
+        previous = point
+
+    return length
+
+
+def _circular_arc_angle(arc_length: float, chord_length: float) -> float:
+    """Solve the minor circular-arc angle from its length and chord."""
+    ratio = arc_length / chord_length
+    if ratio <= 1.0:
+        raise ValueError(
+            "Combined bodice armhole length must exceed the upper-sleeve width."
+        )
+    if ratio >= pi / 2:
+        raise ValueError(
+            "The armhole-to-sleeve measurements require an impractically deep "
+            "cap for a minor circular arc. Review the sleeve width or bodice "
+            "armhole geometry."
+        )
+
+    low = 0.0
+    high = pi
+    for _ in range(80):
+        angle = (low + high) / 2
+        calculated_ratio = angle / (2 * sin(angle / 2))
+        if calculated_ratio < ratio:
+            low = angle
+        else:
+            high = angle
+
+    return (low + high) / 2
+
+
+def _build_sleeve_piece(
+    *,
+    finished: Mapping[str, Any],
+    body: Mapping[str, Any],
+    pattern_measurements: Mapping[str, Any],
+    front_armhole: PatternEdge,
+    back_armhole: PatternEdge,
+) -> PatternPiece:
+    """Build one symmetric-cut sleeve with front/back cap lengths matched.
+
+    The cap is a circular-arc approximation. Its total arc length is the sum
+    of the measured front and back bodice armhole curves, while its chord is
+    the finished upper-sleeve circumference. The front/back notch is placed
+    along that arc at the exact front armhole length, so the two cap sections
+    correspond to their respective bodice armholes.
+
+    Sleeve length is measured from the cap's highest point to the centre of
+    the finished sleeve hem. Seam allowances are not added at this stage.
+    """
+    upper_flat_width = _measurement(
+        finished, "upper_sleeve_flat_width", "finished_garment_measurements"
+    )
+    upper_circumference = _measurement(
+        finished, "upper_sleeve_circumference", "finished_garment_measurements"
+    )
+    opening_flat_width = _measurement(
+        finished, "sleeve_opening_flat_width", "finished_garment_measurements"
+    )
+    opening_circumference = _measurement(
+        finished, "sleeve_opening_circumference", "finished_garment_measurements"
+    )
+    sleeve_length = _measurement(
+        finished, "sleeve_length", "finished_garment_measurements"
+    )
+    upper_arm_circumference = _measurement(
+        body, "upper_arm_circumference", "body_measurements"
+    )
+
+    if not isclose(upper_flat_width * 2, upper_circumference, abs_tol=0.05):
+        raise ValueError(
+            "Upper-sleeve flat width and circumference measurements disagree."
+        )
+    if not isclose(opening_flat_width * 2, opening_circumference, abs_tol=0.05):
+        raise ValueError(
+            "Sleeve-opening flat width and circumference measurements disagree."
+        )
+
+    ease = pattern_measurements.get("ease")
+    if not isinstance(ease, Mapping):
+        raise ValueError("The pattern measurements are missing their 'ease' object.")
+    upper_arm_ease = _measurement(ease, "upper_arm", "pattern_measurements.ease")
+    if not isclose(
+        upper_arm_circumference + upper_arm_ease,
+        upper_circumference,
+        abs_tol=0.05,
+    ):
+        raise ValueError(
+            "Upper-arm body circumference plus upper-arm ease must equal the "
+            "finished upper-sleeve circumference."
+        )
+
+    front_length = _cubic_bezier_length(front_armhole)
+    back_length = _cubic_bezier_length(back_armhole)
+    total_cap_length = front_length + back_length
+    total_cap_angle = _circular_arc_angle(total_cap_length, upper_circumference)
+    radius = total_cap_length / total_cap_angle
+    half_angle = total_cap_angle / 2
+
+    def point_at(angle: float) -> tuple[float, float]:
+        return (
+            radius * sin(angle),
+            radius * (cos(half_angle) - cos(angle)),
+        )
+
+    def circular_edge(
+        name: str,
+        start_angle: float,
+        end_angle: float,
+    ) -> PatternEdge:
+        start = point_at(start_angle)
+        end = point_at(end_angle)
+        handle_length = (4.0 / 3.0) * radius * tan(
+            (end_angle - start_angle) / 4.0
+        )
+        start_tangent = (cos(start_angle), sin(start_angle))
+        end_tangent = (cos(end_angle), sin(end_angle))
+        control_1 = (
+            start[0] + handle_length * start_tangent[0],
+            start[1] + handle_length * start_tangent[1],
+        )
+        control_2 = (
+            end[0] - handle_length * end_tangent[0],
+            end[1] - handle_length * end_tangent[1],
+        )
+        return PatternEdge(
+            name=name,
+            start=start,
+            end=end,
+            curve_type="cubic_bezier",
+            control_points=(control_1, control_2),
+        )
+
+    start_angle = -half_angle
+    notch_angle = start_angle + front_length / radius
+    end_angle = half_angle
+
+    front_cap = circular_edge(
+        "front_sleeve_cap",
+        start_angle,
+        notch_angle,
+    )
+    back_cap = circular_edge(
+        "back_sleeve_cap",
+        notch_angle,
+        end_angle,
+    )
+
+    cap_top = point_at(0.0)
+    hem_y = cap_top[1] + sleeve_length
+    left_underarm = (-upper_circumference / 2, 0.0)
+    right_underarm = (upper_circumference / 2, 0.0)
+    left_hem = (-opening_circumference / 2, hem_y)
+    right_hem = (opening_circumference / 2, hem_y)
+    center_hem = (0.0, hem_y)
+
+    boundary = (
+        front_cap,
+        back_cap,
+        PatternEdge(
+            name="right_underarm_seam",
+            start=right_underarm,
+            end=right_hem,
+        ),
+        PatternEdge(
+            name="sleeve_hem",
+            start=right_hem,
+            end=left_hem,
+        ),
+        PatternEdge(
+            name="left_underarm_seam",
+            start=left_hem,
+            end=left_underarm,
+        ),
+    )
+
+    return PatternPiece(
+        name="sleeve",
+        boundary=boundary,
+        landmarks={
+            "left_underarm": left_underarm,
+            "right_underarm": right_underarm,
+            "sleeve_cap_top": cap_top,
+            "front_back_cap_notch": front_cap.end,
+            "left_hem": left_hem,
+            "right_hem": right_hem,
+            "center_hem": center_hem,
+        },
+        cut_quantity=2,
+    )
 
 
 def _build_bodice_piece(
@@ -386,6 +606,24 @@ def build_mens_xl_regular_fit_tshirt_pattern(
         neck_depth=back_neck_depth,
     )
 
+    body_measurements = profile.get("body_measurements")
+    if not isinstance(body_measurements, Mapping):
+        raise ValueError("The measurement profile is missing its 'body_measurements' object.")
+
+    front_armhole = next(
+        edge for edge in front_bodice.boundary if edge.name == "left_armhole"
+    )
+    back_armhole = next(
+        edge for edge in back_bodice.boundary if edge.name == "left_armhole"
+    )
+    sleeve = _build_sleeve_piece(
+        finished=finished,
+        body=body_measurements,
+        pattern_measurements=pattern_measurements,
+        front_armhole=front_armhole,
+        back_armhole=back_armhole,
+    )
+
     def ref(piece_name: str, edge_name: str) -> PatternEdgeRef:
         return PatternEdgeRef(piece_name=piece_name, edge_name=edge_name)
 
@@ -414,6 +652,23 @@ def build_mens_xl_regular_fit_tshirt_pattern(
             ref("back_bodice", "right_side_seam"),
             reverse_b=True,
         ),
+        PatternSeam(
+            "front_sleeve_armhole",
+            ref("front_bodice", "left_armhole"),
+            ref("sleeve", "front_sleeve_cap"),
+        ),
+        PatternSeam(
+            "back_sleeve_armhole",
+            ref("back_bodice", "left_armhole"),
+            ref("sleeve", "back_sleeve_cap"),
+            reverse_b=True,
+        ),
+        PatternSeam(
+            "sleeve_underarm",
+            ref("sleeve", "left_underarm_seam"),
+            ref("sleeve", "right_underarm_seam"),
+            reverse_b=True,
+        ),
     )
 
     openings = (
@@ -433,11 +688,15 @@ def build_mens_xl_regular_fit_tshirt_pattern(
             "back_bottom_hem",
             ref("back_bodice", "hem"),
         ),
+        PatternOpening(
+            "sleeve_hem",
+            ref("sleeve", "sleeve_hem"),
+        ),
     )
 
     return GarmentPattern(
         profile_name="mens_xl_regular_fit_tshirt",
-        pieces=(front_bodice, back_bodice),
+        pieces=(front_bodice, back_bodice, sleeve),
         seams=seams,
         openings=openings,
         unit="cm",
