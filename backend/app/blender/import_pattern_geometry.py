@@ -91,9 +91,14 @@ def scale_for_piece(
     if units == "mm":
         if args.front_mm_per_pixel is not None or args.back_mm_per_pixel is not None:
             raise ValueError(
-                "Scale overrides cannot be applied to JSON already calibrated in mm."
+                "Scale overrides cannot be applied to JSON already expressed in mm."
             )
-        return 0.001, "calibrated_mm"
+        physical_scale_status = document.get("physical_scale", {}).get("status")
+        if physical_scale_status == "calibrated":
+            return 0.001, "calibrated_mm"
+        if physical_scale_status == "pattern_unit_conversion":
+            return 0.001, "pattern_unit_conversion_mm"
+        return 0.001, f"{physical_scale_status or 'declared'}_mm"
 
     provided = (
         args.front_mm_per_pixel is not None,
