@@ -52,17 +52,18 @@ class MensXLTShirtPatternTests(unittest.TestCase):
 
     def test_side_seams_match_the_supplied_49_cm_length(self) -> None:
         for piece in self.pieces.values():
-            points = piece.landmarks
+            edges = {edge.name: edge for edge in piece.boundary}
             for side in ("left", "right"):
-                upper_length = hypot(
-                    points[f"{side}_underarm"][0] - points[f"{side}_waist"][0],
-                    points[f"{side}_underarm"][1] - points[f"{side}_waist"][1],
+                edge = edges[f"{side}_side_seam"]
+                points = (edge.start, *edge.control_points, edge.end)
+                seam_length = sum(
+                    hypot(
+                        following[0] - current[0],
+                        following[1] - current[1],
+                    )
+                    for current, following in zip(points, points[1:])
                 )
-                lower_length = hypot(
-                    points[f"{side}_waist"][0] - points[f"{side}_hem"][0],
-                    points[f"{side}_waist"][1] - points[f"{side}_hem"][1],
-                )
-                self.assertAlmostEqual(upper_length + lower_length, 49.0, places=6)
+                self.assertAlmostEqual(seam_length, 49.0, places=6)
 
         front_depth = self.pieces["front_bodice"].landmarks["left_underarm"][1]
         back_depth = self.pieces["back_bodice"].landmarks["left_underarm"][1]
@@ -81,10 +82,8 @@ class MensXLTShirtPatternTests(unittest.TestCase):
             {
                 "left_shoulder",
                 "right_shoulder",
-                "left_side_upper",
-                "left_side_lower",
-                "right_side_upper",
-                "right_side_lower",
+                "left_side_seam",
+                "right_side_seam",
             },
         )
         self.assertTrue(all(seam.reverse_b for seam in self.pattern.seams))
