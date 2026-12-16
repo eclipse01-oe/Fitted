@@ -392,7 +392,7 @@ def save_garment_pattern_document(
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     temporary.write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\\n",
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     temporary.replace(destination)
