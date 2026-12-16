@@ -55,9 +55,17 @@ blender --background --python app/blender/import_pattern_geometry.py -- \
 The scene contains:
 
 - one triangulated mesh object per pattern piece;
-- named edge guide curves, including inferred curves;
+- sleeve meshes rotated in the Blender layout so their cap is at the top and
+  cuff is below it; this is a rigid preview transform only, and the JSON
+  coordinates and sewing-edge lengths are unchanged;
+- named edge guide curves transformed together with their panel, including
+  inferred curves;
+- distinct unlit panel and edge-guide colors for reliable headless previews;
 - the source seam topology in scene metadata;
 - an optional mannequin reference, placed beside the flat pattern layout.
+
+Each panel object records its `layout_rotation_degrees` and
+`layout_only_transform` custom properties for later inspection.
 
 For uncalibrated pixel JSON, the default `1 px = 1 mm` is only a display
 convention that makes the panels easy to inspect. It does not establish real
