@@ -13,8 +13,13 @@ from app.garment.pattern.coordinate_calibration import (
     ViewScaleEstimate,
 )
 from app.garment.pattern.pattern_geometry_export import (
+    build_garment_pattern_document,
     build_pattern_geometry_document,
+    save_garment_pattern_document,
     save_pattern_geometry_document,
+)
+from app.garment.pattern.mens_xl_tshirt_pattern import (
+    load_mens_xl_regular_fit_tshirt_pattern,
 )
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
@@ -59,6 +64,7 @@ class PatternGeometryExportTests(unittest.TestCase):
             make_reconstruction(),
             SHORT_SLEEVE_SHIRT_CONSTRUCTION,
         )
+        self.measured_pattern = load_mens_xl_regular_fit_tshirt_pattern()
 
     def test_uncalibrated_export_preserves_pixels_and_seam_topology(self) -> None:
         document = build_pattern_geometry_document(
@@ -107,6 +113,74 @@ class PatternGeometryExportTests(unittest.TestCase):
                 profile_name="short_sleeve_shirt",
                 calibration=make_calibration(back_status="provisional"),
             )
+
+
+    def test_measured_pattern_export_uses_cut_outline_and_stitch_guides(self) -> None:
+        document = build_garment_pattern_document(self.measured_pattern)
+
+        self.assertEqual(document["schema_version"], 1)
+        self.assertEqual(document["units"], "mm")
+        self.assertEqual(
+            document["physical_scale"]["status"],
+            "pattern_unit_conversion",
+        )
+        self.assertEqual(document["physical_scale"]["source_unit"], "cm")
+        self.assertEqual(len(document["pieces"]), 3)
+        self.assertEqual(len(document["seams"]), 7)
+        self.assertEqual(len(document["openings"]), 5)
+
+        pieces = {piece["name"]: piece for piece in document["pieces"]}
+        for name, source_piece in (
+            ("front_bodice", self.measured_pattern.pieces[0]),
+            ("back_bodice", self.measured_pattern.pieces[1]),
+            ("sleeve", self.measured_pattern.pieces[2]),
+        ):
+            exported = pieces[name]
+            self.assertEqual(exported["cut_quantity"], source_piece.cut_quantity)
+            self.assertEqual(len(exported["outline"]), len(source_piece.cut_boundary) - 1)
+            self.assertEqual(
+                exported["outline"][0],
+                [
+                    source_piece.cut_boundary[0][0] * 10.0,
+                    source_piece.cut_boundary[0][1] * 10.0,
+                ],
+            )
+            self.assertEqual(
+                exported["edges"][-1]["name"],
+                "cut_line",
+            )
+            self.assertEqual(
+                exported["edges"][-1]["points"][0],
+                exported["edges"][-1]["points"][-1],
+            )
+            self.assertEqual(
+                set(exported["seam_allowances_mm"]),
+                set(source_piece.seam_allowances),
+            )
+
+        front = pieces["front_bodice"]
+        sleeve = pieces["sleeve"]
+        front_edges = {edge["name"]: edge for edge in front["edges"]}
+        sleeve_edges = {edge["name"]: edge for edge in sleeve["edges"]}
+        self.assertEqual(front_edges["left_armhole"]["role"], "armhole")
+        self.assertEqual(sleeve_edges["front_sleeve_cap"]["role"], "sleeve_cap")
+        self.assertEqual(sleeve_edges["back_sleeve_cap"]["role"], "sleeve_cap")
+        self.assertEqual(sleeve_edges["sleeve_hem"]["role"], "cuff")
+        self.assertAlmostEqual(front["seam_allowances_mm"]["hem"], 25.0)
+        self.assertAlmostEqual(sleeve["seam_allowances_mm"]["sleeve_hem"], 20.0)
+
+    def test_saves_measured_pattern_document(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            destination = Path(temporary_dir) / "mens_xl_pattern_geometry.json"
+            saved = save_garment_pattern_document(
+                self.measured_pattern,
+                destination,
+            )
+            document = json.loads(saved.read_text(encoding="utf-8"))
+            self.assertEqual(saved, destination)
+            self.assertEqual(document["profile_name"], "mens_xl_regular_fit_tshirt")
+            self.assertEqual(document["units"], "mm")
+            self.assertEqual(len(document["pieces"]), 3)
 
     def test_saves_json_document(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
