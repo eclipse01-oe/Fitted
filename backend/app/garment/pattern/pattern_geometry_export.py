@@ -1,4 +1,4 @@
-"""Export reconstructed panel geometry and sewing topology for Blender."""
+"""Export image-reconstructed and measurement-driven patterns to Blender."""
 
 from __future__ import annotations
 
