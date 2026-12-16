@@ -72,6 +72,9 @@ class PatternPiece:
     boundary: tuple[PatternEdge, ...]
     landmarks: dict[str, Point2D] = field(default_factory=dict)
     cut_quantity: int = 1
+    # boundary remains the stitch-line perimeter; cut_boundary includes allowances.
+    cut_boundary: tuple[Point2D, ...] = ()
+    seam_allowances: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -97,6 +100,38 @@ class PatternPiece:
                     f"Boundary of '{self.name}' is not connected between "
                     f"'{current.name}' and '{following.name}'."
                 )
+
+        unknown_allowance_edges = set(self.seam_allowances) - set(edge_names)
+        if unknown_allowance_edges:
+            raise ValueError(
+                f"Pattern piece '{self.name}' has seam allowances for unknown "
+                f"edges: {sorted(unknown_allowance_edges)}."
+            )
+
+        for edge_name, allowance in self.seam_allowances.items():
+            if not isfinite(allowance) or allowance < 0:
+                raise ValueError(
+                    f"Seam allowance for '{edge_name}' on '{self.name}' "
+                    "must be a finite, non-negative number."
+                )
+
+        if self.cut_boundary:
+            if len(self.cut_boundary) < 4:
+                raise ValueError(
+                    f"Cut boundary for '{self.name}' must contain at least "
+                    "three vertices and a closing point."
+                )
+            for point in self.cut_boundary:
+                if len(point) != 2 or not all(isfinite(value) for value in point):
+                    raise ValueError(
+                        f"Cut boundary for '{self.name}' contains an invalid "
+                        f"2D point: {point}."
+                    )
+            if not (
+                isclose(self.cut_boundary[0][0], self.cut_boundary[-1][0], abs_tol=1e-6)
+                and isclose(self.cut_boundary[0][1], self.cut_boundary[-1][1], abs_tol=1e-6)
+            ):
+                raise ValueError(f"Cut boundary for '{self.name}' is not closed.")
 
         for landmark_name, point in self.landmarks.items():
             if not landmark_name:
