@@ -5,6 +5,12 @@ from math import hypot
 
 from app.garment.pattern.pattern_types import PatternEdge
 
+from app.garment.pattern.mens_xl_tshirt_pattern import (
+    build_mens_xl_regular_fit_tshirt_pattern,
+    load_mens_xl_measurement_profile,
+    load_mens_xl_regular_fit_tshirt_pattern,
+)
+
 
 def cubic_bezier_length(edge: PatternEdge, samples: int = 4096) -> float:
     p0 = edge.start
@@ -30,14 +36,6 @@ def cubic_bezier_length(edge: PatternEdge, samples: int = 4096) -> float:
         previous = point
 
     return length
-
-
-from app.garment.pattern.mens_xl_tshirt_pattern import (
-    build_mens_xl_regular_fit_tshirt_pattern,
-    load_mens_xl_measurement_profile,
-    load_mens_xl_regular_fit_tshirt_pattern,
-)
-
 
 class MensXLTShirtPatternTests(unittest.TestCase):
     @classmethod
