@@ -3,6 +3,35 @@
 import unittest
 from math import hypot
 
+from app.garment.pattern.pattern_types import PatternEdge
+
+
+def cubic_bezier_length(edge: PatternEdge, samples: int = 4096) -> float:
+    p0 = edge.start
+    p1, p2 = edge.control_points
+    p3 = edge.end
+    previous = p0
+    length = 0.0
+
+    for index in range(1, samples + 1):
+        t = index / samples
+        one_minus_t = 1.0 - t
+        point = (
+            one_minus_t**3 * p0[0]
+            + 3 * one_minus_t**2 * t * p1[0]
+            + 3 * one_minus_t * t**2 * p2[0]
+            + t**3 * p3[0],
+            one_minus_t**3 * p0[1]
+            + 3 * one_minus_t**2 * t * p1[1]
+            + 3 * one_minus_t * t**2 * p2[1]
+            + t**3 * p3[1],
+        )
+        length += hypot(point[0] - previous[0], point[1] - previous[1])
+        previous = point
+
+    return length
+
+
 from app.garment.pattern.mens_xl_tshirt_pattern import (
     build_mens_xl_regular_fit_tshirt_pattern,
     load_mens_xl_measurement_profile,
@@ -20,12 +49,13 @@ class MensXLTShirtPatternTests(unittest.TestCase):
     def test_generates_front_and_back_bodice_pieces(self) -> None:
         self.assertEqual(
             set(self.pieces),
-            {"front_bodice", "back_bodice"},
+            {"front_bodice", "back_bodice", "sleeve"},
         )
         self.assertEqual(self.pattern.profile_name, "mens_xl_regular_fit_tshirt")
         self.assertEqual(self.pattern.unit, "cm")
         self.assertEqual(self.pieces["front_bodice"].cut_quantity, 1)
         self.assertEqual(self.pieces["back_bodice"].cut_quantity, 1)
+        self.assertEqual(self.pieces["sleeve"].cut_quantity, 2)
 
     def test_bodice_landmarks_match_finished_garment_widths_and_lengths(self) -> None:
         front = self.pieces["front_bodice"].landmarks
@@ -51,7 +81,8 @@ class MensXLTShirtPatternTests(unittest.TestCase):
         self.assertAlmostEqual(front["right_neck"][0], 9.75)
 
     def test_side_seams_match_the_supplied_49_cm_length(self) -> None:
-        for piece in self.pieces.values():
+        for piece_name in ("front_bodice", "back_bodice"):
+            piece = self.pieces[piece_name]
             edges = {edge.name: edge for edge in piece.boundary}
             for side in ("left", "right"):
                 edge = edges[f"{side}_side_seam"]
@@ -76,7 +107,7 @@ class MensXLTShirtPatternTests(unittest.TestCase):
         self.assertAlmostEqual(back["neckline_control"][1] / 2, 2.5)
 
     def test_defines_shoulder_and_side_seams_and_keeps_neck_and_hems_open(self) -> None:
-        self.assertEqual(len(self.pattern.seams), 4)
+        self.assertEqual(len(self.pattern.seams), 7)
         self.assertEqual(
             {seam.name for seam in self.pattern.seams},
             {
@@ -84,9 +115,42 @@ class MensXLTShirtPatternTests(unittest.TestCase):
                 "right_shoulder",
                 "left_side_seam",
                 "right_side_seam",
+                "front_sleeve_armhole",
+                "back_sleeve_armhole",
+                "sleeve_underarm",
             },
         )
-        self.assertTrue(all(seam.reverse_b for seam in self.pattern.seams))
+        seams = {seam.name: seam for seam in self.pattern.seams}
+        self.assertTrue(
+            all(
+                seams[name].reverse_b
+                for name in (
+                    "left_shoulder",
+                    "right_shoulder",
+                    "left_side_seam",
+                    "right_side_seam",
+                    "back_sleeve_armhole",
+                    "sleeve_underarm",
+                )
+            )
+        )
+        self.assertFalse(seams["front_sleeve_armhole"].reverse_b)
+        self.assertEqual(
+            seams["front_sleeve_armhole"].edge_a.piece_name,
+            "front_bodice",
+        )
+        self.assertEqual(
+            seams["front_sleeve_armhole"].edge_b.piece_name,
+            "sleeve",
+        )
+        self.assertEqual(
+            seams["back_sleeve_armhole"].edge_a.piece_name,
+            "back_bodice",
+        )
+        self.assertEqual(
+            seams["back_sleeve_armhole"].edge_b.piece_name,
+            "sleeve",
+        )
         self.assertEqual(
             {opening.name for opening in self.pattern.openings},
             {
@@ -94,8 +158,61 @@ class MensXLTShirtPatternTests(unittest.TestCase):
                 "front_bottom_hem",
                 "back_neckline",
                 "back_bottom_hem",
+                "sleeve_hem",
             },
         )
+
+
+    def test_sleeve_cap_matches_front_and_back_bodice_armholes(self) -> None:
+        sleeve = self.pieces["sleeve"]
+        front = self.pieces["front_bodice"]
+        back = self.pieces["back_bodice"]
+        sleeve_edges = {edge.name: edge for edge in sleeve.boundary}
+        front_edges = {edge.name: edge for edge in front.boundary}
+        back_edges = {edge.name: edge for edge in back.boundary}
+
+        self.assertAlmostEqual(
+            cubic_bezier_length(sleeve_edges["front_sleeve_cap"]),
+            cubic_bezier_length(front_edges["left_armhole"]),
+            delta=0.005,
+        )
+        self.assertAlmostEqual(
+            cubic_bezier_length(sleeve_edges["back_sleeve_cap"]),
+            cubic_bezier_length(back_edges["left_armhole"]),
+            delta=0.005,
+        )
+
+        landmarks = sleeve.landmarks
+        self.assertAlmostEqual(
+            landmarks["right_underarm"][0] - landmarks["left_underarm"][0],
+            46.0,
+        )
+        self.assertAlmostEqual(
+            landmarks["right_hem"][0] - landmarks["left_hem"][0],
+            38.0,
+        )
+        self.assertAlmostEqual(
+            landmarks["center_hem"][1] - landmarks["sleeve_cap_top"][1],
+            24.0,
+        )
+        self.assertAlmostEqual(-landmarks["sleeve_cap_top"][1], 5.365, delta=0.01)
+        self.assertEqual(sleeve.cut_quantity, 2)
+
+    def test_sleeve_underarm_seam_edges_have_equal_lengths(self) -> None:
+        sleeve_edges = {
+            edge.name: edge for edge in self.pieces["sleeve"].boundary
+        }
+        left = sleeve_edges["left_underarm_seam"]
+        right = sleeve_edges["right_underarm_seam"]
+        left_length = hypot(
+            left.end[0] - left.start[0],
+            left.end[1] - left.start[1],
+        )
+        right_length = hypot(
+            right.end[0] - right.start[0],
+            right.end[1] - right.start[1],
+        )
+        self.assertAlmostEqual(left_length, right_length, places=6)
 
     def test_rejects_inconsistent_flat_width_and_circumference(self) -> None:
         invalid_profile = {
