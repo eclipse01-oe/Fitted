@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from math import atan2, cos, degrees, hypot, pi, sin
 from pathlib import Path
 from typing import Any
 
@@ -185,29 +186,21 @@ def create_material(
     name: str,
     color: tuple[float, float, float, float],
 ) -> bpy.types.Material:
+    """Create an unlit material so preview colors survive headless EEVEE renders."""
     material = bpy.data.materials.new(name=name)
     material.diffuse_color = color
     material.use_nodes = True
 
     nodes = material.node_tree.nodes
-    links = material.node_tree.links
-    shader = nodes.get("Principled BSDF")
-    if shader is None:
-        shader = nodes.new("ShaderNodeBsdfPrincipled")
-
-    output = nodes.get("Material Output")
-    if output is None:
-        output = nodes.new("ShaderNodeOutputMaterial")
-
-    surface = output.inputs.get("Surface")
-    if surface is not None:
-        for link in tuple(links):
-            if link.to_socket == surface:
-                links.remove(link)
-        links.new(shader.outputs["BSDF"], surface)
-
-    shader.inputs["Base Color"].default_value = color
-    shader.inputs["Roughness"].default_value = 0.78
+    nodes.clear()
+    output = nodes.new("ShaderNodeOutputMaterial")
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = color
+    emission.inputs["Strength"].default_value = 1.0
+    material.node_tree.links.new(
+        emission.outputs["Emission"],
+        output.inputs["Surface"],
+    )
     return material
 
 
@@ -239,6 +232,102 @@ def configure_world(scene: bpy.types.Scene) -> None:
     background.inputs["Strength"].default_value = 0.8
 
 
+LayoutTransform = tuple[float, float, float, float]
+
+
+def _polyline_midpoint(points: list[list[float]]) -> tuple[float, float]:
+    """Return the point halfway along a sampled polyline's arc length."""
+    if len(points) < 2:
+        raise ValueError("Cannot find the midpoint of an incomplete sewing edge.")
+
+    lengths = [
+        hypot(
+            float(points[index + 1][0]) - float(points[index][0]),
+            float(points[index + 1][1]) - float(points[index][1]),
+        )
+        for index in range(len(points) - 1)
+    ]
+    total = sum(lengths)
+    if total <= 1e-8:
+        raise ValueError("Cannot find the midpoint of a zero-length sewing edge.")
+
+    remaining = total / 2.0
+    for index, segment_length in enumerate(lengths):
+        if segment_length <= 1e-8:
+            continue
+        if remaining <= segment_length:
+            ratio = remaining / segment_length
+            start = points[index]
+            end = points[index + 1]
+            return (
+                float(start[0]) + (float(end[0]) - float(start[0])) * ratio,
+                float(start[1]) + (float(end[1]) - float(start[1])) * ratio,
+            )
+        remaining -= segment_length
+
+    return float(points[-1][0]), float(points[-1][1])
+
+
+def piece_layout_transform(piece: dict[str, Any]) -> LayoutTransform:
+    """Rotate sleeve panels for a readable flat layout without editing source data.
+
+    Image coordinates have +Y downward. The rigid rotation maps the vector from
+    the sleeve-cap midpoint to the cuff midpoint to +Y, so the cap is horizontal
+    at the top of the Blender layout and the cuff sits below it.
+    """
+    if piece.get("kind") != "sleeve":
+        return 1.0, 0.0, 0.0, 0.0
+
+    cap_paths = [
+        edge.get("points", [])
+        for edge in piece.get("edges", [])
+        if edge.get("role") == "sleeve_cap"
+    ]
+    cuff_paths = [
+        edge.get("points", [])
+        for edge in piece.get("edges", [])
+        if edge.get("role") == "cuff"
+    ]
+    if not cap_paths or not cuff_paths:
+        raise ValueError(
+            f"Sleeve '{piece.get('name')}' needs cap and cuff edges for layout."
+        )
+
+    cap_midpoints = [_polyline_midpoint(path) for path in cap_paths]
+    cuff_midpoints = [_polyline_midpoint(path) for path in cuff_paths]
+    cap_center = (
+        sum(point[0] for point in cap_midpoints) / len(cap_midpoints),
+        sum(point[1] for point in cap_midpoints) / len(cap_midpoints),
+    )
+    cuff_center = (
+        sum(point[0] for point in cuff_midpoints) / len(cuff_midpoints),
+        sum(point[1] for point in cuff_midpoints) / len(cuff_midpoints),
+    )
+
+    dx = cuff_center[0] - cap_center[0]
+    dy = cuff_center[1] - cap_center[1]
+    if hypot(dx, dy) <= 1e-8:
+        raise ValueError(
+            f"Sleeve '{piece.get('name')}' has coincident cap and cuff centres."
+        )
+
+    angle = (pi / 2.0) - atan2(dy, dx)
+    return cos(angle), sin(angle), cap_center[0], cap_center[1]
+
+
+def transform_layout_point(
+    point: list[float] | tuple[float, float],
+    transform: LayoutTransform,
+) -> tuple[float, float]:
+    cosine, sine, origin_x, origin_y = transform
+    dx = float(point[0]) - origin_x
+    dy = float(point[1]) - origin_y
+    return (
+        cosine * dx - sine * dy,
+        sine * dx + cosine * dy,
+    )
+
+
 def create_panel_mesh(
     piece: dict[str, Any],
     *,
@@ -246,12 +335,13 @@ def create_panel_mesh(
     metres_per_unit: float,
     collection: bpy.types.Collection,
     material: bpy.types.Material,
+    layout_transform: LayoutTransform,
 ) -> tuple[bpy.types.Object, float, float]:
     outline = piece.get("outline")
     if not isinstance(outline, list) or len(outline) < 3:
         raise ValueError(f"Pattern piece '{piece.get('name')}' has no valid outline.")
 
-    points = [(float(point[0]), float(point[1])) for point in outline]
+    points = [transform_layout_point(point, layout_transform) for point in outline]
     min_x = min(point[0] for point in points)
     max_x = max(point[0] for point in points)
     min_y = min(point[1] for point in points)
@@ -296,6 +386,11 @@ def create_panel_mesh(
     obj["coordinate_space"] = piece.get("coordinate_space", "unknown")
     obj["inferred_edges"] = ", ".join(piece.get("inferred_edges", []))
     obj["triangulated"] = True
+    obj["layout_rotation_degrees"] = round(
+        degrees(atan2(layout_transform[1], layout_transform[0])),
+        6,
+    )
+    obj["layout_only_transform"] = True
 
     return obj, (max_x - min_x) * metres_per_unit, (max_y - min_y) * metres_per_unit
 
@@ -310,10 +405,14 @@ def create_edge_guides(
     inferred_material: bpy.types.Material,
     boundary_material: bpy.types.Material,
     seam_map: dict[str, str],
+    layout_transform: LayoutTransform,
 ) -> None:
-    outline = piece["outline"]
-    min_x = min(float(point[0]) for point in outline)
-    max_y = max(float(point[1]) for point in outline)
+    outline = [
+        transform_layout_point(point, layout_transform)
+        for point in piece["outline"]
+    ]
+    min_x = min(point[0] for point in outline)
+    max_y = max(point[1] for point in outline)
 
     for edge in piece.get("edges", []):
         points = edge.get("points", [])
@@ -330,15 +429,16 @@ def create_edge_guides(
         )
         curve.dimensions = "3D"
         curve.resolution_u = 1
-        curve.bevel_depth = 0.0007
+        curve.bevel_depth = 0.001
         curve.bevel_resolution = 1
         spline = curve.splines.new("POLY")
         spline.points.add(len(points) - 1)
 
         for index, point in enumerate(points):
-            x = x_offset + (float(point[0]) - min_x) * metres_per_unit
-            y = (max_y - float(point[1])) * metres_per_unit
-            spline.points[index].co = (x, y, 0.0015, 1.0)
+            layout_x, layout_y = transform_layout_point(point, layout_transform)
+            x = x_offset + (layout_x - min_x) * metres_per_unit
+            y = (max_y - layout_y) * metres_per_unit
+            spline.points[index].co = (x, y, 0.0025, 1.0)
 
         guide = bpy.data.objects.new(
             f"{piece['name']}__{edge_name}",
@@ -479,18 +579,18 @@ def main() -> None:
     mannequin_collection = make_collection("REFERENCE_MANNEQUIN")
 
     palette = (
-        (0.35, 0.62, 0.82, 1.0),
-        (0.52, 0.72, 0.54, 1.0),
-        (0.86, 0.63, 0.36, 1.0),
-        (0.67, 0.55, 0.78, 1.0),
+        (0.20, 0.43, 0.68, 1.0),
+        (0.24, 0.58, 0.38, 1.0),
+        (0.82, 0.43, 0.16, 1.0),
+        (0.56, 0.37, 0.72, 1.0),
     )
     materials = [
         create_material(f"Pattern_{index + 1}", color)
         for index, color in enumerate(palette)
     ]
-    seam_material = create_material("Sewing_Edge_Guides", (0.9, 0.18, 0.12, 1.0))
-    inferred_material = create_material("Inferred_Edge_Guides", (0.95, 0.55, 0.08, 1.0))
-    boundary_material = create_material("Pattern_Boundary_Guides", (0.08, 0.08, 0.08, 1.0))
+    seam_material = create_material("Sewing_Edge_Guides", (0.95, 0.12, 0.10, 1.0))
+    inferred_material = create_material("Inferred_Edge_Guides", (1.0, 0.58, 0.05, 1.0))
+    boundary_material = create_material("Pattern_Boundary_Guides", (0.025, 0.035, 0.05, 1.0))
 
     seam_map: dict[str, str] = {}
     for seam in document.get("seams", []):
@@ -505,12 +605,14 @@ def main() -> None:
     mesh_objects = []
     for index, piece in enumerate(document["pieces"]):
         metres_per_unit, scale_status = scale_for_piece(piece, document, args)
+        layout_transform = piece_layout_transform(piece)
         obj, width, height = create_panel_mesh(
             piece,
             x_offset=cursor_x,
             metres_per_unit=metres_per_unit,
             collection=pieces_collection,
             material=materials[index % len(materials)],
+            layout_transform=layout_transform,
         )
         obj["scale_status"] = scale_status
         obj["document_units"] = document["units"]
@@ -526,6 +628,7 @@ def main() -> None:
             inferred_material=inferred_material,
             boundary_material=boundary_material,
             seam_map=seam_map,
+            layout_transform=layout_transform,
         )
         cursor_x += width + args.piece_gap_mm * 0.001
         layout_height = max(layout_height, height)
