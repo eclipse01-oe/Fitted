@@ -187,12 +187,56 @@ def create_material(
 ) -> bpy.types.Material:
     material = bpy.data.materials.new(name=name)
     material.diffuse_color = color
-    if material.use_nodes:
-        shader = material.node_tree.nodes.get("Principled BSDF")
-        if shader is not None:
-            shader.inputs["Base Color"].default_value = color
-            shader.inputs["Roughness"].default_value = 0.78
+    material.use_nodes = True
+
+    nodes = material.node_tree.nodes
+    links = material.node_tree.links
+    shader = nodes.get("Principled BSDF")
+    if shader is None:
+        shader = nodes.new("ShaderNodeBsdfPrincipled")
+
+    output = nodes.get("Material Output")
+    if output is None:
+        output = nodes.new("ShaderNodeOutputMaterial")
+
+    surface = output.inputs.get("Surface")
+    if surface is not None:
+        for link in tuple(links):
+            if link.to_socket == surface:
+                links.remove(link)
+        links.new(shader.outputs["BSDF"], surface)
+
+    shader.inputs["Base Color"].default_value = color
+    shader.inputs["Roughness"].default_value = 0.78
     return material
+
+
+def configure_world(scene: bpy.types.Scene) -> None:
+    """Create an explicit world shader so background rendering is deterministic."""
+    world = scene.world
+    if world is None:
+        world = bpy.data.worlds.new("FITTED_Render_World")
+        scene.world = world
+
+    world.use_nodes = True
+    nodes = world.node_tree.nodes
+    links = world.node_tree.links
+    background = nodes.get("Background")
+    if background is None:
+        background = nodes.new("ShaderNodeBackground")
+    output = nodes.get("World Output")
+    if output is None:
+        output = nodes.new("ShaderNodeOutputWorld")
+
+    surface = output.inputs.get("Surface")
+    if surface is not None:
+        for link in tuple(links):
+            if link.to_socket == surface:
+                links.remove(link)
+        links.new(background.outputs["Background"], surface)
+
+    background.inputs["Color"].default_value = (0.075, 0.085, 0.10, 1.0)
+    background.inputs["Strength"].default_value = 0.8
 
 
 def create_panel_mesh(
@@ -376,14 +420,25 @@ def configure_top_down_camera(
     center_y = (min_y + max_y) / 2.0
     center_z = (min_z + max_z) / 2.0
 
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    aspect_ratio = scene.render.resolution_x / scene.render.resolution_y
+
     camera_data = bpy.data.cameras.new("FITTED_Layout_Camera")
     camera_data.type = "ORTHO"
-    camera_data.ortho_scale = span * 1.18
+    # Blender's orthographic scale is the horizontal frame width. Account
+    # for the render aspect ratio so tall layouts are not cropped.
+    camera_data.ortho_scale = max(width * 1.12, height * aspect_ratio * 1.12, 0.1)
+    camera_data.clip_start = 0.001
     camera_data.clip_end = max(100.0, span * 10.0)
     camera = bpy.data.objects.new("FITTED_Layout_Camera", camera_data)
     scene.collection.objects.link(camera)
     camera.location = (center_x, center_y, max_z + span * 2.5)
-    camera.rotation_euler = (0.0, 0.0, 0.0)
+    camera_target = Vector((center_x, center_y, center_z))
+    camera.rotation_euler = (
+        camera_target - Vector(camera.location)
+    ).to_track_quat("-Z", "Y").to_euler()
     scene.camera = camera
 
     light_data = bpy.data.lights.new("FITTED_Layout_Area_Light", type="AREA")
@@ -393,15 +448,13 @@ def configure_top_down_camera(
     light = bpy.data.objects.new("FITTED_Layout_Area_Light", light_data)
     scene.collection.objects.link(light)
     light.location = (center_x, center_y, max_z + span * 1.4)
-    light.rotation_euler = (0.0, 0.0, 0.0)
+    light_target = Vector((center_x, center_y, center_z))
+    light.rotation_euler = (
+        light_target - Vector(light.location)
+    ).to_track_quat("-Z", "Y").to_euler()
 
-    scene.render.resolution_x = 1600
-    scene.render.resolution_y = 1200
-    scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
-    if scene.world is not None:
-        scene.world.color = (0.08, 0.08, 0.08)
 
 
 def main() -> None:
@@ -417,6 +470,7 @@ def main() -> None:
     scene = bpy.context.scene
     render_engine = configure_render_engine(scene)
     print(f"Using Blender render engine: {render_engine}")
+    configure_world(scene)
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "METERS"
 
