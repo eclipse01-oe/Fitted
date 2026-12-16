@@ -38,6 +38,121 @@ def cubic_bezier_length(edge: PatternEdge, samples: int = 4096) -> float:
 
     return length
 
+
+def bezier_point_and_tangent(
+    edge: PatternEdge,
+    t: float,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Evaluate a quadratic or cubic Bézier point and its tangent."""
+    one_minus_t = 1.0 - t
+    p0 = edge.start
+    p3 = edge.end
+
+    if edge.curve_type == "quadratic_bezier":
+        control = edge.control_points[0]
+        point = (
+            one_minus_t**2 * p0[0]
+            + 2 * one_minus_t * t * control[0]
+            + t**2 * p3[0],
+            one_minus_t**2 * p0[1]
+            + 2 * one_minus_t * t * control[1]
+            + t**2 * p3[1],
+        )
+        tangent = (
+            2 * one_minus_t * (control[0] - p0[0])
+            + 2 * t * (p3[0] - control[0]),
+            2 * one_minus_t * (control[1] - p0[1])
+            + 2 * t * (p3[1] - control[1]),
+        )
+        return point, tangent
+
+    if edge.curve_type == "cubic_bezier":
+        control_1, control_2 = edge.control_points
+        point = (
+            one_minus_t**3 * p0[0]
+            + 3 * one_minus_t**2 * t * control_1[0]
+            + 3 * one_minus_t * t**2 * control_2[0]
+            + t**3 * p3[0],
+            one_minus_t**3 * p0[1]
+            + 3 * one_minus_t**2 * t * control_1[1]
+            + 3 * one_minus_t * t**2 * control_2[1]
+            + t**3 * p3[1],
+        )
+        tangent = (
+            3 * one_minus_t**2 * (control_1[0] - p0[0])
+            + 6 * one_minus_t * t * (control_2[0] - control_1[0])
+            + 3 * t**2 * (p3[0] - control_2[0]),
+            3 * one_minus_t**2 * (control_1[1] - p0[1])
+            + 6 * one_minus_t * t * (control_2[1] - control_1[1])
+            + 3 * t**2 * (p3[1] - control_2[1]),
+        )
+        return point, tangent
+
+    raise ValueError(f"Expected a Bézier edge, received '{edge.curve_type}'.")
+
+
+def nearest_point_on_polyline(
+    point: tuple[float, float],
+    polyline: tuple[tuple[float, float], ...],
+) -> tuple[tuple[float, float], float]:
+    """Return the nearest point and distance on a closed polyline."""
+    nearest = None
+    minimum_distance = float("inf")
+
+    for start, end in zip(polyline, polyline[1:]):
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        squared_length = dx * dx + dy * dy
+        if squared_length <= 1e-18:
+            continue
+
+        projection = (
+            (point[0] - start[0]) * dx
+            + (point[1] - start[1]) * dy
+        ) / squared_length
+        projection = max(0.0, min(1.0, projection))
+        candidate = (
+            start[0] + projection * dx,
+            start[1] + projection * dy,
+        )
+        distance = hypot(
+            point[0] - candidate[0],
+            point[1] - candidate[1],
+        )
+        if distance < minimum_distance:
+            nearest = candidate
+            minimum_distance = distance
+
+    if nearest is None:
+        raise ValueError("Cannot measure distance to an empty polyline.")
+
+    return nearest, minimum_distance
+
+
+def sampled_piece_orientation(piece: PatternPiece, samples: int = 128) -> float:
+    """Return the signed orientation of the original piece boundary."""
+    points: list[tuple[float, float]] = []
+    for edge in piece.boundary:
+        if edge.curve_type == "line":
+            sampled = [edge.start, edge.end]
+        elif edge.curve_type == "polyline":
+            sampled = [edge.start, *edge.control_points, edge.end]
+        else:
+            sampled = [
+                bezier_point_and_tangent(edge, index / samples)[0]
+                for index in range(samples + 1)
+            ]
+        points.extend(sampled[:-1])
+
+    doubled_area = sum(
+        points[index][0] * points[(index + 1) % len(points)][1]
+        - points[(index + 1) % len(points)][0] * points[index][1]
+        for index in range(len(points))
+    )
+    if abs(doubled_area) <= 1e-9:
+        raise ValueError(f"Pattern piece '{piece.name}' has zero area.")
+    return 1.0 if doubled_area > 0 else -1.0
+
 class MensXLTShirtPatternTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -284,6 +399,59 @@ class MensXLTShirtPatternTests(unittest.TestCase):
         self.assertAlmostEqual(max(point[0] for point in cut_piece.cut_boundary), 11.0)
         self.assertAlmostEqual(min(point[1] for point in cut_piece.cut_boundary), -1.0)
         self.assertAlmostEqual(max(point[1] for point in cut_piece.cut_boundary), 11.0)
+
+
+    def test_curved_cutting_lines_keep_one_centimetre_allowance_outward(self) -> None:
+        curved_edges = (
+            ("front_bodice", "neckline"),
+            ("front_bodice", "left_armhole"),
+            ("front_bodice", "right_armhole"),
+            ("back_bodice", "neckline"),
+            ("back_bodice", "left_armhole"),
+            ("back_bodice", "right_armhole"),
+            ("sleeve", "front_sleeve_cap"),
+            ("sleeve", "back_sleeve_cap"),
+        )
+
+        for piece_name, edge_name in curved_edges:
+            with self.subTest(piece=piece_name, edge=edge_name):
+                piece = self.pieces[piece_name]
+                edge = next(
+                    edge for edge in piece.boundary if edge.name == edge_name
+                )
+                allowance = piece.seam_allowances[edge_name]
+                orientation = sampled_piece_orientation(piece)
+
+                for t in (0.2, 0.35, 0.5, 0.65, 0.8):
+                    stitch_point, tangent = bezier_point_and_tangent(edge, t)
+                    cut_point, distance = nearest_point_on_polyline(
+                        stitch_point,
+                        piece.cut_boundary,
+                    )
+                    outward_normal = (
+                        orientation * tangent[1],
+                        -orientation * tangent[0],
+                    )
+                    cut_offset = (
+                        cut_point[0] - stitch_point[0],
+                        cut_point[1] - stitch_point[1],
+                    )
+                    outward_dot = (
+                        cut_offset[0] * outward_normal[0]
+                        + cut_offset[1] * outward_normal[1]
+                    )
+
+                    self.assertAlmostEqual(
+                        distance,
+                        allowance,
+                        delta=0.05,
+                        msg=f"{piece_name}.{edge_name} at t={t}",
+                    )
+                    self.assertGreater(
+                        outward_dot,
+                        0.0,
+                        msg=f"{piece_name}.{edge_name} offset is not outward at t={t}",
+                    )
 
     def test_rejects_inconsistent_flat_width_and_circumference(self) -> None:
         invalid_profile = {
