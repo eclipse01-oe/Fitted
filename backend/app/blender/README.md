@@ -99,3 +99,48 @@ operations require physical garment scale and a 3D placement of the panels
 around the body. The existing `fit_grment.py` script expects an already
 fitted 3D garment OBJ; this handoff does not pretend a flat 2D pattern is that
 input.
+
+## Measurement-driven XL T-shirt pattern
+
+The measurement-driven pattern generator produces physical coordinates in the
+unit declared by its profile. Export it through the same JSON schema used by
+the Blender importer:
+
+From the `backend` directory:
+
+```bash
+python - <<'PY'
+from app.garment.pattern.mens_xl_tshirt_pattern import (
+    load_mens_xl_regular_fit_tshirt_pattern,
+)
+from app.garment.pattern.pattern_geometry_export import (
+    save_garment_pattern_document,
+)
+
+pattern = load_mens_xl_regular_fit_tshirt_pattern()
+output = save_garment_pattern_document(
+    pattern,
+    "image/test/measurement_pattern/mens_xl_pattern_geometry.json",
+)
+print(f"Blender handoff saved to: {output}")
+PY
+```
+
+Create the flat Blender layout and rendered preview:
+
+```bash
+blender --background --python app/blender/import_pattern_geometry.py -- \
+  --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
+  --output image/test/measurement_pattern/mens_xl_pattern_layout.blend \
+  --render image/test/measurement_pattern/mens_xl_pattern_layout.png
+```
+
+The exported mesh outlines use the cutting boundaries. Named edge guides retain
+the stitch lines and sewing relationships. Sleeve cap and cuff roles allow the
+existing importer to rotate the sleeve for a readable flat layout.
+
+The XL profile is a simulated baseline. Its centimetre coordinates are
+converted to millimetres for Blender, but the export is marked
+`pattern_unit_conversion`, not physically calibrated. The scene remains a
+flat inspection layout: it does not sew the panels, position them around the
+mannequin, or run cloth simulation.
