@@ -552,8 +552,11 @@ def main() -> None:
     )
 
     bpy.context.view_layer.update()
+    # The mannequin is a viewport-only reference (hide_render=True). Do not
+    # include its source-unit bounds when framing the rendered 2D pattern:
+    # HMR/OBJ exports may use a different scale or axis convention, which can
+    # make the actual pattern panels occupy only a few pixels.
     scene_objects = list(pieces_collection.objects) + list(edges_collection.objects)
-    scene_objects.extend(mannequin_collection.objects)
     configure_top_down_camera(scene, scene_objects)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
