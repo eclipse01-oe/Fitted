@@ -22,6 +22,7 @@ from math import cos, hypot, isclose, isfinite, pi, sin, tan
 from pathlib import Path
 from typing import Any, Mapping
 
+from .pattern_cutting import apply_seam_allowances
 from .pattern_types import (
     GarmentPattern,
     PatternEdge,
@@ -605,6 +606,60 @@ def build_mens_xl_regular_fit_tshirt_pattern(
         neck_depth=back_neck_depth,
     )
 
+    allowance_profile = pattern_measurements.get("seam_allowances")
+    if not isinstance(allowance_profile, Mapping):
+        raise ValueError("The pattern measurements are missing their 'seam_allowances' object.")
+
+    allowance_values = {
+        name: _measurement(
+            allowance_profile,
+            name,
+            "pattern_measurements.seam_allowances",
+        )
+        for name in (
+            "shoulder",
+            "side_seam",
+            "armhole",
+            "neckline",
+            "sleeve_underarm",
+            "sleeve_hem",
+            "bottom_hem",
+        )
+    }
+
+    front_bodice = apply_seam_allowances(
+        front_bodice,
+        {
+            edge.name: {
+                "hem": allowance_values["bottom_hem"],
+                "left_side_seam": allowance_values["side_seam"],
+                "left_armhole": allowance_values["armhole"],
+                "left_shoulder": allowance_values["shoulder"],
+                "neckline": allowance_values["neckline"],
+                "right_shoulder": allowance_values["shoulder"],
+                "right_armhole": allowance_values["armhole"],
+                "right_side_seam": allowance_values["side_seam"],
+            }[edge.name]
+            for edge in front_bodice.boundary
+        },
+    )
+    back_bodice = apply_seam_allowances(
+        back_bodice,
+        {
+            edge.name: {
+                "hem": allowance_values["bottom_hem"],
+                "left_side_seam": allowance_values["side_seam"],
+                "left_armhole": allowance_values["armhole"],
+                "left_shoulder": allowance_values["shoulder"],
+                "neckline": allowance_values["neckline"],
+                "right_shoulder": allowance_values["shoulder"],
+                "right_armhole": allowance_values["armhole"],
+                "right_side_seam": allowance_values["side_seam"],
+            }[edge.name]
+            for edge in back_bodice.boundary
+        },
+    )
+
     body_measurements = profile.get("body_measurements")
     if not isinstance(body_measurements, Mapping):
         raise ValueError("The measurement profile is missing its 'body_measurements' object.")
@@ -621,6 +676,16 @@ def build_mens_xl_regular_fit_tshirt_pattern(
         pattern_measurements=pattern_measurements,
         front_armhole=front_armhole,
         back_armhole=back_armhole,
+    )
+    sleeve = apply_seam_allowances(
+        sleeve,
+        {
+            "front_sleeve_cap": allowance_values["armhole"],
+            "back_sleeve_cap": allowance_values["armhole"],
+            "right_underarm_seam": allowance_values["sleeve_underarm"],
+            "sleeve_hem": allowance_values["sleeve_hem"],
+            "left_underarm_seam": allowance_values["sleeve_underarm"],
+        },
     )
 
     def ref(piece_name: str, edge_name: str) -> PatternEdgeRef:
