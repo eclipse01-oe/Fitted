@@ -4,11 +4,12 @@ Coordinates are centimetres, with y increasing from the shoulder/neck
 reference toward the hems. The front and back bodices are full-width symmetric
 panels; one sleeve piece is generated and marked to be cut twice.
 
-This builder produces stitch-line geometry only. Seam allowances remain in
-the source measurement profile and are not added here. The bodice armholes are
-provisional cubic approximations. The sleeve cap is fitted to their calculated
-lengths using a circular-arc approximation, so its geometry must still be
-visually and physically validated before the pattern is treated as final.
+The original piece boundaries remain the stitch lines. Separate cutting
+outlines are generated using the profile's per-edge seam and hem allowances.
+The bodice armholes are provisional cubic approximations. The sleeve cap is
+fitted to their calculated lengths using a circular-arc approximation, so its
+geometry must still be visually and physically validated before the pattern is
+treated as final.
 
 The approximate neckline circumference in the profile is retained as source
 data but is not forced onto curves defined by the supplied neckline width and
