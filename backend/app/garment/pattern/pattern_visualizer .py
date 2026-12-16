@@ -89,13 +89,21 @@ def visualize_pattern(
         for piece in pattern.pieces
     }
 
+    display_bounds: dict[str, np.ndarray] = {}
+    for piece in pattern.pieces:
+        outline, _ = geometries[piece.name]
+        display_points = [outline]
+        if piece.cut_boundary:
+            display_points.append(np.asarray(piece.cut_boundary, dtype=float))
+        display_bounds[piece.name] = np.vstack(display_points)
+
     max_dimension = max(
-        float(np.ptp(outline[:, 0]))
-        for outline, _ in geometries.values()
+        float(np.ptp(points[:, 0]))
+        for points in display_bounds.values()
     )
     max_height = max(
-        float(np.ptp(outline[:, 1]))
-        for outline, _ in geometries.values()
+        float(np.ptp(points[:, 1]))
+        for points in display_bounds.values()
     )
     gap = piece_gap if piece_gap is not None else max(5.0, max(max_dimension, max_height) * 0.15)
     if gap < 0:
@@ -105,9 +113,9 @@ def visualize_pattern(
     placements: dict[str, tuple[float, float]] = {}
     cursor_x = 0.0
     for piece in pattern.pieces:
-        outline, _ = geometries[piece.name]
-        min_x, min_y = np.min(outline, axis=0)
-        max_x, _ = np.max(outline, axis=0)
+        display_points = display_bounds[piece.name]
+        min_x, min_y = np.min(display_points, axis=0)
+        max_x, _ = np.max(display_points, axis=0)
         offset = (cursor_x - float(min_x), -float(min_y))
         placements[piece.name] = offset
         cursor_x += float(max_x - min_x) + gap
@@ -143,6 +151,18 @@ def visualize_pattern(
             linewidth=1.5,
             color=piece_color,
         )
+
+        if piece.cut_boundary:
+            cut_boundary = np.asarray(piece.cut_boundary, dtype=float)
+            cut_boundary += np.array([offset_x, offset_y])
+            axis.plot(
+                cut_boundary[:, 0],
+                cut_boundary[:, 1],
+                linewidth=1.2,
+                linestyle="--",
+                color=piece_color,
+                alpha=0.9,
+            )
 
         for edge, points in zip(piece.boundary, edge_points):
             placed = points + np.array([offset_x, offset_y])
@@ -190,8 +210,13 @@ def visualize_pattern(
                         fontsize=6,
                     )
 
-        piece_top = float(np.min(placed_outline[:, 1]))
-        piece_center = float((np.min(placed_outline[:, 0]) + np.max(placed_outline[:, 0])) / 2)
+        placed_display_points = display_bounds[piece.name] + np.array(
+            [offset_x, offset_y]
+        )
+        piece_top = float(np.min(placed_display_points[:, 1]))
+        piece_center = float(
+            (np.min(placed_display_points[:, 0]) + np.max(placed_display_points[:, 0])) / 2
+        )
         axis.annotate(
             piece.name,
             (piece_center, piece_top),
@@ -221,6 +246,15 @@ def visualize_pattern(
             f"Unsewn openings: {opening_text}",
             fontsize=7,
             wrap=True,
+        )
+
+    if any(piece.cut_boundary for piece in pattern.pieces):
+        figure.text(
+            0.99,
+            0.01,
+            "Solid: stitch line  |  Dashed: cutting line",
+            fontsize=7,
+            ha="right",
         )
 
     destination = Path(save_path).expanduser()
