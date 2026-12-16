@@ -32,7 +32,9 @@ photographs. It must not be treated as a measured sewing pattern.
 
 ## 2. Create the Blender layout scene
 
-Run this with Blender's own Python interpreter from the `backend` directory:
+Run this with Blender's own Python interpreter from the `backend` directory.
+The importer supports Blender 3.4's legacy OBJ importer and EEVEE engine, as
+well as the newer Blender 4.x OBJ importer and EEVEE Next engine.
 
 ```bash
 blender --background --python app/blender/import_pattern_geometry.py -- \
