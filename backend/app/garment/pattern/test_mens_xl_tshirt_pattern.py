@@ -1,4 +1,4 @@
-"""Tests for measurement-driven men's XL T-shirt bodice geometry."""
+"""Tests for measurement-driven men's XL T-shirt pattern geometry."""
 
 import unittest
 from math import hypot
@@ -159,7 +159,6 @@ class MensXLTShirtPatternTests(unittest.TestCase):
                 "sleeve_hem",
             },
         )
-
 
     def test_sleeve_cap_matches_front_and_back_bodice_armholes(self) -> None:
         sleeve = self.pieces["sleeve"]
