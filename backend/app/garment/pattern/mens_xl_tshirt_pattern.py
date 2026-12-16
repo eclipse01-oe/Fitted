@@ -7,6 +7,13 @@ references when laying out the fabric.
 
 This first construction stage produces stitch-line geometry only. Seam
 allowances remain in the source measurement profile and are not added here.
+The armhole curves are provisional cubic approximations because the profile
+does not contain measured armhole contours or sleeve-cap lengths. They must be
+checked against the generated sleeve before the pattern is treated as final.
+The approximate neckline circumference in the profile is retained as source
+data but is not forced onto curves defined by the supplied neckline width and
+front/back depths.
+
 Sleeve pieces are deliberately outside this builder.
 """
 
