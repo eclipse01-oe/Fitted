@@ -123,6 +123,49 @@ def reset_scene() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def configure_render_engine(scene: bpy.types.Scene) -> str:
+    """Choose the best real-time engine available in this Blender version."""
+    available = {
+        item.identifier
+        for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    }
+    for engine in ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE", "BLENDER_WORKBENCH"):
+        if engine in available:
+            scene.render.engine = engine
+            return engine
+    raise RuntimeError(
+        "No supported render engine found. Available engines: "
+        + ", ".join(sorted(available))
+    )
+
+
+def import_obj_compat(path: Path) -> list[bpy.types.Object]:
+    """Import OBJ files using the operator available in Blender 3.x or 4.x."""
+    if not path.is_file():
+        raise FileNotFoundError(f"OBJ not found: {path}")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.wm.obj_import(filepath=str(path))
+    else:
+        try:
+            bpy.ops.import_scene.obj(filepath=str(path))
+        except AttributeError as exc:
+            try:
+                bpy.ops.preferences.addon_enable(module="io_scene_obj")
+                bpy.ops.import_scene.obj(filepath=str(path))
+            except Exception as enable_error:
+                raise RuntimeError(
+                    "This Blender version requires the legacy OBJ importer. "
+                    "Enable the bundled 'io_scene_obj' add-on, then rerun."
+                ) from enable_error
+
+    imported = list(bpy.context.selected_objects)
+    if not imported:
+        raise RuntimeError(f"Blender imported no objects from '{path}'.")
+    return imported
+
+
 def make_collection(name: str) -> bpy.types.Collection:
     collection = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(collection)
@@ -276,13 +319,7 @@ def import_mannequin_reference(
     x_offset: float,
     collection: bpy.types.Collection,
 ) -> None:
-    if not path.is_file():
-        raise FileNotFoundError(f"Mannequin OBJ not found: {path}")
-
-    bpy.ops.wm.obj_import(filepath=str(path))
-    imported = list(bpy.context.selected_objects)
-    if not imported:
-        raise RuntimeError(f"Blender imported no objects from '{path}'.")
+    imported = import_obj_compat(path)
 
     bpy.context.view_layer.update()
     world_x = [
@@ -342,6 +379,7 @@ def configure_top_down_camera(
     camera_data = bpy.data.cameras.new("FITTED_Layout_Camera")
     camera_data.type = "ORTHO"
     camera_data.ortho_scale = span * 1.18
+    camera_data.clip_end = max(100.0, span * 10.0)
     camera = bpy.data.objects.new("FITTED_Layout_Camera", camera_data)
     scene.collection.objects.link(camera)
     camera.location = (center_x, center_y, max_z + span * 2.5)
@@ -377,7 +415,8 @@ def main() -> None:
 
     reset_scene()
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    render_engine = configure_render_engine(scene)
+    print(f"Using Blender render engine: {render_engine}")
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.length_unit = "METERS"
 
