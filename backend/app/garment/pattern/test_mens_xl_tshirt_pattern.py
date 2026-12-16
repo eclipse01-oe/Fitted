@@ -76,7 +76,7 @@ class MensXLTShirtPatternTests(unittest.TestCase):
         self.assertAlmostEqual(back["neckline_control"][1] / 2, 2.5)
 
     def test_defines_shoulder_and_side_seams_and_keeps_neck_and_hems_open(self) -> None:
-        self.assertEqual(len(self.pattern.seams), 6)
+        self.assertEqual(len(self.pattern.seams), 4)
         self.assertEqual(
             {seam.name for seam in self.pattern.seams},
             {
