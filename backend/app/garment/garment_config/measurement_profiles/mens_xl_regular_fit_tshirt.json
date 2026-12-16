@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "profile": {
+    "id": "mens_xl_regular_fit_tshirt",
+    "name": "Men's XL Regular-Fit T-Shirt",
+    "description": "Simulated men's XL regular-fit short-sleeve crew-neck T-shirt baseline for measurement-driven pattern construction.",
+    "garment_type": "short_sleeve_tshirt",
+    "size_label": "XL",
+    "fit": "regular",
+    "unit": "cm",
+    "measurement_basis": "simulated_baseline"
+  },
+  "body_measurements": {
+    "height": 180,
+    "neck_circumference": 43,
+    "chest_circumference": 110,
+    "waist_circumference": 100,
+    "hip_circumference": 106,
+    "shoulder_width": 48,
+    "back_width": 42,
+    "armhole_depth": 25,
+    "upper_arm_circumference": 36,
+    "elbow_circumference": 29,
+    "wrist_circumference": 18,
+    "front_torso_length": 46,
+    "back_torso_length": 47,
+    "shoulder_to_elbow": 36,
+    "shoulder_to_wrist": 62
+  },
+  "finished_garment_measurements": {
+    "chest_flat_width": 59,
+    "chest_circumference": 118,
+    "waist_flat_width": 57,
+    "waist_circumference": 114,
+    "hem_flat_width": 58,
+    "hem_circumference": 116,
+    "shoulder_width": 50,
+    "front_body_length": 74,
+    "back_body_length": 76,
+    "armhole_depth": 26,
+    "side_seam_length": 49,
+    "shoulder_slope": 3,
+    "neck_opening_width": 19.5,
+    "front_neck_depth": 9,
+    "back_neck_depth": 2.5,
+    "finished_neck_ribbing_width": 2.2,
+    "approximate_neckline_circumference": 56,
+    "upper_sleeve_flat_width": 23,
+    "upper_sleeve_circumference": 46,
+    "sleeve_opening_flat_width": 19,
+    "sleeve_opening_circumference": 38,
+    "sleeve_length": 24
+  },
+  "pattern_measurements": {
+    "ease": {
+      "chest": 8,
+      "waist": 14,
+      "hem_or_hip": 10,
+      "shoulder": 2,
+      "upper_arm": 10
+    },
+    "seam_allowances": {
+      "shoulder": 1,
+      "side_seam": 1,
+      "armhole": 1,
+      "neckline": 1,
+      "sleeve_underarm": 1,
+      "sleeve_hem": 2,
+      "bottom_hem": 2.5
+    }
+  },
+  "notes": [
+    "This is a simulated baseline profile, not a commercial sizing standard.",
+    "Body measurements, finished-garment measurements, ease, and seam allowances are stored separately and must not be treated as interchangeable values.",
+    "Flat widths describe one side of the garment laid flat; circumference values describe the complete garment measurement.",
+    "Sleeve-cap height is intentionally not specified because the earlier proposed values conflict and require resolution before pattern construction.",
+    "The 49 cm side-seam length is retained as an independent finished-garment measurement; it must not be inferred by subtracting armhole depth from body length."
+  ]
+}
