@@ -152,7 +152,17 @@ def _build_bodice_piece(
         right_armhole_control_1[1],
     )
 
+    def midpoint(
+        point_a: tuple[float, float],
+        point_b: tuple[float, float],
+    ) -> tuple[float, float]:
+        return (
+            (point_a[0] + point_b[0]) / 2,
+            (point_a[1] + point_b[1]) / 2,
+        )
+
     # The perimeter is ordered continuously from the right hem corner.
+    # Each side seam remains one polyline edge, with the waist as a vertex.
     boundary = (
         PatternEdge(
             name="hem",
@@ -160,14 +170,15 @@ def _build_bodice_piece(
             end=left_hem,
         ),
         PatternEdge(
-            name="left_side_lower",
+            name="left_side_seam",
             start=left_hem,
-            end=left_waist,
-        ),
-        PatternEdge(
-            name="left_side_upper",
-            start=left_waist,
             end=left_underarm,
+            curve_type="polyline",
+            control_points=(
+                midpoint(left_hem, left_waist),
+                left_waist,
+                midpoint(left_waist, left_underarm),
+            ),
         ),
         PatternEdge(
             name="left_armhole",
@@ -207,14 +218,15 @@ def _build_bodice_piece(
             ),
         ),
         PatternEdge(
-            name="right_side_upper",
+            name="right_side_seam",
             start=right_underarm,
-            end=right_waist,
-        ),
-        PatternEdge(
-            name="right_side_lower",
-            start=right_waist,
             end=right_hem,
+            curve_type="polyline",
+            control_points=(
+                midpoint(right_underarm, right_waist),
+                right_waist,
+                midpoint(right_waist, right_hem),
+            ),
         ),
     )
 
@@ -391,27 +403,15 @@ def build_mens_xl_regular_fit_tshirt_pattern(
             reverse_b=True,
         ),
         PatternSeam(
-            "left_side_upper",
-            ref("front_bodice", "left_side_upper"),
-            ref("back_bodice", "left_side_upper"),
+            "left_side_seam",
+            ref("front_bodice", "left_side_seam"),
+            ref("back_bodice", "left_side_seam"),
             reverse_b=True,
         ),
         PatternSeam(
-            "left_side_lower",
-            ref("front_bodice", "left_side_lower"),
-            ref("back_bodice", "left_side_lower"),
-            reverse_b=True,
-        ),
-        PatternSeam(
-            "right_side_upper",
-            ref("front_bodice", "right_side_upper"),
-            ref("back_bodice", "right_side_upper"),
-            reverse_b=True,
-        ),
-        PatternSeam(
-            "right_side_lower",
-            ref("front_bodice", "right_side_lower"),
-            ref("back_bodice", "right_side_lower"),
+            "right_side_seam",
+            ref("front_bodice", "right_side_seam"),
+            ref("back_bodice", "right_side_seam"),
             reverse_b=True,
         ),
     )
