@@ -133,7 +133,11 @@ def import_obj(path: str, name: str) -> "bpy.types.Object":
     bpy.ops.object.select_all(action="DESELECT")
 
     if bpy.app.version >= (4, 0, 0):
-        bpy.ops.wm.obj_import(filepath=str(obj_path))
+        bpy.ops.wm.obj_import(
+            filepath=str(obj_path),
+            forward_axis="NEGATIVE_Z",
+            up_axis="Y",
+        )
     else:
         try:
             bpy.ops.import_scene.obj(filepath=str(obj_path))
@@ -265,6 +269,8 @@ def export_obj(garment: "bpy.types.Object", output_path: str) -> None:
             filepath=str(destination),
             check_existing=False,
             export_selected_objects=True,
+            forward_axis="NEGATIVE_Z",
+            up_axis="Y",
         )
     else:
         try:
