@@ -216,7 +216,7 @@ def build_panel(
         raise ValueError(f"Pattern piece '{piece['name']}' has insufficient stitch edges.")
 
     polygon: list[tuple[float, float]] = []
-    edge_ranges: dict[str, tuple[int, int]] = {}
+    edge_xy: dict[str, list[tuple[float, float]]] = {}
     previous_edge_end: tuple[float, float] | None = None
 
     for edge in ordered_edges:
@@ -237,20 +237,19 @@ def build_panel(
                     f"before '{edge['name']}' (gap={gap:.3f} mm)."
                 )
 
-        start_index = len(polygon)
         polygon.extend(points[:-1])
-        edge_ranges[edge["name"]] = (start_index, count)
+        edge_xy[edge["name"]] = points
         previous_edge_end = points[-1]
 
     if len(polygon) < 3:
         raise ValueError(f"Pattern piece '{piece['name']}' has fewer than three boundary vertices.")
 
     first = polygon[0]
-    last_edge = ordered_edges[-1]
-    final_point = last_edge["points"][-1]
-    if mirror_x:
-        final_point = [-float(final_point[0]), float(final_point[1])]
-    if math.hypot(first[0] - float(final_point[0]), first[1] - float(final_point[1])) > 1.5:
+    final_point = previous_edge_end
+    if final_point is None or math.hypot(
+        first[0] - final_point[0],
+        first[1] - final_point[1],
+    ) > 1.5:
         raise ValueError(f"Stitch boundary for '{piece['name']}' is not closed.")
 
     panel_verts = []
@@ -262,22 +261,57 @@ def build_panel(
 
     bm.faces.new(panel_verts)
 
-    edge_verts = {}
-    for edge_name, (start_index, count) in edge_ranges.items():
-        indices = [
-            (start_index + offset) % len(panel_verts)
-            for offset in range(count)
-        ]
-        edge_verts[edge_name] = [panel_verts[index] for index in indices]
-
     return {
         "name": panel_name,
         "source_piece": piece["name"],
         "panel_id": panel_id,
         "polygon": polygon,
-        "edge_verts": edge_verts,
+        "edge_xy": edge_xy,
+        "edge_verts": {},
         "mirror_x": mirror_x,
     }
+
+
+def rebuild_panel_edge_vertices(
+    bm: bmesh.types.BMesh,
+    panels: dict[str, dict[str, Any]],
+    xy_layer: Any,
+    panel_layer: Any,
+) -> None:
+    """Rebind stitch-edge vertices after BMesh topology operations.
+
+    Some BMesh operators invalidate Python BMVert wrappers. Reconstruct the
+    seam references from the persistent per-vertex panel and pattern-XY data
+    layers after triangulation/subdivision rather than retaining stale handles.
+    """
+    bm.verts.index_update()
+
+    for panel in panels.values():
+        panel_vertices = [
+            vertex for vertex in bm.verts
+            if vertex[panel_layer] == panel["panel_id"]
+        ]
+        coordinate_map: dict[tuple[float, float], bmesh.types.BMVert] = {}
+        for vertex in panel_vertices:
+            xy = vertex[xy_layer]
+            key = (round(float(xy.x), 3), round(float(xy.y), 3))
+            coordinate_map[key] = vertex
+
+        rebound_edges = {}
+        for edge_name, points in panel["edge_xy"].items():
+            edge_vertices = []
+            for x_mm, y_mm in points:
+                key = (round(float(x_mm), 3), round(float(y_mm), 3))
+                vertex = coordinate_map.get(key)
+                if vertex is None:
+                    raise RuntimeError(
+                        f"Could not rebind stitch vertex '{panel['name']}.{edge_name}' "
+                        f"at pattern coordinate {key} mm after mesh subdivision."
+                    )
+                edge_vertices.append(vertex)
+            rebound_edges[edge_name] = edge_vertices
+
+        panel["edge_verts"] = rebound_edges
 
 
 def horizontal_bounds(
@@ -1000,7 +1034,12 @@ def main() -> None:
                 use_grid_fill=True,
             )
 
-    bm.verts.index_update()
+    rebuild_panel_edge_vertices(
+        bm,
+        panels,
+        xy_layer,
+        panel_layer,
+    )
 
     # Place the two bodice panels on opposite mannequin surfaces.
     for vertex in bm.verts:
