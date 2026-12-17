@@ -125,11 +125,11 @@ def calibrated_references():
         ),
         ViewScaleReference(
             view="front",
-            start_landmark="armpit_l",
-            end_landmark="armpit_r",
-            physical_length=320.0,
+            start_landmark="collar_center_inner",
+            end_landmark="hem_center",
+            physical_length=770.0,
             unit="mm",
-            label="front underarm width",
+            label="front centre-neckline-to-hem length",
         ),
         ViewScaleReference(
             view="back",
@@ -141,11 +141,11 @@ def calibrated_references():
         ),
         ViewScaleReference(
             view="back",
-            start_landmark="armpit_l",
-            end_landmark="armpit_r",
-            physical_length=320.0,
+            start_landmark="collar_center_inner",
+            end_landmark="hem_center",
+            physical_length=770.0,
             unit="mm",
-            label="back underarm width",
+            label="back centre-neckline-to-hem length",
         ),
     )
 
@@ -173,6 +173,26 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 self.references[:2],
             )
 
+    def test_rejects_collinear_scale_references(self):
+        collinear = (
+            self.references[0],
+            ViewScaleReference(
+                "front", "armpit_l", "armpit_r", 320.0, "mm",
+                "front underarm width",
+            ),
+            self.references[2],
+            ViewScaleReference(
+                "back", "armpit_l", "armpit_r", 320.0, "mm",
+                "back underarm width",
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "non-parallel"):
+            ImageGuidedPatternBridge().build_document(
+                self.reconstruction,
+                self.construction,
+                collinear,
+            )
+
     def test_rejects_inconsistent_reference_scales(self):
         inconsistent = (
             ViewScaleReference(
@@ -180,8 +200,8 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 "front shoulder width",
             ),
             ViewScaleReference(
-                "front", "armpit_l", "armpit_r", 160.0, "mm",
-                "front underarm width",
+                "front", "collar_center_inner", "hem_center", 385.0, "mm",
+                "front centre-neckline-to-hem length",
             ),
             *self.references[2:],
         )
