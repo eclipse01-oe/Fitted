@@ -190,7 +190,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 "back underarm width",
             ),
         )
-        with self.assertRaisesRegex(ValueError, "non-parallel"):
+        with self.assertRaisesRegex(ValueError, "missing vertical"):
             ImageGuidedPatternBridge().build_document(
                 self.reconstruction,
                 self.construction,
