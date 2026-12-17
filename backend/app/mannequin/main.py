@@ -99,12 +99,14 @@ class Measurement_service:
 
         full_measurement = self.measurements.all_measurements()
 
-        blender_render = self.render.create_mesh(
-            pred_cam_t=self.camera_translation,
-            pred_vertices=self.vertices
+        # The saved OBJ is used as a physical Blender mannequin. Keep it in
+        # metres and exclude the camera translation used by the image renderer.
+        physical_mannequin = self.render.create_physical_mesh(
+            pred_vertices=self.vertices,
+            height_cm=self.height,
         )
 
-        print("=======Saving Mannequin obj======= \n")
+        print("=======Saving Physical Mannequin obj======= \n")
         blender_file = f"blender/{self.uuid}.obj"
         mannequine_obj = load_image(blender_file)
         mannequine_obj.parent.mkdir(
@@ -112,18 +114,20 @@ class Measurement_service:
             exist_ok=True,
         )
 
-        pred_obj = blender_render.export(file_type="obj").encode("utf-8")
+        pred_obj = physical_mannequin.export(file_type="obj").encode("utf-8")
 
         mannequine_obj.write_bytes(
             pred_obj
         )
 
         self.storage.upload_image(
-            image=blender_render,
+            image=physical_mannequin,
             storage_path=blender_file,
             content_type="text/plain",
         )
 
+        # Keep the image-rendering path unchanged: its camera translation is
+        # required to place the HMR2 mesh in the render camera's view.
         digital_mannequin = self.render.render_mannequin(
             pred_vertices=self.vertices,
             pred_cam_t=self.camera_translation,
@@ -189,9 +193,8 @@ class Measurement_service:
             storage_path=metadata_file,
         )
 
-
         return {
             "measurement": full_measurement,
             "mannequin": mannequin_image,
             "mannequin_uuid": str(self.uuid),
-            }
+        }
