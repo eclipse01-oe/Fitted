@@ -102,7 +102,8 @@ onto the 3D mannequin.
 The export reports physical lengths for every configured sewing-edge pair.
 A pair passes when its relative length difference is within the configured
 15% default tolerance. The document records each result and sets
-`sewing_validation.assembly_ready` only when all pairs pass.
+`sewing_validation.sewing_ready` only when all pairs pass. This is a seam-length
+compatibility result, not proof that 3D placement or cloth simulation is ready.
 
 Inferred armholes, sleeve-cap curves, and any inferred neckline sections remain
 listed in `inferred_edges`. A passing length check does not prove that an
