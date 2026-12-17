@@ -401,8 +401,7 @@ def validate_mannequin_mesh(
             "The mannequin OBJ does not match the physical geometry in the "
             "metadata. It may still contain HMR2 camera translation or belong "
             "to another UUID. Regenerate it with:\n"
-            "  python -m app.mannequin.export_physical_mesh "
-            "python -m app.mannequin.export_physical_mesh --uuid <metadata-uuid>"
+            "  python -m app.mannequin.export_physical_mesh --uuid <metadata-uuid>"
         )
 
 
