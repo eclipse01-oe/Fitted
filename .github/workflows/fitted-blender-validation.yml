@@ -22,9 +22,8 @@ concurrency:
 
 jobs:
   geometry-and-blender:
-    timeout-minutes: 20
-  geometry-and-blender:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - name: Check out FITTED and its HMR2 submodule
         uses: actions/checkout@v4
