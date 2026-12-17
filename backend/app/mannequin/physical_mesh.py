@@ -16,8 +16,9 @@ def create_physical_mannequin_mesh(
     """Convert HMR2 model-space geometry into FITTED's physical body space.
 
     The input vertices are not camera translated. The returned mesh uses
-    metres, Y as its vertical axis, and the existing 180-degree X rotation
-    used by FITTED's mannequin convention.
+    metres, Y as its vertical axis, and the existing 180-degree X rotation:
+    the head is at maximum Y and the feet are at minimum Y. The original
+    HMR2 model origin is preserved.
     """
     vertices = np.asarray(vertices, dtype=np.float64)
     faces = np.asarray(faces, dtype=np.int64)
