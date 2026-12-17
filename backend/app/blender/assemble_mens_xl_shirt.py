@@ -878,7 +878,9 @@ def map_sleeve_vertices(
         cap_position = interpolate_vector(cap_3d_profile, u_global)
 
         t = max(0.0, min(1.0, (y_mm - cap_y) / max(cuff_y - cap_y, 1e-6)))
-        angle = 2.0 * math.pi * u_local
+        # The pattern centreline (u=0.5) is the top of the sleeve;
+        # both underarm edges (u=0 and u=1) meet beneath the arm.
+        angle = 2.0 * math.pi * u_local - math.pi / 2.0
         radial = front * math.cos(angle) + up * math.sin(angle)
         radius = upper_radius + (cuff_radius - upper_radius) * t
         center = shoulder + axis * (sleeve_length * t)
