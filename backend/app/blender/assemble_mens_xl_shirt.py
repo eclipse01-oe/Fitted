@@ -829,6 +829,7 @@ def export_obj(
     if bpy.app.version >= (4, 0, 0):
         bpy.ops.wm.obj_export(
             filepath=str(path),
+            check_existing=False,
             export_selected_objects=True,
             apply_modifiers=apply_modifiers,
         )
@@ -836,6 +837,7 @@ def export_obj(
         try:
             bpy.ops.export_scene.obj(
                 filepath=str(path),
+                check_existing=False,
                 use_selection=True,
                 use_mesh_modifiers=apply_modifiers,
             )
