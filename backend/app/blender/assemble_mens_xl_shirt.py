@@ -493,8 +493,47 @@ class BodySurface:
         if self.bvh is None:
             raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
 
+        neck_indices = segmentation.get("neck", [])
+        neck_vertices = [
+            physical_vertices[index]
+            for index in neck_indices
+            if index < len(physical_vertices)
+            and abs(physical_vertices[index].y - self.neck_y) <= 0.035
+        ]
+        if len(neck_vertices) < 4:
+            raise ValueError(
+                "Not enough neck segmentation vertices near the HMR2 neck joint "
+                "to place the shoulder seams."
+            )
+
+        self.neck_side_points = {}
+        for side in ("left", "right"):
+            extreme_x = (
+                min(vertex.x for vertex in neck_vertices)
+                if side == "right"
+                else max(vertex.x for vertex in neck_vertices)
+            )
+            side_vertices = [
+                vertex for vertex in neck_vertices
+                if abs(vertex.x - extreme_x) <= 0.012
+            ]
+            anchor = sum(side_vertices, Vector()) / len(side_vertices)
+            self.neck_side_points[side] = self._surface_anchor(anchor)
+
+        self.shoulder_surface_points = {
+            side: self._surface_anchor(joints[f"{side}_shoulder"])
+            for side in ("left", "right")
+        }
+
         self.front_origin_z = max(vertex.z for vertex in physical_vertices) + 2.0
         self.back_origin_z = min(vertex.z for vertex in physical_vertices) - 2.0
+
+    def _surface_anchor(self, point: Vector) -> Vector:
+        nearest = self.bvh.find_nearest(point)
+        if nearest is None or nearest[0] is None:
+            raise RuntimeError("Could not find the mannequin surface near an anatomical anchor.")
+        location, normal, _face_index, _distance = nearest
+        return location + normal * self.clearance
 
     def _build_profile(self) -> list[tuple[float, float, float, float]]:
         min_y = min(vertex.y for vertex in self.profile_vertices)
@@ -639,6 +678,30 @@ def orient_edge_pair(
     direct = vector_distance(edge_a[0].co, edge_b[0].co) + vector_distance(edge_a[-1].co, edge_b[-1].co)
     reverse = vector_distance(edge_a[0].co, edge_b[-1].co) + vector_distance(edge_a[-1].co, edge_b[0].co)
     return list(reversed(edge_b)) if reverse < direct else edge_b
+
+
+def place_shoulder_seam(
+    front_edge: list[bmesh.types.BMVert],
+    back_edge: list[bmesh.types.BMVert],
+    *,
+    xy_layer: Any,
+    neck_anchor: Vector,
+    shoulder_anchor: Vector,
+) -> None:
+    """Place both shoulder seam edges on one continuous top-shoulder path."""
+    pattern_x = [
+        abs(float(vertex[xy_layer].x))
+        for vertex in front_edge
+    ]
+    min_x = min(pattern_x)
+    max_x = max(pattern_x)
+    span = max(max_x - min_x, 1e-6)
+
+    for edge in (front_edge, back_edge):
+        for vertex in edge:
+            x_mm = abs(float(vertex[xy_layer].x))
+            factor = max(0.0, min(1.0, (x_mm - min_x) / span))
+            vertex.co = neck_anchor.lerp(shoulder_anchor, factor)
 
 
 def align_body_seams(
@@ -951,14 +1014,18 @@ def main() -> None:
     # The shoulder and side seams are one physical line on the mannequin.
     # Align their two pattern edges before creating the sewing springs.
     pinned_vertices = []
-    for edge_name in ("left_shoulder", "right_shoulder"):
-        aligned = align_body_seams(
-            panels["front_bodice"]["edge_verts"][edge_name],
-            panels["back_bodice"]["edge_verts"][edge_name],
-            "shoulder",
+    for side, edge_name in (("left", "left_shoulder"), ("right", "right_shoulder")):
+        front_shoulder = panels["front_bodice"]["edge_verts"][edge_name]
+        back_shoulder = panels["back_bodice"]["edge_verts"][edge_name]
+        place_shoulder_seam(
+            front_shoulder,
+            back_shoulder,
+            xy_layer=xy_layer,
+            neck_anchor=body_surface.neck_side_points[side],
+            shoulder_anchor=body_surface.shoulder_surface_points[side],
         )
-        pinned_vertices.extend(panels["front_bodice"]["edge_verts"][edge_name])
-        pinned_vertices.extend(aligned)
+        pinned_vertices.extend(front_shoulder)
+        pinned_vertices.extend(back_shoulder)
 
     for edge_name in ("left_side_seam", "right_side_seam"):
         align_body_seams(
