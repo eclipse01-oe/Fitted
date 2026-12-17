@@ -1,6 +1,7 @@
 """Tests for the calibrated image-to-physical-pattern bridge."""
 
 import unittest
+from types import SimpleNamespace
 
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
@@ -9,9 +10,107 @@ from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import (
     ImageGuidedPatternBridge,
 )
-from app.garment.pattern.test_panel_geometry_reconstruction import (
-    make_reconstruction,
+from app.garment.pattern.reconstruction_types import (
+    GarmentReconstruction,
+    GarmentViewReconstruction,
+    ReconstructedBoundarySegment,
 )
+
+
+_BASE_LANDMARKS = {
+    "collar_l": (42.0, 10.0),
+    "collar_r": (58.0, 10.0),
+    "collar_inner_edge_anchor_1": (45.0, 14.0),
+    "collar_center_inner": (50.0, 15.0),
+    "collar_inner_edge_anchor_2": (55.0, 14.0),
+    "shoulder_l": (30.0, 20.0),
+    "shoulder_r": (70.0, 20.0),
+    "armpit_l": (34.0, 42.0),
+    "armpit_r": (66.0, 42.0),
+    "side_seam_l_upper": (32.0, 55.0),
+    "side_seam_l_mid": (33.0, 72.0),
+    "side_seam_r_upper": (68.0, 55.0),
+    "side_seam_r_mid": (67.0, 72.0),
+    "hem_l_corner": (37.0, 90.0),
+    "hem_center": (50.0, 92.0),
+    "hem_r_corner": (63.0, 90.0),
+    "sleeve_l_outer_edge_mid": (14.0, 27.0),
+    "sleeve_l_inner_edge": (28.0, 46.0),
+    "cuff_l": (10.0, 45.0),
+    "cuff_l_inner": (22.0, 48.0),
+    "sleeve_r_outer_edge_mid": (86.0, 27.0),
+    "sleeve_r_inner_edge": (72.0, 46.0),
+    "cuff_r": (90.0, 45.0),
+    "cuff_r_inner": (78.0, 48.0),
+}
+
+
+def _make_view(view, scale, offset):
+    landmarks = {
+        name: (
+            point[0] * scale + offset[0],
+            point[1] * scale + offset[1],
+        )
+        for name, point in _BASE_LANDMARKS.items()
+    }
+    silhouette_pairs = (
+        ("shoulder_l", "sleeve_l_outer_edge_mid"),
+        ("sleeve_l_outer_edge_mid", "cuff_l"),
+        ("cuff_l", "cuff_l_inner"),
+        ("shoulder_r", "sleeve_r_outer_edge_mid"),
+        ("sleeve_r_outer_edge_mid", "cuff_r"),
+        ("cuff_r", "cuff_r_inner"),
+        ("hem_l_corner", "hem_center"),
+        ("hem_center", "hem_r_corner"),
+    )
+    segments = tuple(
+        ReconstructedBoundarySegment(
+            start_landmark=start,
+            end_landmark=end,
+            connection="line",
+            contour_index=0,
+            points=(landmarks[start], landmarks[end]),
+            max_deviation_px=0.0,
+            geometry_source="silhouette",
+        )
+        for start, end in silhouette_pairs
+    )
+    return GarmentViewReconstruction(
+        view=view,
+        silhouette_contours=(
+            (
+                (0.0, 0.0),
+                (150.0 * scale, 0.0),
+                (150.0 * scale, 150.0 * scale),
+                (0.0, 150.0 * scale),
+            ),
+        ),
+        silhouette_hole_contours=(),
+        landmarks=landmarks,
+        regions=(),
+        construction_junctions={
+            "armpit_l": landmarks["armpit_l"],
+            "armpit_r": landmarks["armpit_r"],
+        },
+        landmark_contour_projections={},
+        original_shape=(150, 150),
+        processed_shape=(150, 150),
+        coordinate_scale=(1.0, 1.0),
+        outer_boundary_segments=segments,
+    )
+
+
+def _make_reconstruction():
+    return GarmentReconstruction(
+        garment_id="image-bridge-test",
+        profile_name="short_sleeve_shirt",
+        # The bridge tests geometry and does not need real image payloads.
+        source_images=SimpleNamespace(front=b"", back=b""),
+        views={
+            "front": _make_view("front", 1.0, (0.0, 0.0)),
+            "back": _make_view("back", 1.05, (4.0, 3.0)),
+        },
+    )
 
 
 def calibrated_references():
@@ -53,7 +152,7 @@ def calibrated_references():
 
 class ImageGuidedPatternBridgeTests(unittest.TestCase):
     def setUp(self):
-        self.reconstruction = make_reconstruction()
+        self.reconstruction = _make_reconstruction()
         self.construction = SHORT_SLEEVE_SHIRT_CONSTRUCTION
         self.references = calibrated_references()
         self.document = ImageGuidedPatternBridge().build_document(
