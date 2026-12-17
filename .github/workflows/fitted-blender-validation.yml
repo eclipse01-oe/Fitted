@@ -41,7 +41,13 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install --yes blender
+          sudo apt-get install --yes \
+            blender \
+            libegl1 \
+            libegl-mesa0 \
+            libgl1 \
+            libgl1-mesa-dri \
+            libgles2
 
       - name: Install geometry-test dependencies
         working-directory: backend
@@ -76,12 +82,12 @@ jobs:
       - name: Build and render the pushed image-guided pattern in Blender
         working-directory: backend
         run: |
-          blender --background \
+          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
             --python app/blender/import_pattern_geometry.py -- \
             --pattern image/test/pattern_geometry/calibrated_pattern_geometry.json \
             --output image/test/pattern_geometry/calibrated_pattern_layout.blend \
             --render image/test/pattern_geometry/calibrated_pattern_layout.png
-          blender --background image/test/pattern_geometry/calibrated_pattern_layout.blend \
+          LIBGL_ALWAYS_SOFTWARE=1 blender --background image/test/pattern_geometry/calibrated_pattern_layout.blend \
             --python-expr 'import bpy; pieces=[obj for obj in bpy.data.objects if obj.get("pattern_piece")]; guides=[obj for obj in bpy.data.objects if obj.get("sewing_seam")]; scene=bpy.context.scene; assert len(pieces)==4, "Expected 4 pattern meshes"; assert all(obj.type=="MESH" and len(obj.data.polygons)>0 for obj in pieces), "A pattern piece has no mesh faces"; assert scene.get("physical_scale_status")=="affine_estimated", "Unexpected physical scale status"; assert scene.get("sewing_seam_count")==10, "Expected 10 sewing seams"; assert len(guides)>=20, "Expected at least 20 seam guides"; print(f"Validated {len(pieces)} Blender pattern meshes and {len(guides)} seam guides.")'
 
       - name: Build physical mannequin and initial sewn garment
