@@ -220,6 +220,7 @@ existing importer to rotate the sleeve for a readable flat layout.
 
 The XL profile is a simulated baseline. Its centimetre coordinates are
 converted to millimetres for Blender, but the export is marked
-`pattern_unit_conversion`, not physically calibrated. The scene remains a
-flat inspection layout: it does not sew the panels, position them around the
-mannequin, or run cloth simulation.
+`pattern_unit_conversion`, not physically calibrated. The scene produced by
+`import_pattern_geometry.py` remains a flat inspection layout; use
+`assemble_mens_xl_shirt.py` for the physical mannequin placement, sewing, and
+cloth-relaxation prototype.
