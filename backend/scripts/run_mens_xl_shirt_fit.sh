@@ -18,6 +18,7 @@ GARMENT_OUTPUT="image/garments/fitted/mens_xl_shirt.obj"
 if [[ "$SIMULATE" -eq 1 ]]; then
     GARMENT_OUTPUT="image/garments/fitted/mens_xl_shirt_draped.obj"
 fi
+BLEND_OUTPUT="${GARMENT_OUTPUT%.obj}.blend"
 
 if ! command -v blender >/dev/null 2>&1; then
     echo "Blender was not found on PATH. Run this inside the FITTED development container." >&2
@@ -49,8 +50,21 @@ else
     echo "==> Running cloth sewing and relaxation simulation"
 fi
 
+# Remove previous outputs so a failed Blender run cannot accidentally pass
+# validation using an OBJ or scene left over from an earlier run.
+rm -f -- "$GARMENT_OUTPUT" "$BLEND_OUTPUT"
+
 blender "${BLENDER_ARGS[@]}"
 
+if [[ ! -s "$GARMENT_OUTPUT" ]]; then
+    echo "Blender did not create the expected garment OBJ: $GARMENT_OUTPUT" >&2
+    exit 1
+fi
+
+if [[ ! -s "$BLEND_OUTPUT" ]]; then
+    echo "Blender did not create the expected Blender scene: $BLEND_OUTPUT" >&2
+    exit 1
+fi
 
 echo "==> Validating the exported garment OBJ"
 python scripts/validate_mens_xl_shirt_obj.py --obj "$GARMENT_OUTPUT"
