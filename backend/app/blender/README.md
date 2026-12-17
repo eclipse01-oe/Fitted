@@ -11,7 +11,7 @@ in metres, not the camera-space mesh used by the HMR2 image renderer. Its
 coordinate convention is:
 
 - X: mannequin left/right;
-- Y: vertical, with the head at minimum Y and feet at maximum Y;
+- Y: vertical, with the head at maximum Y and feet at minimum Y;
 - Z: front/back;
 - origin: the original HMR2 model origin is retained;
 - units: metres.
@@ -31,8 +31,9 @@ The command reads `metadata/<uuid>.json` and writes
 bounds, and dimensions for verification.
 
 The Blender drape script uses the same Y-up convention. Its gravity direction
-is positive Y (toward the feet), and its OBJ import/export operators support
-both Blender 3.x and Blender 4.x.
+is negative Y (toward the feet), and its default shoulder pin group is taken
+from maximum Y. Its OBJ import/export operators support both Blender 3.x and
+Blender 4.x.
 
 ## 1. Generate the pattern handoff
 
