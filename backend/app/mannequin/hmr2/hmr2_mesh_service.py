@@ -2,7 +2,7 @@ import numpy as np
 import torch
 import trimesh
 
-from app.utils.scale import height_scale
+from app.mannequin.physical_mesh import create_physical_mannequin_mesh
 from models.hmr2.hmr2.utils.renderer import Renderer
 
 
@@ -55,13 +55,7 @@ class Render:
         pred_vertices: torch.Tensor,
         height_cm: float,
     ) -> trimesh.Trimesh:
-        """Create a metre-scaled mannequin in FITTED's body coordinate space.
-
-        HMR2 vertices are model-space geometry. Camera translation belongs to
-        image rendering and must not be applied to the physical collision mesh.
-        FITTED uses Y as its vertical axis and rotates the HMR2 mesh 180 degrees
-        around X so the head is at minimum Y and the feet at maximum Y.
-        """
+        """Create a metre-scaled mannequin without camera-space translation."""
         vertices = (
             pred_vertices[0]
             .detach()
@@ -69,48 +63,11 @@ class Render:
             .numpy()
         )
 
-        if vertices.ndim != 2 or vertices.shape[1] != 3 or not len(vertices):
-            raise ValueError("pred_vertices must contain a non-empty (N, 3) mesh.")
-
-        if not np.isfinite(vertices).all():
-            raise ValueError("pred_vertices contains non-finite coordinates.")
-
-        if not np.isfinite(height_cm) or height_cm <= 0:
-            raise ValueError("height_cm must be a positive finite value.")
-
-        # height_scale returns centimetres per HMR2 model unit.
-        # Blender uses metres, so convert the scale factor by 100.
-        metres_per_model_unit = height_scale(vertices, height_cm) / 100.0
-
-        mesh = trimesh.Trimesh(
-            vertices=vertices.copy(),
-            faces=self.renderer.faces.copy(),
-            process=False,
+        return create_physical_mannequin_mesh(
+            vertices=vertices,
+            faces=self.renderer.faces,
+            height_cm=height_cm,
         )
-
-        rotation = trimesh.transformations.rotation_matrix(
-            np.radians(180.0),
-            [1.0, 0.0, 0.0],
-        )
-        mesh.apply_transform(rotation)
-        mesh.apply_scale(metres_per_model_unit)
-
-        expected_height_m = height_cm / 100.0
-        actual_height_m = float(np.ptp(mesh.vertices[:, 1]))
-
-        if not np.isclose(
-            actual_height_m,
-            expected_height_m,
-            rtol=1e-6,
-            atol=1e-8,
-        ):
-            raise RuntimeError(
-                "Physical mannequin height validation failed: "
-                f"expected {expected_height_m:.6f} m, "
-                f"got {actual_height_m:.6f} m."
-            )
-
-        return mesh
 
     @torch.no_grad()
     def render_mesh(
