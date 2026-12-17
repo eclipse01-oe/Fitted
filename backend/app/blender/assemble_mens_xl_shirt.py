@@ -515,12 +515,15 @@ class BodySurface:
 
         world_y = self.pattern_y_to_world(y_mm)
         x_min, x_max = horizontal_bounds(polygon, y_mm)
-        half_width = max((x_max - x_min) / 2.0, 1.0)
+        half_width_mm = max((x_max - x_min) / 2.0, 1.0)
         center_pattern_x = (x_min + x_max) / 2.0
-        across = max(-0.995, min(0.995, (x_mm - center_pattern_x) / half_width))
+        across = max(
+            -0.995,
+            min(0.995, (x_mm - center_pattern_x) / half_width_mm),
+        )
 
-        radius_x, z_front, z_back = self.profile_at(world_y)
-        world_x = self.center_x + radius_x * math.sin(across * math.pi / 2.0)
+        body_radius_x, z_front, z_back = self.profile_at(world_y)
+        world_x = self.center_x + body_radius_x * math.sin(across * math.pi / 2.0)
 
         if front_sign > 0:
             origin = Vector((world_x, world_y, self.front_origin_z))
@@ -530,12 +533,33 @@ class BodySurface:
             direction = Vector((0.0, 0.0, 1.0))
 
         hit = self.bvh.ray_cast(origin, direction, 10.0)
+        # The ray gives us the real body contour. Expand its cross-section
+        # from the body width to the finished pattern width so the generated
+        # shirt preserves its specified chest/waist/hem ease instead of being
+        # collapsed onto the mannequin like a skin-tight body suit.
+        target_radius_x = half_width_mm / 1000.0
+        cross_section_scale = target_radius_x / max(body_radius_x, 0.035)
+        z_center = (z_front + z_back) / 2.0
+
         if hit[0] is not None:
-            point = hit[0].copy()
-            point.z += front_sign * self.clearance
+            body_point = hit[0]
+            point = Vector((
+                self.center_x + (body_point.x - self.center_x) * cross_section_scale,
+                world_y,
+                z_center + (body_point.z - z_center) * cross_section_scale,
+            ))
+            if front_sign > 0:
+                point.z += self.clearance
+            else:
+                point.z -= self.clearance
         else:
             fallback_z = z_front if front_sign > 0 else z_back
-            point = Vector((world_x, world_y, fallback_z + front_sign * self.clearance))
+            point = Vector((
+                self.center_x + (world_x - self.center_x) * cross_section_scale,
+                world_y,
+                z_center + (fallback_z - z_center) * cross_section_scale
+                + front_sign * self.clearance,
+            ))
 
         self.cache[key] = point.copy()
         return point
