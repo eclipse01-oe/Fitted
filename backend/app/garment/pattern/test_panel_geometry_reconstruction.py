@@ -3,11 +3,11 @@
 import unittest
 from dataclasses import replace
 from math import hypot
+from types import SimpleNamespace
 
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
 )
-from app.garment.garment_panel.garment_instance import GarmentImages
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     _polygon_self_intersects,
@@ -115,7 +115,7 @@ def make_reconstruction() -> GarmentReconstruction:
     return GarmentReconstruction(
         garment_id="panel-geometry-test",
         profile_name="short_sleeve_shirt",
-        source_images=GarmentImages(front=b"", back=b""),
+        source_images=SimpleNamespace(front=b"", back=b""),
         views={"front": front, "back": back},
     )
 
