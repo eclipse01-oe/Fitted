@@ -764,7 +764,12 @@ def create_material() -> bpy.types.Material:
     return material
 
 
-def export_obj(obj: bpy.types.Object, path: Path) -> None:
+def export_obj(
+    obj: bpy.types.Object,
+    path: Path,
+    *,
+    apply_modifiers: bool = True,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -773,14 +778,14 @@ def export_obj(obj: bpy.types.Object, path: Path) -> None:
         bpy.ops.wm.obj_export(
             filepath=str(path),
             export_selected_objects=True,
-            apply_modifiers=True,
+            apply_modifiers=apply_modifiers,
         )
     else:
         try:
             bpy.ops.export_scene.obj(
                 filepath=str(path),
                 use_selection=True,
-                use_mesh_modifiers=True,
+                use_mesh_modifiers=apply_modifiers,
             )
         except AttributeError as exc:
             raise RuntimeError(
@@ -1040,7 +1045,14 @@ def main() -> None:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     blend_output.parent.mkdir(parents=True, exist_ok=True)
-    export_obj(garment, output_path)
+    # In validation mode, export the initial sewn pattern surfaces without
+    # evaluating the unbaked cloth modifier. The saved .blend retains the
+    # modifier so the simulation can be started interactively.
+    export_obj(
+        garment,
+        output_path,
+        apply_modifiers=not args.no_simulate,
+    )
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
 
     print("FITTED XL GARMENT ASSEMBLY")
