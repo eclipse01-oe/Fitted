@@ -69,7 +69,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", required=True, help="Final garment OBJ output path.")
     parser.add_argument("--blend-output", help="Optional final Blender scene path.")
     parser.add_argument("--frames", type=int, default=24, help="Cloth relaxation frames.")
-    parser.add_argument("--gravity-scale", type=float, default=0.025, help="Fraction of Earth gravity.")
+    parser.add_argument("--gravity-scale", type=float, default=0.005, help="Gentle relaxation gravity; low by default to preserve the placed pattern dimensions.")
     parser.add_argument("--sewing-force", type=float, default=30.0, help="Blender sewing spring force.")
     parser.add_argument("--collision-distance", type=float, default=0.006, help="Cloth/body clearance in metres.")
     parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
