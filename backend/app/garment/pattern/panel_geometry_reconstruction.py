@@ -460,8 +460,14 @@ class PatternPanelGeometryReconstructor:
             (edge_names["back_outline"], outline_edge),
             (edge_names["front_cuff"], cuff),
             (edge_names["back_cuff"], tuple(reversed(cuff))),
-            (edge_names["front_underarm"], underarm),
-            (edge_names["back_underarm"], tuple(reversed(underarm))),
+            # Keep the front/back observations independent for seam-length
+            # validation. The averaged underarm above closes the preview
+            # outline, but must not be reused as both mating sewing edges.
+            (edge_names["front_underarm"], front_paths["front_underarm"]),
+            (
+                edge_names["back_underarm"],
+                tuple(reversed(back_paths["back_underarm"])),
+            ),
         )
         inferred = (
             edge_names["front_cap"],

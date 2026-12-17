@@ -65,6 +65,10 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_coordinate_calibration -v
 
+      - name: Test independent sleeve seam geometry
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_panel_geometry_reconstruction -v
+
       - name: Test image-guided pattern bridge
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v

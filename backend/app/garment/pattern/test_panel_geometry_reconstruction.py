@@ -1,6 +1,7 @@
 """Tests for closed 2D pattern-piece outline reconstruction."""
 
 import unittest
+from dataclasses import replace
 
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
@@ -98,14 +99,23 @@ def make_view(view: str, scale: float, offset: tuple[float, float]):
 
 
 def make_reconstruction() -> GarmentReconstruction:
+    front = make_view("front", 1.0, (0.0, 0.0))
+    back = make_view("back", 1.05, (4.0, 3.0))
+
+    # Give the back-view underarm midpoint a small independent observation
+    # offset. The six-point sleeve alignment must not erase this local shape
+    # difference, and seam validation must retain it instead of averaging it
+    # away and reporting an automatic zero-percent mismatch.
+    back_landmarks = dict(back.landmarks)
+    inner_x, inner_y = back_landmarks["sleeve_l_inner_edge"]
+    back_landmarks["sleeve_l_inner_edge"] = (inner_x + 2.0, inner_y + 3.0)
+    back = replace(back, landmarks=back_landmarks)
+
     return GarmentReconstruction(
         garment_id="panel-geometry-test",
         profile_name="short_sleeve_shirt",
         source_images=GarmentImages(front=b"", back=b""),
-        views={
-            "front": make_view("front", 1.0, (0.0, 0.0)),
-            "back": make_view("back", 1.05, (4.0, 3.0)),
-        },
+        views={"front": front, "back": back},
     )
 
 
@@ -149,12 +159,17 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             self.piece_map["front_bodice"].inferred_edges,
         )
 
-    def test_sleeve_back_and_front_underarm_edges_are_mating_reversals(self) -> None:
+    def test_sleeve_underarm_keeps_independent_front_and_back_sewing_edges(self) -> None:
         sleeve_edges = self.piece_map["left_sleeve"].edge_map
-        self.assertEqual(
-            sleeve_edges["left_sleeve_back_underarm"],
-            tuple(reversed(sleeve_edges["left_sleeve_front_underarm"])),
+        front_underarm = sleeve_edges["left_sleeve_front_underarm"]
+        back_underarm_reversed = tuple(
+            reversed(sleeve_edges["left_sleeve_back_underarm"])
         )
+
+        # The endpoints mate, but the observed paths must remain independent.
+        self.assertEqual(front_underarm[0], back_underarm_reversed[0])
+        self.assertEqual(front_underarm[-1], back_underarm_reversed[-1])
+        self.assertNotEqual(front_underarm, back_underarm_reversed)
         self.assertEqual(
             sleeve_edges["left_sleeve_back_cuff"],
             tuple(reversed(sleeve_edges["left_sleeve_front_cuff"])),
