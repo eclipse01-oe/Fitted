@@ -1,0 +1,36 @@
+{
+  "references": [
+    {
+      "view": "front",
+      "start_landmark": "shoulder_l",
+      "end_landmark": "shoulder_r",
+      "physical_length": 50.0,
+      "unit": "cm",
+      "label": "Printstar L shoulder width"
+    },
+    {
+      "view": "front",
+      "start_landmark": "collar_center_outer",
+      "end_landmark": "hem_center",
+      "physical_length": 74.0,
+      "unit": "cm",
+      "label": "Printstar L collar attachment to hem"
+    },
+    {
+      "view": "back",
+      "start_landmark": "shoulder_l",
+      "end_landmark": "shoulder_r",
+      "physical_length": 50.0,
+      "unit": "cm",
+      "label": "Printstar L shoulder width"
+    },
+    {
+      "view": "back",
+      "start_landmark": "collar_center_outer",
+      "end_landmark": "hem_center",
+      "physical_length": 74.0,
+      "unit": "cm",
+      "label": "Printstar L collar attachment to hem"
+    }
+  ]
+}
