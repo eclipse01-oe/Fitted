@@ -948,35 +948,49 @@ def export_obj(
     *,
     apply_modifiers: bool = True,
 ) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    if bpy.app.version >= (4, 0, 0):
-        bpy.ops.wm.obj_export(
-            filepath=str(path),
-            check_existing=False,
-            export_selected_objects=True,
-            apply_modifiers=apply_modifiers,
-            forward_axis="NEGATIVE_Z",
-            up_axis="Y",
-        )
-    else:
-        try:
-            bpy.ops.export_scene.obj(
-                filepath=str(path),
-                check_existing=False,
-                use_selection=True,
-                use_mesh_modifiers=apply_modifiers,
-            )
-        except AttributeError:
-            bpy.ops.preferences.addon_enable(module="io_scene_obj")
-            bpy.ops.export_scene.obj(
-                filepath=str(path),
-                use_selection=True,
-                use_mesh_modifiers=apply_modifiers,
-            )
+    """Write an OBJ without Blender's automatic axis conversion.
 
+    FITTED's geometry is already stored in its canonical Y-up coordinate
+    system. Blender's OBJ exporter assumes a Z-up scene and rotates that
+    geometry during export even when an up-axis override is supplied in some
+    contexts. Writing the evaluated mesh directly preserves FITTED's exact
+    metre/Y-up coordinates for downstream measurement and fitting tools.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    evaluated_obj = obj.evaluated_get(depsgraph) if apply_modifiers else None
+    mesh = (
+        evaluated_obj.to_mesh(
+            preserve_all_data_layers=True,
+            depsgraph=depsgraph,
+        )
+        if evaluated_obj is not None
+        else obj.data
+    )
+    matrix_world = (
+        evaluated_obj.matrix_world
+        if evaluated_obj is not None
+        else obj.matrix_world
+    )
+
+    try:
+        with path.open("w", encoding="utf-8", newline="\\n") as output:
+            output.write("# FITTED OBJ - metres, Y-up, world-space coordinates\\n")
+            output.write(f"o {obj.name}\\n")
+
+            for vertex in mesh.vertices:
+                point = matrix_world @ vertex.co
+                output.write(
+                    f"v {point.x:.9f} {point.y:.9f} {point.z:.9f}\\n"
+                )
+
+            for polygon in mesh.polygons:
+                indices = " ".join(str(index + 1) for index in polygon.vertices)
+                output.write(f"f {indices}\\n")
+    finally:
+        if evaluated_obj is not None:
+            evaluated_obj.to_mesh_clear()
 
 def main() -> None:
     args = parse_args()
