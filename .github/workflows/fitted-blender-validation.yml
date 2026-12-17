@@ -6,6 +6,7 @@ on:
       - dev
     paths:
       - "backend/app/mannequin/**"
+      - "backend/app/garment/**"
       - "backend/app/blender/**"
       - "backend/scripts/run_mens_xl_shirt_fit.sh"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
@@ -53,6 +54,10 @@ jobs:
       - name: Test physical mannequin conversion
         working-directory: backend
         run: python -m unittest app.mannequin.test_physical_mesh -v
+
+      - name: Test calibrated image-guided pattern bridge
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
 
       - name: Build physical mannequin and initial sewn garment
         working-directory: backend
