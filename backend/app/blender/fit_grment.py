@@ -259,33 +259,37 @@ def bake_and_apply(
     bpy.ops.object.modifier_apply(modifier="Cloth")
 
 
-def export_obj(garment: "bpy.types.Object", output_path: str) -> None:
+def export_obj(
+    garment: "bpy.types.Object",
+    output_path: str,
+) -> None:
+    """Write the Y-up garment geometry without exporter axis conversion."""
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
 
-    activate_only(garment)
-    if bpy.app.version >= (4, 0, 0):
-        bpy.ops.wm.obj_export(
-            filepath=str(destination),
-            check_existing=False,
-            export_selected_objects=True,
-            forward_axis="NEGATIVE_Z",
-            up_axis="Y",
-        )
-    else:
-        try:
-            bpy.ops.export_scene.obj(
-                filepath=str(destination),
-                check_existing=False,
-                use_selection=True,
-            )
-        except AttributeError:
-            bpy.ops.preferences.addon_enable(module="io_scene_obj")
-            bpy.ops.export_scene.obj(
-                filepath=str(destination),
-                use_selection=True,
-            )
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated_obj = garment.evaluated_get(depsgraph)
+    mesh = evaluated_obj.to_mesh(
+        preserve_all_data_layers=True,
+        depsgraph=depsgraph,
+    )
 
+    try:
+        with destination.open("w", encoding="utf-8", newline="\\n") as output:
+            output.write("# FITTED OBJ - metres, Y-up, world-space coordinates\\n")
+            output.write(f"o {garment.name}\\n")
+
+            for vertex in mesh.vertices:
+                point = evaluated_obj.matrix_world @ vertex.co
+                output.write(
+                    f"v {point.x:.9f} {point.y:.9f} {point.z:.9f}\\n"
+                )
+
+            for polygon in mesh.polygons:
+                indices = " ".join(str(index + 1) for index in polygon.vertices)
+                output.write(f"f {indices}\\n")
+    finally:
+        evaluated_obj.to_mesh_clear()
 
 def clean_mesh(
     obj: "bpy.types.Object",
