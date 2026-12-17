@@ -45,3 +45,7 @@ else
 fi
 
 blender "${BLENDER_ARGS[@]}"
+
+
+echo "==> Validating the exported garment OBJ"
+python scripts/validate_mens_xl_shirt_obj.py
