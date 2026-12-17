@@ -258,7 +258,12 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         checks = self.document["sewing_validation"]["checks"]
         self.assertEqual(len(checks), len(self.construction.seams))
         self.assertTrue(self.document["sewing_validation"]["all_seams_compatible"])
-        self.assertTrue(self.document["sewing_validation"]["sewing_ready"])
+        self.assertTrue(self.document["sewing_validation"]["length_compatibility_passed"])
+        self.assertFalse(self.document["sewing_validation"]["sewing_ready"])
+        self.assertEqual(
+            self.document["sewing_validation"]["readiness_status"],
+            "not_verified",
+        )
         for check in checks:
             self.assertGreater(check["length_a_mm"], 0.0)
             self.assertGreater(check["length_b_mm"], 0.0)
