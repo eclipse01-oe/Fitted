@@ -432,7 +432,7 @@ class ImageGuidedPatternBridge:
             "sewing_validation": {
                 "tolerance": self.seam_length_tolerance,
                 "all_seams_compatible": all_seams_compatible,
-                "assembly_ready": all_seams_compatible,
+                "sewing_ready": all_seams_compatible,
                 "checks": seam_checks,
             },
             "inferred_edge_count": inferred_edge_count,
