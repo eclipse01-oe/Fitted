@@ -122,14 +122,16 @@ piece's custom properties. Prefer generating millimetre JSON through
 `CoordinateCalibrationReport` whose front and back estimates both have
 `calibrated` status.
 
-## Current boundary of this handoff
+## Scope of the two Blender handoffs
 
-The Blender script creates and saves the panel meshes for inspection. It does
-not sew them, place them around the mannequin, or run cloth simulation. Those
-operations require physical garment scale and a 3D placement of the panels
-around the body. The existing `fit_grment.py` script expects an already
-fitted 3D garment OBJ; this handoff does not pretend a flat 2D pattern is that
-input.
+`import_pattern_geometry.py` remains a flat 2D pattern-layout preview. It
+does not sew panels or place them on a mannequin.
+
+For the measurement-driven men's XL prototype, use
+`assemble_mens_xl_shirt.py`. It creates the initial 3D panel placement,
+connects the sewing edges, and can run the cloth relaxation. The separate
+`fit_grment.py` script remains a relaxation stage for a garment OBJ that has
+already been fitted and placed in 3D by another process.
 
 ## Assemble and drape the measurement-driven XL T-shirt
 
