@@ -977,6 +977,12 @@ def main() -> None:
         seam_gap_report.append((f"{panel_a}.{edge_a} <-> {panel_b}.{edge_b}", mean_gap, max_gap))
         sewing_edge_count += connect_sewing_spring(bm, vertices_a, vertices_b)
 
+    # The right sleeve is mirrored in pattern space, so recalculate
+    # face winding after all panel transforms before cloth simulation.
+    bmesh.ops.recalc_face_normals(
+        bm,
+        faces=list(bm.faces),
+    )
     bm.normal_update()
     bm.verts.index_update()
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
