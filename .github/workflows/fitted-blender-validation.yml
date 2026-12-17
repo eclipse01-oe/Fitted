@@ -84,12 +84,15 @@ jobs:
               raise SystemExit("Garment mesh contains non-finite vertices.")
 
           extents = mesh.extents
-          if not (0.35 < extents[0] < 1.5):
+          # FITTED's Blender/OBJ handoff is Y-up. The bodice must retain
+          # its long torso dimension on Y, rather than silently exporting
+          # a Z-up mesh that happens to have plausible overall dimensions.
+          if not (0.55 < extents[0] < 1.1):
               raise SystemExit(f"Unexpected garment X extent: {extents[0]:.4f} m")
-          if not (0.35 < extents[1] < 1.5):
-              raise SystemExit(f"Unexpected garment Y extent: {extents[1]:.4f} m")
-          if not (0.10 < extents[2] < 1.0):
-              raise SystemExit(f"Unexpected garment Z extent: {extents[2]:.4f} m")
+          if not (0.65 < extents[1] < 1.1):
+              raise SystemExit(f"Garment is not vertically oriented or is too short: Y={extents[1]:.4f} m")
+          if not (0.15 < extents[2] < 0.65):
+              raise SystemExit(f"Unexpected garment Z/depth extent: {extents[2]:.4f} m")
 
           print(f"OBJ: {path}")
           print(f"Vertices: {len(mesh.vertices)}")
