@@ -131,6 +131,62 @@ around the body. The existing `fit_grment.py` script expects an already
 fitted 3D garment OBJ; this handoff does not pretend a flat 2D pattern is that
 input.
 
+## Assemble and drape the measurement-driven XL T-shirt
+
+The measurement-driven XL pattern is now connected to a Blender assembly
+script. It builds front and back bodices plus left/right sleeve surfaces,
+places the bodices against the physical mannequin, matches the sleeve caps to
+the armholes, and creates Blender cloth sewing springs for the shoulder,
+side, armhole, and sleeve-underarm seams.
+
+First, make sure the physical mannequin OBJ has been generated from the saved
+HMR2 metadata. This does not rerun HMR2 inference:
+
+```bash
+python -m app.mannequin.export_physical_mesh \
+  --uuid bfe753a7-b5a4-438f-8517-48309030677c
+```
+
+Then build the initial sewn garment scene without running cloth simulation:
+
+```bash
+blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
+  --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
+  --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
+  --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
+  --segments models/hmr2/data/smpl_vert_seg.json \
+  --output image/garments/fitted/mens_xl_shirt.obj \
+  --no-simulate
+```
+
+This writes the initial 3D garment OBJ and a Blender scene. The terminal
+reports each initial seam gap. Inspect the saved `mens_xl_shirt.blend` before
+running the simulation. The scene retains the cloth modifier and sewing
+springs.
+
+After the initial placement and seam report are acceptable, run the same
+command without `--no-simulate` to run the cloth relaxation and export the
+draped garment:
+
+```bash
+blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
+  --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
+  --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
+  --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
+  --segments models/hmr2/data/smpl_vert_seg.json \
+  --output image/garments/fitted/mens_xl_shirt.obj
+```
+
+The script keeps the pattern's millimetre dimensions and converts the assembled
+surface to metres. The mannequin uses Y as vertical, with the head at maximum
+Y; cloth gravity points toward negative Y. The shirt's shoulder seams are
+pinned during relaxation.
+
+The current XL profile is explicitly a simulated baseline, not a commercially
+validated size chart or a physically calibrated source garment. The resulting
+3D fit is therefore a prototype fit for checking construction, placement,
+sewing, collision, and visual drape—not a claim of production sizing accuracy.
+
 ## Measurement-driven XL T-shirt pattern
 
 The measurement-driven pattern generator produces physical coordinates in the
