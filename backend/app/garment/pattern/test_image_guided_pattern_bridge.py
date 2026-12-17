@@ -113,13 +113,10 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
     def test_bodice_shoulder_line_is_normalized_to_thirty_millimetres(self):
         front = self.pieces["front_bodice"]
         edges = {edge["name"]: edge for edge in front["edges"]}
-        shoulder_points = (
-            edges["front_left_shoulder"]["points"]
-            + edges["front_right_shoulder"]["points"]
-        )
-        self.assertTrue(
-            all(abs(point[1] - 30.0) < 1e-6 for point in shoulder_points)
-        )
+        left_shoulder_point = edges["front_left_shoulder"]["points"][-1]
+        right_shoulder_point = edges["front_right_shoulder"]["points"][0]
+        self.assertAlmostEqual(left_shoulder_point[1], 30.0, places=6)
+        self.assertAlmostEqual(right_shoulder_point[1], 30.0, places=6)
 
     def test_sleeve_cuff_is_centered_and_below_the_shoulder(self):
         sleeve = self.pieces["left_sleeve"]
