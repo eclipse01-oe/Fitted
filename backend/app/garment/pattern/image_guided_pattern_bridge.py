@@ -36,6 +36,25 @@ def _polyline_length(points: tuple[Point2D, ...]) -> float:
     )
 
 
+def _distance(first: Point2D, second: Point2D) -> float:
+    return hypot(second[0] - first[0], second[1] - first[1])
+
+
+def _measurement_value_mm(
+    measurements: dict[str, Any] | None,
+    name: str,
+) -> float | None:
+    if not measurements or name not in measurements:
+        return None
+    item = measurements[name]
+    value = item.get("value_mm") if isinstance(item, dict) else item
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Measurement '{name}' must contain a numeric value_mm.")
+    if not isfinite(float(value)) or float(value) <= 0:
+        raise ValueError(f"Measurement '{name}' must be positive and finite.")
+    return float(value)
+
+
 def _require_landmarks(
     landmarks: dict[str, Point2D],
     names: tuple[str, ...],
@@ -214,6 +233,7 @@ class ImageGuidedPatternBridge:
         *,
         calibration_tolerance: float = 0.05,
         seam_length_tolerance: float = 0.15,
+        measurement_tolerance: float = 0.15,
     ) -> None:
         if (
             not isfinite(seam_length_tolerance)
@@ -225,7 +245,15 @@ class ImageGuidedPatternBridge:
         self.calibrator = FrontBackCoordinateCalibrator(
             consistency_tolerance=calibration_tolerance
         )
+        if (
+            not isfinite(measurement_tolerance)
+            or not 0 <= measurement_tolerance < 1
+        ):
+            raise ValueError(
+                "measurement_tolerance must be finite and between 0 and 1."
+            )
         self.seam_length_tolerance = seam_length_tolerance
+        self.measurement_tolerance = measurement_tolerance
         self.panel_reconstructor = PatternPanelGeometryReconstructor()
 
     def _validate_reference_direction_diversity(
@@ -268,6 +296,8 @@ class ImageGuidedPatternBridge:
         reconstruction: GarmentReconstruction,
         construction: GarmentConstruction,
         references: tuple[ViewScaleReference, ...],
+        *,
+        measurements_mm: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Build a physical-scale document and report every sewing-edge pair.
 
@@ -315,6 +345,7 @@ class ImageGuidedPatternBridge:
             for edge in construction.edges
         }
         transformed_edges: dict[str, tuple[Point2D, ...]] = {}
+        transformed_landmarks_by_piece: dict[str, dict[str, Point2D]] = {}
         piece_documents = []
 
         for geometry in geometries:
@@ -337,6 +368,13 @@ class ImageGuidedPatternBridge:
                 )
 
             outline = [list(transform(point)) for point in geometry.outline]
+            landmark_view_name = (
+                "front" if geometry.kind == "sleeve" else geometry.source_views[0]
+            )
+            source_landmarks = reconstruction.views[landmark_view_name].geometry_landmarks
+            transformed_landmarks_by_piece[geometry.piece_name] = {
+                name: transform(point) for name, point in source_landmarks.items()
+            }
             edge_documents = []
             for edge_name, points in geometry.edges:
                 definition = edge_definitions.get(edge_name)
@@ -347,12 +385,42 @@ class ImageGuidedPatternBridge:
                     )
                 physical_points = tuple(transform(point) for point in points)
                 transformed_edges[edge_name] = physical_points
+                is_inferred = edge_name in geometry.inferred_edges
+                landmark_confidences = reconstruction.views[
+                    definition.source_view
+                ].landmark_confidences
+                endpoint_scores = [
+                    landmark_confidences[name]
+                    for name in definition.landmark_path
+                    if name in landmark_confidences
+                ]
                 edge_documents.append(
                     {
                         "name": edge_name,
                         "role": definition.role,
                         "points": [list(point) for point in physical_points],
-                        "inferred": edge_name in geometry.inferred_edges,
+                        "inferred": is_inferred,
+                        "provenance": {
+                            "type": "inferred" if is_inferred else "observed",
+                            "declared_geometry_source": definition.geometry_source,
+                            "source_view": definition.source_view,
+                            "confidence": {
+                                "score": (
+                                    min(endpoint_scores)
+                                    if endpoint_scores and not is_inferred
+                                    else None
+                                ),
+                                "status": (
+                                    "endpoint_landmark_confidence"
+                                    if endpoint_scores and not is_inferred
+                                    else "unscored"
+                                ),
+                                "note": (
+                                    "Endpoint detector confidence is not a calibrated "
+                                    "probability that the complete edge geometry is correct."
+                                ),
+                            },
+                        },
                     }
                 )
 
@@ -432,6 +500,107 @@ class ImageGuidedPatternBridge:
             for geometry in geometries
         )
 
+        measurement_checks: list[dict[str, Any]] = []
+
+        def add_measurement_check(
+            measurement_name: str,
+            observed_mm: float,
+            feature_name: str,
+        ) -> None:
+            expected_mm = _measurement_value_mm(measurements_mm, measurement_name)
+            if expected_mm is None:
+                return
+            relative_difference = abs(observed_mm - expected_mm) / expected_mm
+            measurement_checks.append({
+                "name": feature_name,
+                "measurement_name": measurement_name,
+                "measured_mm": expected_mm,
+                "observed_mm": observed_mm,
+                "relative_difference": relative_difference,
+                "status": (
+                    "within_tolerance"
+                    if relative_difference <= self.measurement_tolerance
+                    else "mismatch"
+                ),
+            })
+
+        # Compare dimensions not used to set the affine scale against the
+        # resulting physical geometry. Scale-reference dimensions (shoulder
+        # width/body length) are still checked as a consistency safeguard.
+        for view_name, piece_name in (
+            ("front", "front_bodice"),
+            ("back", "back_bodice"),
+        ):
+            points = transformed_landmarks_by_piece.get(piece_name, {})
+            if "shoulder_l" in points and "shoulder_r" in points:
+                add_measurement_check(
+                    "shoulder_width",
+                    _distance(points["shoulder_l"], points["shoulder_r"]),
+                    f"{view_name}_shoulder_width",
+                )
+            collar_name = (
+                "collar_center_outer"
+                if "collar_center_outer" in points
+                else "collar_center_inner"
+            )
+            if collar_name in points and "hem_center" in points:
+                add_measurement_check(
+                    "body_length",
+                    _distance(points[collar_name], points["hem_center"]),
+                    f"{view_name}_body_length",
+                )
+            if "armpit_l" in points and "armpit_r" in points:
+                add_measurement_check(
+                    "flat_chest_width",
+                    _distance(points["armpit_l"], points["armpit_r"]),
+                    f"{view_name}_underarm_width",
+                )
+
+        for side, piece_name in (
+            ("left", "left_sleeve"),
+            ("right", "right_sleeve"),
+        ):
+            points = transformed_landmarks_by_piece.get(piece_name, {})
+            shoulder_name = "shoulder_l" if side == "left" else "shoulder_r"
+            cuff_name = "cuff_l" if side == "left" else "cuff_r"
+            cuff_inner_name = "cuff_l_inner" if side == "left" else "cuff_r_inner"
+            if all(name in points for name in (
+                shoulder_name, cuff_name, cuff_inner_name
+            )):
+                cuff_center = (
+                    (points[cuff_name][0] + points[cuff_inner_name][0]) / 2.0,
+                    (points[cuff_name][1] + points[cuff_inner_name][1]) / 2.0,
+                )
+                add_measurement_check(
+                    "sleeve_length",
+                    _distance(points[shoulder_name], cuff_center),
+                    f"{side}_shoulder_to_cuff_chord",
+                )
+
+        measurement_status = (
+            "not_evaluated"
+            if not measurement_checks
+            else (
+                "passed"
+                if all(item["status"] == "within_tolerance" for item in measurement_checks)
+                else "review_required"
+            )
+        )
+        measurement_validation = {
+            "tolerance": self.measurement_tolerance,
+            "status": measurement_status,
+            "all_checked_dimensions_compatible": (
+                measurement_status == "passed"
+            ),
+            "checks": measurement_checks,
+            "note": (
+                "Flat chest width is checked against the detected underarm span; "
+                "sleeve length is checked as the shoulder-to-cuff straight-line chord. "
+                "These are profile-level approximations, not a substitute for a "
+                "verified pattern measurement."
+            ),
+        }
+
         return {
             "schema_version": 1,
             "profile_name": reconstruction.profile_name,
@@ -483,14 +652,34 @@ class ImageGuidedPatternBridge:
             "sewing_validation": {
                 "tolerance": self.seam_length_tolerance,
                 "all_seams_compatible": all_seams_compatible,
-                "sewing_ready": all_seams_compatible,
+                "length_compatibility_passed": all_seams_compatible,
+                "sewing_ready": False,
+                "readiness_status": "not_verified",
+                "readiness_reasons": [
+                    "Edge-length compatibility does not verify seam shape, sewing topology, "
+                    "allowances, fabric behavior, or a sewn 3D assembly."
+                ],
                 "checks": seam_checks,
+            },
+            "measurement_validation": measurement_validation,
+            "geometry_provenance": {
+                "observed_edge_count": sum(
+                    len(geometry.edges) - len(geometry.inferred_edges)
+                    for geometry in geometries
+                ),
+                "inferred_edge_count": inferred_edge_count,
+                "confidence_policy": (
+                    "Raw detector confidence is reported only for observed edge endpoints. "
+                    "It is not a calibrated probability of complete edge accuracy. "
+                    "Construction-inferred curves remain unscored and explicitly identified."
+                ),
             },
             "inferred_edge_count": inferred_edge_count,
             "requires_visual_review": (
                 inferred_edge_count > 0
                 or not all_seams_compatible
                 or not calibration.is_calibrated
+                or measurement_status != "passed"
             ),
         }
 

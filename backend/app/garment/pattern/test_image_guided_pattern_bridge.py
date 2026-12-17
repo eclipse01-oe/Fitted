@@ -265,6 +265,44 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.assertGreaterEqual(check["relative_difference"], 0.0)
             self.assertEqual(check["status"], "within_tolerance")
 
+    def test_measurement_constraints_are_checked_against_image_geometry(self):
+        measurements = {
+            name: {"value_mm": 1000.0}
+            for name in (
+                "flat_chest_width",
+                "body_length",
+                "shoulder_width",
+                "sleeve_length",
+            )
+        }
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm=measurements,
+        )
+        self.assertEqual(document["measurement_validation"]["status"], "review_required")
+        self.assertGreaterEqual(len(document["measurement_validation"]["checks"]), 4)
+        self.assertTrue(
+            any(
+                item["status"] == "mismatch"
+                for item in document["measurement_validation"]["checks"]
+            )
+        )
+
+    def test_edge_provenance_is_explicit_and_inferred_edges_are_unscored(self):
+        edges = [
+            edge
+            for piece in self.document["pieces"]
+            for edge in piece["edges"]
+        ]
+        self.assertTrue(edges)
+        self.assertTrue(all("provenance" in edge for edge in edges))
+        inferred = next(edge for edge in edges if edge["inferred"])
+        self.assertEqual(inferred["provenance"]["type"], "inferred")
+        self.assertIsNone(inferred["provenance"]["confidence"]["score"])
+        self.assertEqual(inferred["provenance"]["confidence"]["status"], "unscored")
+
     def test_inferred_geometry_is_disclosed(self):
         self.assertGreater(self.document["inferred_edge_count"], 0)
         self.assertTrue(self.document["requires_visual_review"])

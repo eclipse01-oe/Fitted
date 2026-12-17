@@ -226,8 +226,9 @@ def main() -> None:
         )
     print(
         "Sewing edge lengths compatible:",
-        sewing["sewing_ready"],
+        sewing["length_compatibility_passed"],
     )
+    print("Sewing readiness: NOT VERIFIED")
     if document["requires_visual_review"]:
         print(
             "Visual review is required: inferred curves and/or seam "

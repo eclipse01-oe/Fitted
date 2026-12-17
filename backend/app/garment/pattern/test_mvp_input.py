@@ -1,0 +1,154 @@
+"""Tests for the versioned MVP input contract and normalization."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from app.garment.pattern.mvp_input import (
+    MVPInputValidationError,
+    normalize_mvp_manifest,
+)
+
+
+_CAPTURE = {
+    "garment_laid_flat": True,
+    "not_stretched": True,
+    "no_major_folds": True,
+    "whole_garment_visible": True,
+    "camera_perpendicular": True,
+    "no_overlap_or_occlusion": True,
+}
+
+
+def _manifest(front: str, back: str) -> dict:
+    return {
+        "schema_version": 1,
+        "garment_id": "fixture-shirt",
+        "profile_name": "short_sleeve_shirt",
+        "images": {
+            "front": {"path": front, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
+            "back": {"path": back, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
+        },
+        "measurements": {
+            "body": [
+                {"name": "chest_circumference", "value": 100, "unit": "cm", "source": "tape_measure"}
+            ],
+            "finished_garment": [
+                {"name": "pit_to_pit", "value": 55, "unit": "cm", "source": "tape_measure"},
+                {"name": "body_length", "value": 72, "unit": "cm", "source": "tape_measure"},
+                {"name": "shoulder_width", "value": 48, "unit": "cm", "source": "tape_measure"},
+                {"name": "sleeve_length", "value": 21, "unit": "cm", "source": "tape_measure"},
+            ],
+            "pattern": [
+                {"name": "front_chest_width", "value": 27.5, "unit": "cm", "source": "pattern_measurement"}
+            ],
+        },
+        "scale_references": [
+            {
+                "view": view,
+                "start_landmark": "shoulder_l",
+                "end_landmark": "shoulder_r",
+                "measurement_name": "shoulder_width",
+                "physical_axis": "horizontal",
+            }
+            for view in ("front", "back")
+        ] + [
+            {
+                "view": view,
+                "start_landmark": "collar_center_outer",
+                "end_landmark": "hem_center",
+                "measurement_name": "body_length",
+                "physical_axis": "vertical",
+            }
+            for view in ("front", "back")
+        ],
+    }
+
+
+class MVPInputTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.directory = Path(self.temporary.name)
+        self.front = self.directory / "front.png"
+        self.back = self.directory / "back.png"
+        Image.new("RGB", (1000, 1400), "white").save(self.front)
+        Image.new("RGB", (1000, 1400), "white").save(self.back)
+        self.manifest = self.directory / "input.json"
+        self.document = _manifest("front.png", "back.png")
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def _write(self) -> None:
+        self.manifest.write_text(json.dumps(self.document), encoding="utf-8")
+
+    def test_normalizes_units_and_keeps_measurement_categories_separate(self):
+        self._write()
+        normalized = normalize_mvp_manifest(self.manifest)
+        self.assertEqual(
+            normalized.measurements["finished_garment"]["flat_chest_width"]["value_mm"],
+            550.0,
+        )
+        self.assertEqual(
+            normalized.measurements["body"]["chest_circumference"]["value_mm"],
+            1000.0,
+        )
+        self.assertEqual(
+            normalized.measurements["pattern"]["front_chest_width"]["value_mm"],
+            275.0,
+        )
+        self.assertEqual(len(normalized.scale_references), 4)
+        self.assertTrue(normalized.to_document()["validation"]["can_reconstruct"])
+
+    def test_body_measurement_cannot_replace_finished_garment_measurement(self):
+        self.document["measurements"]["finished_garment"] = [
+            item for item in self.document["measurements"]["finished_garment"]
+            if item["name"] != "body_length"
+        ]
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "finished_garment.*body_length"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_rejects_catalog_or_worn_images_for_mvp(self):
+        self.document["images"]["front"]["source_type"] = "product_catalog"
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "source_type must be 'flat_lay'"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_rejects_missing_capture_attestation(self):
+        self.document["images"]["back"]["capture"]["camera_perpendicular"] = False
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "camera_perpendicular must be true"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_rejects_size_chart_values_as_physical_scale(self):
+        self.document["measurements"]["finished_garment"][0]["source"] = "size_chart"
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "direct tape measurement"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_rejects_an_image_below_minimum_resolution(self):
+        Image.new("RGB", (500, 900), "white").save(self.front)
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "minimum is 640x640"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_requires_two_axes_for_both_views(self):
+        self.document["scale_references"] = self.document["scale_references"][:3]
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "vertical physical reference for the back"):
+            normalize_mvp_manifest(self.manifest)
+
+    def test_rejects_invalid_unit(self):
+        self.document["measurements"]["finished_garment"][0]["unit"] = "yards"
+        self._write()
+        with self.assertRaisesRegex(MVPInputValidationError, "unit must be one of"):
+            normalize_mvp_manifest(self.manifest)
+
+
+if __name__ == "__main__":
+    unittest.main()

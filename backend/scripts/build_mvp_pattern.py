@@ -1,0 +1,149 @@
+"""Build the supported MVP 2D pattern from a validated flat-lay manifest.
+
+The old build_image_guided_pattern.py command remains available for
+diagnostic/product-image experiments. This command is the MVP entry point.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from app.config.settings import root_path
+from app.garment.landmark.landmark_service import GarmentLandmarkService
+from app.garment.main import CreateGarment
+from app.garment.pattern.coordinate_calibration import ViewScaleReference
+from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
+from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from app.garment.pattern.mvp_input import normalize_mvp_manifest
+
+
+DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
+
+
+def _save(document: dict[str, Any], output_path: Path) -> Path:
+    destination = output_path.expanduser().resolve()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_suffix(destination.suffix + ".tmp")
+    temporary.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temporary.replace(destination)
+    return destination
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Validate flat-lay images and measurements, then build the MVP 2D pattern."
+    )
+    parser.add_argument("--input", required=True, type=Path, help="MVP input manifest JSON.")
+    parser.add_argument("--output", required=True, type=Path, help="Output pattern JSON.")
+    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--max-width", type=int, default=1600)
+    parser.add_argument("--debug-output-dir", type=Path)
+    args = parser.parse_args()
+
+    normalized = normalize_mvp_manifest(args.input)
+    if args.max_width <= 0:
+        raise ValueError("--max-width must be positive.")
+    if not args.model.expanduser().is_file():
+        raise FileNotFoundError(f"GarmentIQ model not found: {args.model}")
+
+    references = tuple(
+        ViewScaleReference(
+            view=item["view"],
+            start_landmark=item["start_landmark"],
+            end_landmark=item["end_landmark"],
+            physical_length=item["physical_length_mm"],
+            unit="mm",
+            label=item["label"],
+            physical_axis=item["physical_axis"],
+            physical_direction=item["physical_direction"],
+        )
+        for item in normalized.scale_references
+    )
+
+    landmark_service = GarmentLandmarkService(
+        model_path=args.model.expanduser().resolve(),
+        device=args.device,
+    )
+    creator = CreateGarment(
+        landmark_service=landmark_service,
+        output_dir=args.debug_output_dir,
+        max_width=args.max_width,
+    )
+    garment = creator.create(
+        front_image=normalized.images["front"]["path"],
+        back_image=normalized.images["back"]["path"],
+        profile_name=normalized.profile_name,
+    )
+    reconstruction = ImageGuidedGarmentReconstructor().reconstruct(garment)
+
+    construction = garment.profile.construction
+    if construction is None:
+        raise ValueError(f"Profile {garment.profile.name!r} has no physical pattern construction.")
+
+    finished_measurements = normalized.measurements["finished_garment"]
+    document = ImageGuidedPatternBridge().build_document(
+        reconstruction,
+        construction,
+        references,
+        measurements_mm=finished_measurements,
+    )
+    document["mvp_input"] = normalized.to_document()
+    measurement_validation = document.get("measurement_validation", {})
+    sewing_validation = document["sewing_validation"]
+    document["pipeline_readiness"] = {
+        "input": "ready",
+        "two_dimensional_pattern": (
+            "review_required"
+            if document["requires_visual_review"]
+            or measurement_validation.get("status") != "passed"
+            else "ready_for_review_signoff"
+        ),
+        "length_compatibility": (
+            "passed" if sewing_validation["length_compatibility_passed"] else "review_required"
+        ),
+        "three_dimensional_fitting": "blocked_until_pattern_review_signoff",
+        "can_start_3d_fitting": False,
+        "reasons": [
+            "The image-guided geometry contains inferred edges or unverified physical calibration."
+            if document["requires_visual_review"] else "",
+            "A human must approve the 2D panel outlines and seam paths before 3D fitting.",
+            "Length compatibility alone is not proof of a sewable 3D garment.",
+        ],
+    }
+    document["pipeline_readiness"]["reasons"] = [
+        reason for reason in document["pipeline_readiness"]["reasons"] if reason
+    ]
+
+    output = _save(document, args.output)
+    print("FITTED MVP PATTERN")
+    print("Garment:", garment.id)
+    print("Profile:", garment.profile.name)
+    print("Output:", output)
+    print("Input validation: READY")
+    print("Physical scale:", document["physical_scale"]["status"])
+    print("Pattern pieces:", len(document["pieces"]))
+    print("Inferred edges:", document["inferred_edge_count"])
+    print(
+        "Measurement constraints:",
+        measurement_validation.get("status", "not_evaluated"),
+    )
+    for check in measurement_validation.get("checks", []):
+        print(
+            f"  {check['name']}: {check['status']} "
+            f"(measured={check['measured_mm']:.1f} mm, "
+            f"image={check['observed_mm']:.1f} mm, "
+            f"difference={check['relative_difference']:.1%})"
+        )
+    print(
+        "Seam length compatibility:",
+        "PASS" if sewing_validation["length_compatibility_passed"] else "REVIEW REQUIRED",
+    )
+    print("Sewing readiness: NOT VERIFIED")
+    print("3D fitting: BLOCKED until the 2D pattern is reviewed and approved.")
+
+
+if __name__ == "__main__":
+    main()

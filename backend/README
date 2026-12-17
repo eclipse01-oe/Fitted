@@ -460,3 +460,28 @@ Review the licences and terms for FITTED, HMR2, SMPL, pretrained checkpoints, da
 **Maintainer checklist:** Add the current Google Drive share link for `hmr2-logs.tar.gz`; publish approved download locations and checksums for FITTED-specific model weights; confirm the exact SMPL file(s) and path required by the active HMR2 configuration; and keep this README in sync when model assets, dependencies, or runtime commands change.
 
 And, remember to ask the maintainer for the necessary .env variables.
+
+
+## MVP flat-lay garment reconstruction
+
+The MVP input contract, measurement normalization rules, flat-lay capture
+requirements, provenance model, readiness gates and run commands are documented
+in [docs/MVP_RECONSTRUCTION_SPEC.md](docs/MVP_RECONSTRUCTION_SPEC.md).
+
+The developer-facing JSON Schema is
+[schemas/fitted-mvp-input-v1.schema.json](schemas/fitted-mvp-input-v1.schema.json).
+Use [references/mvp-short-sleeve-shirt-input.example.json](references/mvp-short-sleeve-shirt-input.example.json)
+as a template, replacing the image paths and every example measurement with
+direct measurements of the exact garment in those images.
+
+From the backend directory:
+
+```bash
+python scripts/validate_mvp_input.py --input references/my-shirt-mvp-input.json
+python scripts/build_mvp_pattern.py \
+  --input references/my-shirt-mvp-input.json \
+  --output image/test/mvp/my-shirt-pattern.json
+```
+
+The existing build_image_guided_pattern.py command remains for diagnostic
+product-image experiments; it is not the MVP entry point.

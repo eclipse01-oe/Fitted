@@ -1,5 +1,12 @@
 # Image-guided 2D pattern export
 
+> **MVP entry point:** this file documents the retained image-guided bridge and
+> legacy diagnostic workflow. The supported MVP now validates flat-lay inputs
+> and direct finished-garment measurements through
+> `scripts/validate_mvp_input.py` and `scripts/build_mvp_pattern.py`.
+> See `docs/MVP_RECONSTRUCTION_SPEC.md` for the versioned input contract.
+> The Printstar worn-product-photo fixture remains diagnostic-only.
+
 The image-guided bridge reconstructs four shirt panels from front/back views,
 then maps their image geometry into millimetres using a per-view 2D affine
 transform.
@@ -95,10 +102,10 @@ independently validated physical pattern.
 
 The export reports physical lengths for every configured sewing-edge pair.
 A pair passes when its relative length difference is within the configured
-15% tolerance. This checks length compatibility only; it does not prove that
-an inferred curve has the correct shape or that 3D placement or cloth
-simulation is ready. Inferred edges remain identified and visual review is
-required.
+15% tolerance. The export records this as length compatibility only and never
+sets sewing readiness to true. It does not prove that an inferred curve has
+the correct shape or that 3D placement or cloth simulation is ready. Inferred
+edges remain identified and visual review is required.
 
 The current image-guided document is a 2D pattern representation. It is not
 yet an input to the separate simulated men's XL assembler, and it does not
