@@ -141,42 +141,32 @@ places the bodices against the physical mannequin, matches the sleeve caps to
 the armholes, and creates Blender cloth sewing springs for the shoulder,
 side, armhole, and sleeve-underarm seams.
 
-First, make sure the physical mannequin OBJ has been generated from the saved
-HMR2 metadata. This does not rerun HMR2 inference:
+From the `backend` directory, use the one-command runner. Its default
+mode runs the Python tests, regenerates the physical mannequin OBJ from the
+saved metadata, and builds the initial sewn garment scene without running
+cloth simulation:
 
 ```bash
-python -m app.mannequin.export_physical_mesh \
-  --uuid bfe753a7-b5a4-438f-8517-48309030677c
+bash scripts/run_mens_xl_shirt_fit.sh
 ```
 
-Then build the initial sewn garment scene without running cloth simulation:
-
-```bash
-blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
-  --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
-  --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
-  --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
-  --segments models/hmr2/data/smpl_vert_seg.json \
-  --output image/garments/fitted/mens_xl_shirt.obj \
-  --no-simulate
-```
-
-This writes the initial 3D garment OBJ and a Blender scene. The terminal
-reports each initial seam gap. Inspect the saved `mens_xl_shirt.blend` before
-running the simulation. The scene retains the cloth modifier and sewing
+The Blender terminal output reports each initial seam gap. The runner saves
+`image/garments/fitted/mens_xl_shirt.obj` and
+`image/garments/fitted/mens_xl_shirt.blend`. Inspect the saved Blender scene
+before running the simulation; it retains the cloth modifier and sewing
 springs.
 
-After the initial placement and seam report are acceptable, run the same
-command without `--no-simulate` to run the cloth relaxation and export the
-draped garment:
+Once the initial panel placement and seam report are acceptable, run the
+same workflow with simulation enabled:
 
 ```bash
-blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
-  --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
-  --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
-  --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
-  --segments models/hmr2/data/smpl_vert_seg.json \
-  --output image/garments/fitted/mens_xl_shirt.obj
+bash scripts/run_mens_xl_shirt_fit.sh --simulate
+```
+
+To use another mannequin metadata record, set its UUID:
+
+```bash
+MANNEQUIN_UUID=<metadata-uuid> bash scripts/run_mens_xl_shirt_fit.sh
 ```
 
 The script keeps the pattern's millimetre dimensions and converts the assembled
