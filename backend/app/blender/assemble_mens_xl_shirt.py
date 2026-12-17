@@ -291,22 +291,29 @@ def rebuild_panel_edge_vertices(
             vertex for vertex in bm.verts
             if vertex[panel_layer] == panel["panel_id"]
         ]
-        coordinate_map: dict[tuple[float, float], bmesh.types.BMVert] = {}
-        for vertex in panel_vertices:
-            xy = vertex[xy_layer]
-            key = (round(float(xy.x), 3), round(float(xy.y), 3))
-            coordinate_map[key] = vertex
-
         rebound_edges = {}
         for edge_name, points in panel["edge_xy"].items():
             edge_vertices = []
             for x_mm, y_mm in points:
-                key = (round(float(x_mm), 3), round(float(y_mm), 3))
-                vertex = coordinate_map.get(key)
-                if vertex is None:
+                target_x = float(x_mm)
+                target_y = float(y_mm)
+                vertex = min(
+                    panel_vertices,
+                    key=lambda candidate: (
+                        (float(candidate[xy_layer].x) - target_x) ** 2
+                        + (float(candidate[xy_layer].y) - target_y) ** 2
+                    ),
+                )
+                xy = vertex[xy_layer]
+                nearest_distance = math.hypot(
+                    float(xy.x) - target_x,
+                    float(xy.y) - target_y,
+                )
+                if nearest_distance > 0.05:
                     raise RuntimeError(
                         f"Could not rebind stitch vertex '{panel['name']}.{edge_name}' "
-                        f"at pattern coordinate {key} mm after mesh subdivision."
+                        f"at pattern coordinate ({target_x:.3f}, {target_y:.3f}) mm; "
+                        f"nearest panel vertex is {nearest_distance:.4f} mm away."
                     )
                 edge_vertices.append(vertex)
             rebound_edges[edge_name] = edge_vertices
