@@ -59,6 +59,15 @@ def _manifest(front: str, back: str) -> dict:
         ] + [
             {
                 "view": view,
+                "start_landmark": "armpit_l",
+                "end_landmark": "armpit_r",
+                "measurement_name": "flat_chest_width",
+                "physical_axis": "horizontal",
+            }
+            for view in ("front", "back")
+        ] + [
+            {
+                "view": view,
                 "start_landmark": "collar_center_outer",
                 "end_landmark": "hem_center",
                 "measurement_name": "body_length",
@@ -101,7 +110,7 @@ class MVPInputTests(unittest.TestCase):
             normalized.measurements["pattern"]["front_chest_width"]["value_mm"],
             275.0,
         )
-        self.assertEqual(len(normalized.scale_references), 4)
+        self.assertEqual(len(normalized.scale_references), 6)
         self.assertTrue(normalized.to_document()["validation"]["can_reconstruct"])
 
     def test_body_measurement_cannot_replace_finished_garment_measurement(self):
@@ -138,7 +147,13 @@ class MVPInputTests(unittest.TestCase):
             normalize_mvp_manifest(self.manifest)
 
     def test_requires_two_axes_for_both_views(self):
-        self.document["scale_references"] = self.document["scale_references"][:3]
+        self.document["scale_references"] = [
+            item for item in self.document["scale_references"]
+            if not (
+                item["view"] == "back"
+                and item["measurement_name"] == "body_length"
+            )
+        ]
         self._write()
         with self.assertRaisesRegex(MVPInputValidationError, "vertical physical reference for the back"):
             normalize_mvp_manifest(self.manifest)

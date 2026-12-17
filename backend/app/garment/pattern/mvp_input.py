@@ -27,8 +27,14 @@ REQUIRED_FINISHED_GARMENT_MEASUREMENTS = (
 )
 SCALE_REFERENCE_AXES = {
     "shoulder_width": "horizontal",
+    "flat_chest_width": "horizontal",
     "body_length": "vertical",
 }
+REQUIRED_SCALE_MEASUREMENTS_PER_VIEW = (
+    "shoulder_width",
+    "flat_chest_width",
+    "body_length",
+)
 REQUIRED_CAPTURE_ATTESTATIONS = (
     "garment_laid_flat",
     "not_stretched",
@@ -330,7 +336,10 @@ def normalize_mvp_manifest(
         raw_references = []
 
     scale_references: list[dict[str, Any]] = []
-    axes_seen: dict[str, set[str]] = {"front": set(), "back": set()}
+    axes_seen: dict[str, dict[str, set[str]]] = {
+        "front": {"horizontal": set(), "vertical": set()},
+        "back": {"horizontal": set(), "vertical": set()},
+    }
     for index, item in enumerate(raw_references):
         label = f"scale_references[{index}]"
         if not isinstance(item, dict):
@@ -375,14 +384,13 @@ def normalize_mvp_manifest(
         if measurement["source"] != "tape_measure":
             issues.append(f"{label} must use a direct tape-measured garment dimension.")
             continue
-        if axis in axes_seen[view]:
+        if measurement_name in axes_seen[view][axis]:
             issues.append(
-                f"{view} view has more than one MVP scale reference on the {axis} axis. "
-                "Add additional references only in a later independently-validated calibration mode."
+                f"{view} view repeats scale measurement {measurement_name!r}."
             )
             continue
 
-        axes_seen[view].add(axis)
+        axes_seen[view][axis].add(measurement_name)
         scale_references.append({
             "view": view,
             "start_landmark": start,
@@ -398,9 +406,15 @@ def normalize_mvp_manifest(
 
     for view in ("front", "back"):
         for axis in ("horizontal", "vertical"):
-            if axis not in axes_seen[view]:
+            if not axes_seen[view][axis]:
                 issues.append(
                     f"scale_references must provide a {axis} physical reference for the {view} view."
+                )
+        for measurement_name in REQUIRED_SCALE_MEASUREMENTS_PER_VIEW:
+            expected_axis = SCALE_REFERENCE_AXES[measurement_name]
+            if measurement_name not in axes_seen[view][expected_axis]:
+                issues.append(
+                    f"scale_references must include {measurement_name!r} for the {view} view."
                 )
 
     if issues:

@@ -82,6 +82,14 @@
     },
     {
       "view": "front",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment underarm flat width"
+    },
+    {
+      "view": "front",
       "start_landmark": "collar_center_outer",
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
@@ -95,6 +103,14 @@
       "measurement_name": "shoulder_width",
       "physical_axis": "horizontal",
       "label": "Measured finished-garment shoulder width"
+    },
+    {
+      "view": "back",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment underarm flat width"
     },
     {
       "view": "back",

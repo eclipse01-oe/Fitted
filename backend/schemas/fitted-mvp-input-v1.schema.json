@@ -124,7 +124,7 @@
     },
     "scale_references": {
       "type": "array",
-      "minItems": 4,
+      "minItems": 6,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -153,6 +153,7 @@
           "measurement_name": {
             "enum": [
               "shoulder_width",
+              "flat_chest_width",
               "body_length"
             ]
           },
@@ -172,7 +173,111 @@
             "type": "string"
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "front"
+              },
+              "measurement_name": {
+                "const": "shoulder_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "front"
+              },
+              "measurement_name": {
+                "const": "flat_chest_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "front"
+              },
+              "measurement_name": {
+                "const": "body_length"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "back"
+              },
+              "measurement_name": {
+                "const": "shoulder_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "back"
+              },
+              "measurement_name": {
+                "const": "flat_chest_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "back"
+              },
+              "measurement_name": {
+                "const": "body_length"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        }
+      ]
     }
   },
   "$defs": {

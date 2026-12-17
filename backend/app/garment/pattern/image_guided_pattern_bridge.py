@@ -577,12 +577,39 @@ class ImageGuidedPatternBridge:
                     f"{side}_shoulder_to_cuff_chord",
                 )
 
+        required_measurement_names = {
+            "flat_chest_width",
+            "body_length",
+            "shoulder_width",
+            "sleeve_length",
+        }
+        provided_measurements = set(measurements_mm or {})
+        check_counts = {
+            name: sum(
+                item["measurement_name"] == name
+                for item in measurement_checks
+            )
+            for name in required_measurement_names
+        }
+        missing_measurements = sorted(
+            required_measurement_names - provided_measurements
+        )
+        missing_geometry_checks = sorted(
+            name for name, count in check_counts.items() if count < 2
+        )
         measurement_status = (
             "not_evaluated"
-            if not measurement_checks
+            if not measurements_mm
             else (
                 "passed"
-                if all(item["status"] == "within_tolerance" for item in measurement_checks)
+                if (
+                    not missing_measurements
+                    and not missing_geometry_checks
+                    and all(
+                        item["status"] == "within_tolerance"
+                        for item in measurement_checks
+                    )
+                )
                 else "review_required"
             )
         )
@@ -592,6 +619,9 @@ class ImageGuidedPatternBridge:
             "all_checked_dimensions_compatible": (
                 measurement_status == "passed"
             ),
+            "missing_measurements": missing_measurements,
+            "missing_geometry_checks": missing_geometry_checks,
+            "geometry_check_counts": check_counts,
             "checks": measurement_checks,
             "note": (
                 "Flat chest width is checked against the detected underarm span; "

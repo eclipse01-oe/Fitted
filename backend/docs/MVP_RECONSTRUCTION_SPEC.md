@@ -34,9 +34,9 @@ For short_sleeve_shirt, the MVP requires direct tape measurements of:
 - shoulder_width;
 - sleeve_length.
 
-The MVP requires a horizontal shoulder-width reference and a vertical body-length reference in both front and back views. Each reference points to a measurement in finished_garment; the value is not duplicated in the reference object. A size-chart value or an estimated size is not accepted as the physical scale source because it may not describe the photographed garment/size.
+Each front and back view requires three scale references: horizontal shoulder width, horizontal underarm flat-chest width, and vertical body length. The two independent horizontal spans must agree on the same pixel-to-millimetre scale within the calibration tolerance. Each reference points to a measurement in finished_garment; the value is not duplicated in the reference object. A size-chart value or an estimated size is not accepted as the physical scale source because it may not describe the photographed garment/size. With this input set, the horizontal axis is cross-checked but the vertical axis still has one reference, so the current affine status remains affine_estimated rather than independently calibrated.
 
-Body measurements may be absent during 2D pattern reconstruction, but the pipeline warns that they are required before a mannequin-fitting stage. Pattern measurements are optional and retained separately.
+Body measurements may be absent during 2D pattern reconstruction, but the pipeline warns that they are required before a mannequin-fitting stage. Pattern measurements are optional and retained separately as metadata; this MVP does not yet use user-supplied pattern-piece dimensions as direct fitting constraints.
 
 ## Image capture requirements
 
@@ -60,7 +60,7 @@ The common normalization layer:
 - checks the required finished-garment measurements and their source;
 - converts mm, cm, m and in to millimetres;
 - canonicalizes a small set of unambiguous measurement aliases;
-- checks that each image view has horizontal and vertical scale references;
+- checks that each image view has two independent horizontal references (shoulder width and underarm flat-chest width) plus a vertical body-length reference;
 - preserves the body, finished-garment and pattern groups independently;
 - returns a single normalized document and a readiness report.
 
@@ -100,7 +100,7 @@ This allows additional geometry to be represented without pretending it was dire
 The exported JSON distinguishes several independent checks:
 
 1. **Input readiness:** whether required files, flat-lay attestations, measurements and scale references are present and valid.
-2. **Physical scale:** affine_estimated means one horizontal and one vertical reference define each view's transform; it is not independently validated. calibrated requires repeated, consistent references on each axis.
+2. **Physical scale:** the MVP uses shoulder width and underarm flat-chest width as repeated horizontal references, plus one vertical body-length reference per view. Their horizontal scales must agree within tolerance. The vertical axis is not independently validated, so the MVP reports affine_estimated. calibrated requires at least two consistent references on each axis.
 3. **Measurement validation:** compares image-derived dimensions with finished-garment measurements. Flat chest width uses the detected underarm span; sleeve length uses the shoulder-to-cuff straight-line chord. These are profile-level approximations and a mismatch requires review, not automatic geometry distortion.
 4. **Seam length compatibility:** compares paired sewing-edge lengths within the configured tolerance. This is necessary, not sufficient.
 5. **Sewing readiness:** always not_verified in this image-guided MVP. Length agreement does not prove seam curvature, seam allowance, fabric behavior, piece orientation or a completed sewn 3D assembly.
