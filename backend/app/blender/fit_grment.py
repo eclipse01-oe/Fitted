@@ -266,10 +266,17 @@ def export_obj(garment: "bpy.types.Object", output_path: str) -> None:
             export_selected_objects=True,
         )
     else:
-        bpy.ops.export_scene.obj(
-            filepath=str(destination),
-            use_selection=True,
-        )
+        try:
+            bpy.ops.export_scene.obj(
+                filepath=str(destination),
+                use_selection=True,
+            )
+        except AttributeError:
+            bpy.ops.preferences.addon_enable(module="io_scene_obj")
+            bpy.ops.export_scene.obj(
+                filepath=str(destination),
+                use_selection=True,
+            )
 
 
 def clean_mesh(
