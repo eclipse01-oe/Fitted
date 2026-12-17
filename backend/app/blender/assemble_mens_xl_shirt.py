@@ -683,10 +683,9 @@ def build_sleeve_cap_profile(
     seen = set()
     for edge_name in ("front_sleeve_cap", "back_sleeve_cap"):
         for vertex in panel["edge_verts"][edge_name]:
-            identity = id(vertex)
-            if identity in seen:
+            if vertex.index in seen:
                 continue
-            seen.add(identity)
+            seen.add(vertex.index)
             xy = vertex[xy_layer]
             cap_vertices.append((float(xy.x), float(xy.y), vertex.co.copy()))
 
@@ -752,14 +751,14 @@ def map_sleeve_vertices(
         up = axis.cross(front)
     up.normalize()
 
-    cap_vertex_ids = {
-        id(vertex)
+    cap_vertex_indices = {
+        vertex.index
         for edge_name in ("front_sleeve_cap", "back_sleeve_cap")
         for vertex in panel["edge_verts"][edge_name]
     }
 
     for vertex in bm.verts:
-        if vertex[panel_layer] != panel["panel_id"] or id(vertex) in cap_vertex_ids:
+        if vertex[panel_layer] != panel["panel_id"] or vertex.index in cap_vertex_indices:
             continue
 
         xy = vertex[xy_layer]
@@ -918,12 +917,22 @@ def main() -> None:
         ngon_method="BEAUTY",
     )
     if args.subdivision_cuts:
-        bmesh.ops.subdivide_edges(
-            bm,
-            edges=list(bm.edges),
-            cuts=args.subdivision_cuts,
-            use_grid_fill=True,
-        )
+        # Keep stitch-line boundary vertices intact. The sewing springs are
+        # attached to those vertices later; subdivide only internal edges to
+        # add cloth resolution without leaving unmatched boundary vertices.
+        interior_edges = [
+            edge for edge in bm.edges
+            if not edge.is_boundary
+        ]
+        if interior_edges:
+            bmesh.ops.subdivide_edges(
+                bm,
+                edges=interior_edges,
+                cuts=args.subdivision_cuts,
+                use_grid_fill=True,
+            )
+
+    bm.verts.index_update()
 
     # Place the two bodice panels on opposite mannequin surfaces.
     for vertex in bm.verts:
