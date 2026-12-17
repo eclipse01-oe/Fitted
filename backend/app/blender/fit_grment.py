@@ -275,19 +275,19 @@ def export_obj(
     )
 
     try:
-        with destination.open("w", encoding="utf-8", newline="\\n") as output:
-            output.write("# FITTED OBJ - metres, Y-up, world-space coordinates\\n")
-            output.write(f"o {garment.name}\\n")
+        with destination.open("w", encoding="utf-8", newline="\n") as output:
+            output.write("# FITTED OBJ - metres, Y-up, world-space coordinates\n")
+            output.write(f"o {garment.name}\n")
 
             for vertex in mesh.vertices:
                 point = evaluated_obj.matrix_world @ vertex.co
                 output.write(
-                    f"v {point.x:.9f} {point.y:.9f} {point.z:.9f}\\n"
+                    f"v {point.x:.9f} {point.y:.9f} {point.z:.9f}\n"
                 )
 
             for polygon in mesh.polygons:
                 indices = " ".join(str(index + 1) for index in polygon.vertices)
-                output.write(f"f {indices}\\n")
+                output.write(f"f {indices}\n")
     finally:
         evaluated_obj.to_mesh_clear()
 
