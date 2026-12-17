@@ -70,7 +70,7 @@ jobs:
 
       - name: Validate final draped garment
         working-directory: backend
-        run: python scripts/validate_mens_xl_shirt_obj.py
+        run: python scripts/validate_mens_xl_shirt_obj.py --obj image/garments/fitted/mens_xl_shirt_draped.obj
 
       - name: Upload initial Blender scene and OBJ
         if: always()
@@ -80,5 +80,7 @@ jobs:
           path: |
             backend/image/garments/fitted/mens_xl_shirt.obj
             backend/image/garments/fitted/mens_xl_shirt.blend
+            backend/image/garments/fitted/mens_xl_shirt_draped.obj
+            backend/image/garments/fitted/mens_xl_shirt_draped.blend
           if-no-files-found: ignore
           retention-days: 7
