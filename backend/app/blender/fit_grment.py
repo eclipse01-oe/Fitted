@@ -263,12 +263,14 @@ def export_obj(garment: "bpy.types.Object", output_path: str) -> None:
     if bpy.app.version >= (4, 0, 0):
         bpy.ops.wm.obj_export(
             filepath=str(destination),
+            check_existing=False,
             export_selected_objects=True,
         )
     else:
         try:
             bpy.ops.export_scene.obj(
                 filepath=str(destination),
+                check_existing=False,
                 use_selection=True,
             )
         except AttributeError:
