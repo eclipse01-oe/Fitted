@@ -11,6 +11,10 @@ Supply at least two independent, known landmark-to-landmark distances for
 in the front and back images. Do not copy a size-chart value into this file
 unless the photographed garment is known to be that size.
 
+Each photograph must use references in different directions, not two horizontal
+spans. This helps detect vertical-versus-horizontal image distortion. Measure the
+straight distance between the exact landmark pair on the physical garment.
+
 Example structure (replace the values with measurements taken from your
 garment):
 
@@ -27,11 +31,11 @@ garment):
     },
     {
       "view": "front",
-      "start_landmark": "armpit_l",
-      "end_landmark": "armpit_r",
+      "start_landmark": "collar_center_inner",
+      "end_landmark": "hem_center",
       "physical_length": 0,
       "unit": "cm",
-      "label": "Front underarm span"
+      "label": "Front centre-neckline-to-hem span"
     },
     {
       "view": "back",
@@ -43,11 +47,11 @@ garment):
     },
     {
       "view": "back",
-      "start_landmark": "armpit_l",
-      "end_landmark": "armpit_r",
+      "start_landmark": "collar_center_inner",
+      "end_landmark": "hem_center",
       "physical_length": 0,
       "unit": "cm",
-      "label": "Back underarm span"
+      "label": "Back centre-neckline-to-hem span"
     }
   ]
 }
