@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://fitted.dev/schemas/mvp-flat-lay-input-v1.schema.json",
-  "title": "FITTED MVP flat-lay reconstruction input",
+  "$id": "https://fitted.dev/schemas/garment-reconstruction-input-v1.schema.json",
+  "title": "FITTED flat-lay garment reconstruction input",
   "type": "object",
   "additionalProperties": false,
   "required": [

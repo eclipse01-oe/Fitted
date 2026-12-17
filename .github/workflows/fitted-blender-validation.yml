@@ -10,11 +10,11 @@ on:
       - "backend/app/blender/**"
       - "backend/scripts/run_mens_xl_shirt_fit.sh"
       - "backend/scripts/build_image_guided_pattern.py"
-      - "backend/scripts/validate_mvp_input.py"
-      - "backend/scripts/build_mvp_pattern.py"
+      - "backend/scripts/validate_garment_input.py"
+      - "backend/scripts/build_garment_pattern.py"
       - "backend/schemas/**"
       - "backend/docs/**"
-      - "backend/references/mvp-short-sleeve-shirt-input.example.json"
+      - "backend/references/short-sleeve-shirt-input.example.json"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
       - "backend/image/test/pattern_geometry/calibrated_pattern_geometry.json"
@@ -64,12 +64,12 @@ jobs:
         working-directory: backend
         run: python -m unittest discover -s app/blender -p "test_script_syntax.py" -v
 
-      - name: Check image-guided and MVP CLI syntax
+      - name: Check image-guided and garment reconstruction CLI syntax
         working-directory: backend
         run: |
           python -m py_compile scripts/build_image_guided_pattern.py
-          python -m py_compile scripts/validate_mvp_input.py
-          python -m py_compile scripts/build_mvp_pattern.py
+          python -m py_compile scripts/validate_garment_input.py
+          python -m py_compile scripts/build_garment_pattern.py
 
       - name: Test physical mannequin conversion
         working-directory: backend
@@ -83,9 +83,9 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_panel_geometry_reconstruction -v
 
-      - name: Test MVP input validation and measurement normalization
+      - name: Test garment input validation and measurement normalization
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_mvp_input -v
+        run: python -m unittest app.garment.pattern.test_garment_input -v
 
       - name: Test image-guided pattern bridge and dimensional constraints
         working-directory: backend

@@ -1,21 +1,21 @@
-"""Validate and normalize a FITTED MVP flat-lay input manifest."""
+"""Validate and normalize a FITTED flat-lay garment input manifest."""
 from __future__ import annotations
 
 import argparse
 import json
 from pathlib import Path
 
-from app.garment.pattern.mvp_input import (
-    MVPInputValidationError,
-    normalize_mvp_manifest,
+from app.garment.pattern.garment_input import (
+    GarmentInputValidationError,
+    normalize_garment_manifest,
 )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Validate and normalize a versioned FITTED MVP input manifest."
+        description="Validate and normalize a versioned FITTED garment input manifest."
     )
-    parser.add_argument("--input", required=True, type=Path, help="MVP input manifest JSON.")
+    parser.add_argument("--input", required=True, type=Path, help="garment input manifest JSON.")
     parser.add_argument(
         "--output",
         type=Path,
@@ -24,8 +24,8 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        normalized = normalize_mvp_manifest(args.input)
-    except MVPInputValidationError as exc:
+        normalized = normalize_garment_manifest(args.input)
+    except GarmentInputValidationError as exc:
         print(str(exc))
         raise SystemExit(2) from exc
 
@@ -38,7 +38,7 @@ def main() -> None:
         temporary.replace(output)
         print("Normalized input:", output)
 
-    print("MVP INPUT VALIDATION")
+    print("GARMENT INPUT VALIDATION")
     print("Garment:", normalized.garment_id)
     print("Profile:", normalized.profile_name)
     print("Images:", ", ".join(

@@ -1,4 +1,4 @@
-"""Tests for the versioned MVP input contract and normalization."""
+"""Tests for the versioned garment input contract and normalization."""
 from __future__ import annotations
 
 import json
@@ -8,9 +8,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from app.garment.pattern.mvp_input import (
-    MVPInputValidationError,
-    normalize_mvp_manifest,
+from app.garment.pattern.garment_input import (
+    GarmentInputValidationError,
+    normalize_garment_manifest,
 )
 
 
@@ -78,7 +78,7 @@ def _manifest(front: str, back: str) -> dict:
     }
 
 
-class MVPInputTests(unittest.TestCase):
+class GarmentInputTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.directory = Path(self.temporary.name)
@@ -97,7 +97,7 @@ class MVPInputTests(unittest.TestCase):
 
     def test_normalizes_units_and_keeps_measurement_categories_separate(self):
         self._write()
-        normalized = normalize_mvp_manifest(self.manifest)
+        normalized = normalize_garment_manifest(self.manifest)
         self.assertEqual(
             normalized.measurements["finished_garment"]["flat_chest_width"]["value_mm"],
             550.0,
@@ -119,32 +119,32 @@ class MVPInputTests(unittest.TestCase):
             if item["name"] != "body_length"
         ]
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "finished_garment.*body_length"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "finished_garment.*body_length"):
+            normalize_garment_manifest(self.manifest)
 
-    def test_rejects_catalog_or_worn_images_for_mvp(self):
+    def test_rejects_catalog_or_worn_images_for_reconstruction(self):
         self.document["images"]["front"]["source_type"] = "product_catalog"
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "source_type must be 'flat_lay'"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "source_type must be 'flat_lay'"):
+            normalize_garment_manifest(self.manifest)
 
     def test_rejects_missing_capture_attestation(self):
         self.document["images"]["back"]["capture"]["camera_perpendicular"] = False
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "camera_perpendicular must be true"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "camera_perpendicular must be true"):
+            normalize_garment_manifest(self.manifest)
 
     def test_rejects_size_chart_values_as_physical_scale(self):
         self.document["measurements"]["finished_garment"][0]["source"] = "size_chart"
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "direct tape measurement"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "direct tape measurement"):
+            normalize_garment_manifest(self.manifest)
 
     def test_rejects_an_image_below_minimum_resolution(self):
         Image.new("RGB", (500, 900), "white").save(self.front)
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "minimum is 640x640"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "minimum is 640x640"):
+            normalize_garment_manifest(self.manifest)
 
     def test_requires_two_axes_for_both_views(self):
         self.document["scale_references"] = [
@@ -155,14 +155,14 @@ class MVPInputTests(unittest.TestCase):
             )
         ]
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "vertical physical reference for the back"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "vertical physical reference for the back"):
+            normalize_garment_manifest(self.manifest)
 
     def test_rejects_invalid_unit(self):
         self.document["measurements"]["finished_garment"][0]["unit"] = "yards"
         self._write()
-        with self.assertRaisesRegex(MVPInputValidationError, "unit must be one of"):
-            normalize_mvp_manifest(self.manifest)
+        with self.assertRaisesRegex(GarmentInputValidationError, "unit must be one of"):
+            normalize_garment_manifest(self.manifest)
 
 
 if __name__ == "__main__":

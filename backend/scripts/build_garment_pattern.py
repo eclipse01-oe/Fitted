@@ -1,7 +1,7 @@
-"""Build the supported MVP 2D pattern from a validated flat-lay manifest.
+"""Build a 2D garment pattern from a validated flat-lay manifest.
 
 The old build_image_guided_pattern.py command remains available for
-diagnostic/product-image experiments. This command is the MVP entry point.
+diagnostic/product-image experiments. This command is the garment reconstruction entry point.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
-from app.garment.pattern.mvp_input import normalize_mvp_manifest
+from app.garment.pattern.garment_input import normalize_garment_manifest
 
 
 DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -33,9 +33,9 @@ def _save(document: dict[str, Any], output_path: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Validate flat-lay images and measurements, then build the MVP 2D pattern."
+        description="Validate flat-lay images and measurements, then build a 2D garment pattern."
     )
-    parser.add_argument("--input", required=True, type=Path, help="MVP input manifest JSON.")
+    parser.add_argument("--input", required=True, type=Path, help="garment input manifest JSON.")
     parser.add_argument("--output", required=True, type=Path, help="Output pattern JSON.")
     parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
     parser.add_argument("--device", default="cpu")
@@ -43,7 +43,7 @@ def main() -> None:
     parser.add_argument("--debug-output-dir", type=Path)
     args = parser.parse_args()
 
-    normalized = normalize_mvp_manifest(args.input)
+    normalized = normalize_garment_manifest(args.input)
     if args.max_width <= 0:
         raise ValueError("--max-width must be positive.")
     if not args.model.expanduser().is_file():
@@ -90,7 +90,7 @@ def main() -> None:
         references,
         measurements_mm=finished_measurements,
     )
-    document["mvp_input"] = normalized.to_document()
+    document["garment_input"] = normalized.to_document()
     measurement_validation = document.get("measurement_validation", {})
     sewing_validation = document["sewing_validation"]
     document["pipeline_readiness"] = {
@@ -118,7 +118,7 @@ def main() -> None:
     ]
 
     output = _save(document, args.output)
-    print("FITTED MVP PATTERN")
+    print("FITTED GARMENT PATTERN")
     print("Garment:", garment.id)
     print("Profile:", garment.profile.name)
     print("Output:", output)

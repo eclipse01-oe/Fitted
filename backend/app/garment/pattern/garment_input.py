@@ -1,8 +1,8 @@
-"""Versioned MVP input contract and normalization for flat-lay garment reconstruction.
+"""Versioned garment input contract and normalization for flat-lay garment reconstruction.
 
 The contract deliberately separates body, finished-garment and pattern
 measurements. Only direct measurements of the photographed garment may drive
-physical image calibration in this MVP. Body measurements are preserved for
+physical image calibration in this reconstruction workflow. Body measurements are preserved for
 the later mannequin-fitting stage; pattern measurements are preserved as
 additional constraints when available.
 """
@@ -56,16 +56,16 @@ _NAME_ALIASES = {
 }
 
 
-class MVPInputValidationError(ValueError):
+class GarmentInputValidationError(ValueError):
     """All blocking input-contract issues, collected into one exception."""
 
     def __init__(self, issues: list[str] | tuple[str, ...]) -> None:
         self.issues = tuple(issues)
-        super().__init__("MVP input is not ready:\n- " + "\n- ".join(self.issues))
+        super().__init__("garment input is not ready:\n- " + "\n- ".join(self.issues))
 
 
 @dataclass(frozen=True)
-class NormalizedMVPInput:
+class NormalizedGarmentInput:
     """Unit-normalized, validated input ready for the reconstruction pipeline."""
 
     manifest_path: Path
@@ -111,7 +111,11 @@ def canonical_measurement_name(name: str) -> str:
 
 def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] | None:
     if not path.is_file():
-        issues.append(f"{label} image does not exist: {path}")
+        issues.append(
+            f"{label} image does not exist: {path}. Relative image paths are resolved "
+            "from the directory containing the input JSON; place the photo there "
+            "or update the manifest path."
+        )
         return None
 
     try:
@@ -129,7 +133,7 @@ def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] 
 
     if width < 640 or height < 640:
         issues.append(
-            f"{label} image is {width}x{height}; MVP minimum is 640x640 pixels."
+            f"{label} image is {width}x{height}; minimum is 640x640 pixels."
         )
     if width * height > 40_000_000:
         issues.append(f"{label} image exceeds the 40-megapixel processing limit.")
@@ -219,11 +223,11 @@ def _normalize_measurement_groups(
     return normalized
 
 
-def normalize_mvp_manifest(
+def normalize_garment_manifest(
     manifest_path: str | Path,
     *,
     inspect_images: bool = True,
-) -> NormalizedMVPInput:
+) -> NormalizedGarmentInput:
     """Load, validate and normalize one version-1 flat-lay input manifest.
 
     This stage does not alter or invent measurements. It converts declared
@@ -232,23 +236,23 @@ def normalize_mvp_manifest(
     """
     path = Path(manifest_path).expanduser().resolve()
     if not path.is_file():
-        raise FileNotFoundError(f"MVP input manifest not found: {path}")
+        raise FileNotFoundError(f"garment input manifest not found: {path}")
 
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise MVPInputValidationError([f"Manifest JSON is invalid: {exc}"]) from exc
+        raise GarmentInputValidationError([f"Manifest JSON is invalid: {exc}"]) from exc
 
     issues: list[str] = []
     if not isinstance(raw, dict):
-        raise MVPInputValidationError(["Manifest root must be a JSON object."])
+        raise GarmentInputValidationError(["Manifest root must be a JSON object."])
 
     if raw.get("schema_version") != SCHEMA_VERSION:
         issues.append(f"schema_version must be {SCHEMA_VERSION}.")
     profile_name = raw.get("profile_name")
     if profile_name not in SUPPORTED_PROFILES:
         issues.append(
-            "profile_name must be one of the currently supported MVP profiles: "
+            "profile_name must be one of the currently supported supported profiles: "
             + ", ".join(sorted(SUPPORTED_PROFILES))
             + "."
         )
@@ -273,7 +277,7 @@ def normalize_mvp_manifest(
         source_type = item.get("source_type")
         if source_type != "flat_lay":
             issues.append(
-                f"images.{view}.source_type must be 'flat_lay' for the MVP; "
+                f"images.{view}.source_type must be 'flat_lay' for this reconstruction workflow; "
                 "worn/catalog images are diagnostic-only."
             )
 
@@ -327,7 +331,7 @@ def normalize_mvp_manifest(
             issues.append(
                 f"finished_garment.{name} must come from a direct tape measurement "
                 "of the exact garment shown in both images; size-chart estimates "
-                "cannot establish MVP physical scale."
+                "cannot establish physical scale."
             )
 
     raw_references = raw.get("scale_references")
@@ -418,7 +422,7 @@ def normalize_mvp_manifest(
                 )
 
     if issues:
-        raise MVPInputValidationError(issues)
+        raise GarmentInputValidationError(issues)
 
     warnings: list[str] = []
     if not measurements["body"]:
@@ -431,7 +435,7 @@ def normalize_mvp_manifest(
             "No direct pattern measurements supplied; generated pattern geometry will remain image-guided."
         )
 
-    return NormalizedMVPInput(
+    return NormalizedGarmentInput(
         manifest_path=path,
         garment_id=garment_id.strip(),
         profile_name=str(profile_name),
@@ -443,8 +447,8 @@ def normalize_mvp_manifest(
 
 
 __all__ = [
-    "MVPInputValidationError",
-    "NormalizedMVPInput",
+    "GarmentInputValidationError",
+    "NormalizedGarmentInput",
     "canonical_measurement_name",
-    "normalize_mvp_manifest",
+    "normalize_garment_manifest",
 ]
