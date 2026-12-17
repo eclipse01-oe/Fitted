@@ -1014,15 +1014,18 @@ def main() -> None:
     # The shoulder and side seams are one physical line on the mannequin.
     # Align their two pattern edges before creating the sewing springs.
     pinned_vertices = []
-    for side, edge_name in (("left", "left_shoulder"), ("right", "right_shoulder")):
+    # Pattern-side names describe the flat front-view layout. With the
+    # mannequin facing +Z, negative pattern X is the wearer's anatomical
+    # right (negative HMR2 X), and positive pattern X is anatomical left.
+    for body_side, edge_name in (("right", "left_shoulder"), ("left", "right_shoulder")):
         front_shoulder = panels["front_bodice"]["edge_verts"][edge_name]
         back_shoulder = panels["back_bodice"]["edge_verts"][edge_name]
         place_shoulder_seam(
             front_shoulder,
             back_shoulder,
             xy_layer=xy_layer,
-            neck_anchor=body_surface.neck_side_points[side],
-            shoulder_anchor=body_surface.shoulder_surface_points[side],
+            neck_anchor=body_surface.neck_side_points[body_side],
+            shoulder_anchor=body_surface.shoulder_surface_points[body_side],
         )
         pinned_vertices.extend(front_shoulder)
         pinned_vertices.extend(back_shoulder)
@@ -1069,14 +1072,14 @@ def main() -> None:
     ]
     sleeve_cuff_radius = max(cuff_x_values) / 1000.0 / math.pi
 
-    for panel_name, side in (("left_sleeve", "left"), ("right_sleeve", "right")):
+    for panel_name, body_side in (("left_sleeve", "right"), ("right_sleeve", "left")):
         map_sleeve_vertices(
             bm=bm,
             panel=panels[panel_name],
             xy_layer=xy_layer,
             panel_layer=panel_layer,
-            shoulder=joints[f"{side}_shoulder"],
-            elbow=joints[f"{side}_elbow"],
+            shoulder=joints[f"{body_side}_shoulder"],
+            elbow=joints[f"{body_side}_elbow"],
             upper_radius=sleeve_upper_radius,
             cuff_radius=sleeve_cuff_radius,
             sleeve_length=0.24,
