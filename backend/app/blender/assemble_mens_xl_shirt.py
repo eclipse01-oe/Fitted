@@ -839,11 +839,13 @@ def export_obj(
                 use_selection=True,
                 use_mesh_modifiers=apply_modifiers,
             )
-        except AttributeError as exc:
-            raise RuntimeError(
-                "The Blender 3.x legacy OBJ exporter is unavailable. "
-                "Enable the io_scene_obj add-on and rerun."
-            ) from exc
+        except AttributeError:
+            bpy.ops.preferences.addon_enable(module="io_scene_obj")
+            bpy.ops.export_scene.obj(
+                filepath=str(path),
+                use_selection=True,
+                use_mesh_modifiers=apply_modifiers,
+            )
 
 
 def main() -> None:
