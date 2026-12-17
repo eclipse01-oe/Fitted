@@ -4,6 +4,36 @@ The image reconstruction stage produces four 2D panel outlines and their
 named sewing-edge paths. `pattern_geometry.json` is the interchange file
 between the regular Python application and Blender.
 
+## Physical mannequin OBJ
+
+The mannequin OBJ written by the body-measurement service is a physical mesh
+in metres, not the camera-space mesh used by the HMR2 image renderer. Its
+coordinate convention is:
+
+- X: mannequin left/right;
+- Y: vertical, with the head at minimum Y and feet at maximum Y;
+- Z: front/back;
+- origin: the original HMR2 model origin is retained;
+- units: metres.
+
+Camera translation is deliberately excluded from this OBJ. The rendered
+mannequin PNG still uses the original HMR2 camera translation and render path.
+
+To convert an existing metadata record without rerunning HMR2 inference, run
+this from the `backend` directory:
+
+```bash
+python -m app.mannequin.export_physical_mesh --uuid bfe753a7-b5a4-438f-8517-48309030677c
+```
+
+The command reads `metadata/<uuid>.json` and writes
+`image/blender/<uuid>.obj`. It prints the exported vertex/face counts,
+bounds, and dimensions for verification.
+
+The Blender drape script uses the same Y-up convention. Its gravity direction
+is positive Y (toward the feet), and its OBJ import/export operators support
+both Blender 3.x and Blender 4.x.
+
 ## 1. Generate the pattern handoff
 
 From the `backend` directory:
