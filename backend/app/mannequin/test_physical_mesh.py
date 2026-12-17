@@ -1,5 +1,7 @@
 """Tests for converting HMR2 vertices into a physical mannequin mesh."""
 
+import json
+from pathlib import Path
 import unittest
 
 import numpy as np
@@ -48,6 +50,35 @@ class PhysicalMannequinMeshTests(unittest.TestCase):
                 [1.0, 1.0, 0.5],
                 [0.0, 0.0, 0.0],
             ]),
+        )
+
+
+    def test_saved_160cm_hmr2_fixture_exports_to_expected_physical_bounds(self) -> None:
+        backend_root = Path(__file__).resolve().parents[2]
+        metadata_path = (
+            backend_root
+            / "metadata"
+            / "bfe753a7-b5a4-438f-8517-48309030677c.json"
+        )
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+
+        source_vertices = np.asarray(metadata["pred_vertices"][0], dtype=np.float64)
+        source_faces = np.asarray(metadata["faces"], dtype=np.int64)
+        mesh = create_physical_mannequin_mesh(
+            vertices=source_vertices,
+            faces=source_faces,
+            height_cm=float(metadata["height"]),
+        )
+
+        self.assertEqual(mesh.vertices.shape, (6890, 3))
+        self.assertEqual(mesh.faces.shape, (13776, 3))
+        np.testing.assert_allclose(
+            mesh.bounds,
+            np.array([
+                [-0.39706144, -0.65360629, -0.16552347],
+                [0.35460933, 0.94639371, 0.26014471],
+            ]),
+            atol=1e-6,
         )
 
     def test_rejects_non_positive_height(self) -> None:
