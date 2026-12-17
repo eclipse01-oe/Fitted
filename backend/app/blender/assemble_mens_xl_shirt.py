@@ -1,0 +1,1027 @@
+"""Assemble and drape the measurement-driven men's XL T-shirt in Blender.
+
+This is the physical 2D-pattern -> 3D cloth handoff. It builds four panel
+surfaces (front/back bodices and two sleeves), places them around the physical
+HMR2 mannequin, joins their stitch lines with Blender cloth sewing springs,
+and exports the relaxed garment.
+
+Run from the backend directory with Blender's Python:
+    blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
+      --mannequin image/blender/<uuid>.obj \
+      --metadata metadata/<uuid>.json \
+      --pattern image/test/measurement_pattern/mens_xl_pattern_geometry.json \
+      --output image/garments/fitted/mens_xl_shirt.obj
+
+The generated garment uses stitch-line boundaries. Seam allowances are
+intentionally excluded from the simulated surface.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from bisect import bisect_right
+from pathlib import Path
+from typing import Any
+
+import bmesh
+import bpy
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+
+BODY_SEGMENT_NAMES = (
+    "spine",
+    "spine1",
+    "spine2",
+    "hips",
+    "neck",
+    "leftShoulder",
+    "rightShoulder",
+    "leftUpLeg",
+    "rightUpLeg",
+)
+
+JOINT_INDICES = {
+    "right_shoulder": 2,
+    "right_elbow": 3,
+    "left_shoulder": 5,
+    "left_elbow": 6,
+    "neck": 1,
+}
+
+
+def parse_args() -> argparse.Namespace:
+    argv = (
+        sys.argv[sys.argv.index("--") + 1:]
+        if "--" in sys.argv
+        else []
+    )
+    parser = argparse.ArgumentParser(
+        description="Assemble and drape the measurement-driven XL T-shirt."
+    )
+    parser.add_argument("--mannequin", required=True, help="Physical mannequin OBJ in metres.")
+    parser.add_argument("--metadata", required=True, help="Original HMR2 metadata JSON for this mannequin.")
+    parser.add_argument("--pattern", required=True, help="Measurement-driven pattern geometry JSON in mm.")
+    parser.add_argument("--segments", default="models/hmr2/data/smpl_vert_seg.json")
+    parser.add_argument("--output", required=True, help="Final garment OBJ output path.")
+    parser.add_argument("--blend-output", help="Optional final Blender scene path.")
+    parser.add_argument("--frames", type=int, default=24, help="Cloth relaxation frames.")
+    parser.add_argument("--gravity-scale", type=float, default=0.025, help="Fraction of Earth gravity.")
+    parser.add_argument("--sewing-force", type=float, default=30.0, help="Blender sewing spring force.")
+    parser.add_argument("--collision-distance", type=float, default=0.006, help="Cloth/body clearance in metres.")
+    parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
+    parser.add_argument("--subdivision-cuts", type=int, default=1, help="BMesh subdivision cuts after triangulation.")
+    parser.add_argument("--no-simulate", action="store_true", help="Build and save the sewn scene without running cloth physics.")
+    args = parser.parse_args(argv)
+
+    if args.frames < 1:
+        parser.error("--frames must be at least 1.")
+    if args.gravity_scale < 0:
+        parser.error("--gravity-scale cannot be negative.")
+    if args.sewing_force <= 0:
+        parser.error("--sewing-force must be greater than zero.")
+    if args.collision_distance <= 0 or args.surface_clearance < 0:
+        parser.error("Collision distance must be positive and surface clearance non-negative.")
+    if args.subdivision_cuts < 0 or args.subdivision_cuts > 3:
+        parser.error("--subdivision-cuts must be between 0 and 3.")
+    return args
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Required JSON file not found: {path}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def vector_distance(a: Vector, b: Vector) -> float:
+    return (a - b).length
+
+
+def resample_polyline(points: list[list[float]], count: int) -> list[tuple[float, float]]:
+    if len(points) < 2:
+        raise ValueError("A pattern edge requires at least two points.")
+    if count < 2:
+        raise ValueError("Polyline resampling requires at least two output points.")
+
+    source = [(float(point[0]), float(point[1])) for point in points]
+    lengths = [0.0]
+    for a, b in zip(source[:-1], source[1:]):
+        lengths.append(lengths[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+
+    total = lengths[-1]
+    if total <= 1e-8:
+        raise ValueError("Cannot resample a zero-length pattern edge.")
+
+    sampled: list[tuple[float, float]] = []
+    segment = 0
+    for sample_index in range(count):
+        target = total * sample_index / (count - 1)
+        while segment < len(lengths) - 2 and lengths[segment + 1] < target:
+            segment += 1
+        start_length = lengths[segment]
+        end_length = lengths[segment + 1]
+        segment_length = end_length - start_length
+        factor = 0.0 if segment_length <= 1e-10 else (target - start_length) / segment_length
+        a = source[segment]
+        b = source[segment + 1]
+        sampled.append((
+            a[0] + (b[0] - a[0]) * factor,
+            a[1] + (b[1] - a[1]) * factor,
+        ))
+    return sampled
+
+
+def polyline_length(points: list[list[float]]) -> float:
+    return sum(
+        math.hypot(
+            float(b[0]) - float(a[0]),
+            float(b[1]) - float(a[1]),
+        )
+        for a, b in zip(points[:-1], points[1:])
+    )
+
+
+def edge_lookup(document: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]:
+    result = {}
+    for piece in document["pieces"]:
+        for edge in piece.get("edges", []):
+            if edge.get("name") != "cut_line":
+                result[(piece["name"], edge["name"])] = edge
+    return result
+
+
+def build_edge_counts(document: dict[str, Any]) -> dict[tuple[str, str], int]:
+    lookup = edge_lookup(document)
+    counts: dict[tuple[str, str], int] = {}
+
+    for seam in document.get("seams", []):
+        key_a = (seam["edge_a"]["piece"], seam["edge_a"]["name"])
+        key_b = (seam["edge_b"]["piece"], seam["edge_b"]["name"])
+        edge_a = lookup[key_a]
+        edge_b = lookup[key_b]
+        length = max(
+            polyline_length(edge_a["points"]),
+            polyline_length(edge_b["points"]),
+        )
+        count = max(
+            16,
+            len(edge_a["points"]),
+            len(edge_b["points"]),
+            int(math.ceil(length / 18.0)) + 1,
+        )
+        counts[key_a] = count
+        counts[key_b] = count
+
+    # The pattern defines one sleeve and one side's armhole seams. Mirror the
+    # same sampling density onto the opposite side.
+    for bodice in ("front_bodice", "back_bodice"):
+        left_count = counts.get((bodice, "left_armhole"))
+        if left_count is not None:
+            counts[(bodice, "right_armhole")] = left_count
+
+    for piece in document["pieces"]:
+        for edge in piece.get("edges", []):
+            name = edge.get("name")
+            if name == "cut_line":
+                continue
+            key = (piece["name"], name)
+            if key not in counts:
+                length = polyline_length(edge["points"])
+                counts[key] = max(
+                    12,
+                    len(edge["points"]),
+                    int(math.ceil(length / 22.0)) + 1,
+                )
+    return counts
+
+
+def build_panel(
+    bm: bmesh.types.BMesh,
+    piece: dict[str, Any],
+    panel_name: str,
+    panel_id: int,
+    edge_counts: dict[tuple[str, str], int],
+    xy_layer: Any,
+    panel_layer: Any,
+    mirror_x: bool = False,
+) -> dict[str, Any]:
+    ordered_edges = [
+        edge for edge in piece.get("edges", [])
+        if edge.get("name") != "cut_line"
+    ]
+    if len(ordered_edges) < 3:
+        raise ValueError(f"Pattern piece '{piece['name']}' has insufficient stitch edges.")
+
+    polygon: list[tuple[float, float]] = []
+    edge_ranges: dict[str, tuple[int, int]] = {}
+
+    for edge in ordered_edges:
+        key = (piece["name"], edge["name"])
+        count = edge_counts[key]
+        points = resample_polyline(edge["points"], count)
+        if mirror_x:
+            points = [(-x, y) for x, y in points]
+
+        if polygon:
+            previous_end = polygon[-1]
+            if math.hypot(previous_end[0] - points[0][0], previous_end[1] - points[0][1]) > 1.5:
+                raise ValueError(
+                    f"Stitch edges do not join continuously in '{piece['name']}' "
+                    f"before '{edge['name']}'."
+                )
+
+        start_index = len(polygon)
+        polygon.extend(points[:-1])
+        edge_ranges[edge["name"]] = (start_index, count)
+
+    if len(polygon) < 3:
+        raise ValueError(f"Pattern piece '{piece['name']}' has fewer than three boundary vertices.")
+
+    first = polygon[0]
+    last_edge = ordered_edges[-1]
+    final_point = last_edge["points"][-1]
+    if mirror_x:
+        final_point = [-float(final_point[0]), float(final_point[1])]
+    if math.hypot(first[0] - float(final_point[0]), first[1] - float(final_point[1])) > 1.5:
+        raise ValueError(f"Stitch boundary for '{piece['name']}' is not closed.")
+
+    panel_verts = []
+    for x_mm, y_mm in polygon:
+        vert = bm.verts.new(Vector((x_mm / 1000.0, y_mm / 1000.0, 0.0)))
+        vert[xy_layer] = Vector((x_mm, y_mm, 0.0))
+        vert[panel_layer] = panel_id
+        panel_verts.append(vert)
+
+    bm.faces.new(panel_verts)
+
+    edge_verts = {}
+    for edge_name, (start_index, count) in edge_ranges.items():
+        indices = [
+            (start_index + offset) % len(panel_verts)
+            for offset in range(count)
+        ]
+        edge_verts[edge_name] = [panel_verts[index] for index in indices]
+
+    return {
+        "name": panel_name,
+        "source_piece": piece["name"],
+        "panel_id": panel_id,
+        "polygon": polygon,
+        "edge_verts": edge_verts,
+        "mirror_x": mirror_x,
+    }
+
+
+def horizontal_bounds(
+    polygon: list[tuple[float, float]],
+    y: float,
+) -> tuple[float, float]:
+    intersections = []
+    for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+        if (a[1] <= y < b[1]) or (b[1] <= y < a[1]):
+            factor = (y - a[1]) / (b[1] - a[1])
+            intersections.append(a[0] + (b[0] - a[0]) * factor)
+
+    if len(intersections) >= 2:
+        return min(intersections), max(intersections)
+
+    nearest = sorted(polygon, key=lambda point: abs(point[1] - y))[:4]
+    xs = [point[0] for point in nearest]
+    return min(xs), max(xs)
+
+
+def interpolate_scalar(points: list[tuple[float, float]], x: float) -> float:
+    if x <= points[0][0]:
+        return points[0][1]
+    if x >= points[-1][0]:
+        return points[-1][1]
+    positions = [point[0] for point in points]
+    index = bisect_right(positions, x) - 1
+    x0, y0 = points[index]
+    x1, y1 = points[index + 1]
+    factor = (x - x0) / max(x1 - x0, 1e-9)
+    return y0 + (y1 - y0) * factor
+
+
+def interpolate_vector(points: list[tuple[float, Vector]], x: float) -> Vector:
+    if x <= points[0][0]:
+        return points[0][1].copy()
+    if x >= points[-1][0]:
+        return points[-1][1].copy()
+    positions = [point[0] for point in points]
+    index = bisect_right(positions, x) - 1
+    x0, v0 = points[index]
+    x1, v1 = points[index + 1]
+    factor = (x - x0) / max(x1 - x0, 1e-9)
+    return v0.lerp(v1, factor)
+
+
+def import_obj(path: Path, name: str) -> bpy.types.Object:
+    if not path.is_file():
+        raise FileNotFoundError(f"Mannequin OBJ not found: {path}")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.wm.obj_import(filepath=str(path))
+    else:
+        try:
+            bpy.ops.import_scene.obj(filepath=str(path))
+        except AttributeError:
+            bpy.ops.preferences.addon_enable(module="io_scene_obj")
+            bpy.ops.import_scene.obj(filepath=str(path))
+
+    imported = [
+        obj for obj in bpy.context.selected_objects
+        if obj.type == "MESH"
+    ]
+    if not imported:
+        raise RuntimeError(f"Blender imported no mesh from '{path}'.")
+
+    bpy.context.view_layer.objects.active = imported[0]
+    if len(imported) > 1:
+        bpy.ops.object.join()
+
+    obj = bpy.context.view_layer.objects.active
+    obj.name = name
+    obj.location = (0.0, 0.0, 0.0)
+    obj.rotation_euler = (0.0, 0.0, 0.0)
+    obj.scale = (1.0, 1.0, 1.0)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return obj
+
+
+def transform_metadata_vertices(metadata: dict[str, Any]) -> tuple[list[Vector], float, dict[str, Vector]]:
+    raw_vertices = metadata.get("pred_vertices")
+    if not isinstance(raw_vertices, list) or not raw_vertices:
+        raise ValueError("Metadata does not contain pred_vertices.")
+    if len(raw_vertices) == 1 and isinstance(raw_vertices[0], list):
+        raw_vertices = raw_vertices[0]
+
+    raw_y = [float(vertex[1]) for vertex in raw_vertices]
+    model_height = max(raw_y) - min(raw_y)
+    if model_height <= 0:
+        raise ValueError("Metadata contains an invalid HMR2 model height.")
+
+    height_cm = float(metadata["height"])
+    if not math.isfinite(height_cm) or height_cm <= 0:
+        raise ValueError("Metadata height must be positive and finite.")
+    scale = (height_cm / 100.0) / model_height
+
+    physical_vertices = [
+        Vector((
+            float(vertex[0]) * scale,
+            -float(vertex[1]) * scale,
+            -float(vertex[2]) * scale,
+        ))
+        for vertex in raw_vertices
+    ]
+
+    raw_joints = metadata.get("keypoints_3d")
+    if not isinstance(raw_joints, list) or len(raw_joints) <= max(JOINT_INDICES.values()):
+        raise ValueError("Metadata keypoints_3d does not contain the required HMR2 joints.")
+
+    joints = {
+        name: Vector((
+            float(raw_joints[index][0]) * scale,
+            -float(raw_joints[index][1]) * scale,
+            -float(raw_joints[index][2]) * scale,
+        ))
+        for name, index in JOINT_INDICES.items()
+    }
+    return physical_vertices, height_cm, joints
+
+
+class BodySurface:
+    def __init__(
+        self,
+        mannequin: bpy.types.Object,
+        physical_vertices: list[Vector],
+        joints: dict[str, Vector],
+        segmentation: dict[str, list[int]],
+        clearance: float,
+    ) -> None:
+        self.mannequin = mannequin
+        self.joints = joints
+        self.clearance = clearance
+        self.center_x = (
+            joints["left_shoulder"].x + joints["right_shoulder"].x
+        ) / 2.0
+        self.shoulder_y = (
+            joints["left_shoulder"].y + joints["right_shoulder"].y
+        ) / 2.0
+        self.neck_y = joints["neck"].y
+
+        indices = set()
+        for region in BODY_SEGMENT_NAMES:
+            indices.update(segmentation.get(region, []))
+        if not indices:
+            raise ValueError(
+                "The SMPL segmentation file has no torso regions required for garment placement."
+            )
+        if max(indices) >= len(physical_vertices):
+            raise ValueError(
+                "SMPL segmentation vertex indices do not match the HMR2 metadata mesh."
+            )
+
+        self.profile_vertices = [
+            physical_vertices[index]
+            for index in indices
+        ]
+        if not self.profile_vertices:
+            raise ValueError("No mannequin torso vertices were found.")
+
+        self.profile = self._build_profile()
+        self.cache: dict[tuple[float, float, int], Vector] = {}
+
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        self.bvh = BVHTree.FromObject(mannequin, depsgraph)
+        if self.bvh is None:
+            raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
+
+        self.front_origin_z = max(vertex.z for vertex in physical_vertices) + 2.0
+        self.back_origin_z = min(vertex.z for vertex in physical_vertices) - 2.0
+
+    def _build_profile(self) -> list[tuple[float, float, float, float]]:
+        min_y = min(vertex.y for vertex in self.profile_vertices)
+        max_y = max(vertex.y for vertex in self.profile_vertices)
+        samples = []
+        sample_count = 100
+
+        for sample_index in range(sample_count):
+            y = min_y + (max_y - min_y) * sample_index / (sample_count - 1)
+            row = [
+                vertex for vertex in self.profile_vertices
+                if abs(vertex.y - y) <= 0.035
+            ]
+            if len(row) < 4:
+                row = sorted(
+                    self.profile_vertices,
+                    key=lambda vertex: abs(vertex.y - y),
+                )[:24]
+
+            x_radius_values = sorted(
+                abs(vertex.x - self.center_x)
+                for vertex in row
+            )
+            quantile_index = min(
+                len(x_radius_values) - 1,
+                int((len(x_radius_values) - 1) * 0.92),
+            )
+            radius_x = max(0.035, min(0.30, x_radius_values[quantile_index]))
+            z_front = max(vertex.z for vertex in row)
+            z_back = min(vertex.z for vertex in row)
+            samples.append((y, radius_x, z_front, z_back))
+
+        return samples
+
+    def profile_at(self, y: float) -> tuple[float, float, float]:
+        if y <= self.profile[0][0]:
+            return self.profile[0][1], self.profile[0][2], self.profile[0][3]
+        if y >= self.profile[-1][0]:
+            return self.profile[-1][1], self.profile[-1][2], self.profile[-1][3]
+
+        for a, b in zip(self.profile[:-1], self.profile[1:]):
+            if a[0] <= y <= b[0]:
+                factor = (y - a[0]) / max(b[0] - a[0], 1e-9)
+                return tuple(
+                    a[index] + (b[index] - a[index]) * factor
+                    for index in (1, 2, 3)
+                )
+        return self.profile[-1][1], self.profile[-1][2], self.profile[-1][3]
+
+    def pattern_y_to_world(self, y_mm: float) -> float:
+        # The neckline endpoints are at pattern y=0 and the shoulder points
+        # are at y=30 mm. Align those separately to the neck and shoulder
+        # landmarks; below the shoulder, 1 mm of pattern length is 1 mm.
+        if y_mm <= 30.0:
+            factor = max(0.0, y_mm / 30.0)
+            return self.neck_y + (self.shoulder_y - self.neck_y) * factor
+        return self.shoulder_y - (y_mm - 30.0) / 1000.0
+
+    def surface_point(
+        self,
+        x_mm: float,
+        y_mm: float,
+        polygon: list[tuple[float, float]],
+        front_sign: int,
+    ) -> Vector:
+        key = (round(x_mm, 2), round(y_mm, 2), front_sign)
+        cached = self.cache.get(key)
+        if cached is not None:
+            return cached.copy()
+
+        world_y = self.pattern_y_to_world(y_mm)
+        x_min, x_max = horizontal_bounds(polygon, y_mm)
+        half_width = max((x_max - x_min) / 2.0, 1.0)
+        center_pattern_x = (x_min + x_max) / 2.0
+        across = max(-0.995, min(0.995, (x_mm - center_pattern_x) / half_width))
+
+        radius_x, z_front, z_back = self.profile_at(world_y)
+        world_x = self.center_x + radius_x * math.sin(across * math.pi / 2.0)
+
+        if front_sign > 0:
+            origin = Vector((world_x, world_y, self.front_origin_z))
+            direction = Vector((0.0, 0.0, -1.0))
+        else:
+            origin = Vector((world_x, world_y, self.back_origin_z))
+            direction = Vector((0.0, 0.0, 1.0))
+
+        hit = self.bvh.ray_cast(origin, direction, 10.0)
+        if hit[0] is not None:
+            point = hit[0].copy()
+            point.z += front_sign * self.clearance
+        else:
+            fallback_z = z_front if front_sign > 0 else z_back
+            point = Vector((world_x, world_y, fallback_z + front_sign * self.clearance))
+
+        self.cache[key] = point.copy()
+        return point
+
+
+def orient_edge_pair(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> list[bmesh.types.BMVert]:
+    if len(edge_a) != len(edge_b):
+        raise ValueError(
+            f"Cannot sew edges with different sample counts: {len(edge_a)} and {len(edge_b)}."
+        )
+
+    direct = vector_distance(edge_a[0].co, edge_b[0].co) + vector_distance(edge_a[-1].co, edge_b[-1].co)
+    reverse = vector_distance(edge_a[0].co, edge_b[-1].co) + vector_distance(edge_a[-1].co, edge_b[0].co)
+    return list(reversed(edge_b)) if reverse < direct else edge_b
+
+
+def align_body_seams(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+    seam_kind: str,
+) -> list[bmesh.types.BMVert]:
+    edge_b_aligned = orient_edge_pair(edge_a, edge_b)
+
+    side_sign = -1.0 if sum(vertex.co.x for vertex in edge_a) / len(edge_a) < 0 else 1.0
+    for a, b in zip(edge_a, edge_b_aligned):
+        point = (a.co + b.co) * 0.5
+        if seam_kind == "shoulder":
+            point.y += 0.006
+        elif seam_kind == "side":
+            point.x += side_sign * 0.006
+        a.co = point
+        b.co = point
+    return edge_b_aligned
+
+
+def assign_sleeve_cap(
+    sleeve_edge: list[bmesh.types.BMVert],
+    bodice_edge: list[bmesh.types.BMVert],
+    reverse_bodice: bool,
+) -> None:
+    source = list(reversed(bodice_edge)) if reverse_bodice else bodice_edge
+    if len(sleeve_edge) != len(source):
+        raise ValueError(
+            f"Sleeve cap and bodice armhole sample counts differ: "
+            f"{len(sleeve_edge)} and {len(source)}."
+        )
+    for sleeve_vertex, bodice_vertex in zip(sleeve_edge, source):
+        sleeve_vertex.co = bodice_vertex.co.copy()
+
+
+def build_sleeve_cap_profile(
+    panel: dict[str, Any],
+    xy_layer: Any,
+) -> tuple[list[tuple[float, float]], list[tuple[float, Vector]]]:
+    cap_vertices = []
+    seen = set()
+    for edge_name in ("front_sleeve_cap", "back_sleeve_cap"):
+        for vertex in panel["edge_verts"][edge_name]:
+            identity = id(vertex)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            xy = vertex[xy_layer]
+            cap_vertices.append((float(xy.x), float(xy.y), vertex.co.copy()))
+
+    cap_vertices.sort(key=lambda point: point[0])
+    unique = []
+    for point in cap_vertices:
+        if unique and abs(point[0] - unique[-1][0]) < 1e-5:
+            # The shared front/back notch is one BMesh vertex. This guard
+            # also removes any duplicate x coordinate from the sampled cap.
+            if abs(point[1] - unique[-1][1]) < 1e-3:
+                continue
+        unique.append(point)
+
+    if len(unique) < 3:
+        raise ValueError(f"Could not construct the sleeve cap profile for {panel['name']}.")
+
+    x_min = unique[0][0]
+    x_max = unique[-1][0]
+    cap_y = []
+    cap_3d = []
+    for x, y, position in unique:
+        u = (x - x_min) / max(x_max - x_min, 1e-9)
+        cap_y.append((u, y))
+        cap_3d.append((u, position))
+    return cap_y, cap_3d
+
+
+def map_sleeve_vertices(
+    bm: bmesh.types.BMesh,
+    panel: dict[str, Any],
+    xy_layer: Any,
+    panel_layer: Any,
+    shoulder: Vector,
+    elbow: Vector,
+    upper_radius: float,
+    cuff_radius: float,
+    sleeve_length: float,
+) -> None:
+    cap_y_profile, cap_3d_profile = build_sleeve_cap_profile(panel, xy_layer)
+    cap_min_x = min(point[0] for point in panel["polygon"])
+    cap_max_x = max(point[0] for point in panel["polygon"])
+    cuff_points = [
+        vertex[xy_layer].y
+        for vertex in panel["edge_verts"]["sleeve_hem"]
+    ]
+    cuff_y = sum(cuff_points) / len(cuff_points)
+
+    axis = elbow - shoulder
+    if axis.length < 1e-6:
+        raise ValueError(f"Invalid shoulder-to-elbow axis for {panel['name']}.")
+    axis.normalize()
+
+    front = Vector((0.0, 0.0, 1.0))
+    front -= axis * front.dot(axis)
+    if front.length < 1e-6:
+        front = Vector((1.0, 0.0, 0.0)) - axis * axis.x
+    front.normalize()
+
+    up = Vector((0.0, 1.0, 0.0))
+    up -= axis * up.dot(axis)
+    up -= front * up.dot(front)
+    if up.length < 1e-6:
+        up = axis.cross(front)
+    up.normalize()
+
+    cap_vertex_ids = {
+        id(vertex)
+        for edge_name in ("front_sleeve_cap", "back_sleeve_cap")
+        for vertex in panel["edge_verts"][edge_name]
+    }
+
+    for vertex in bm.verts:
+        if vertex[panel_layer] != panel["panel_id"] or id(vertex) in cap_vertex_ids:
+            continue
+
+        xy = vertex[xy_layer]
+        x_mm = float(xy.x)
+        y_mm = float(xy.y)
+        x_min, x_max = horizontal_bounds(panel["polygon"], y_mm)
+        local_width = max(x_max - x_min, 1e-4)
+        u_local = max(0.0, min(1.0, (x_mm - x_min) / local_width))
+        u_global = max(
+            0.0,
+            min(1.0, (x_mm - cap_min_x) / max(cap_max_x - cap_min_x, 1e-6)),
+        )
+
+        cap_y = interpolate_scalar(cap_y_profile, u_global)
+        cap_position = interpolate_vector(cap_3d_profile, u_global)
+
+        t = max(0.0, min(1.0, (y_mm - cap_y) / max(cuff_y - cap_y, 1e-6)))
+        angle = 2.0 * math.pi * u_local
+        radial = front * math.cos(angle) + up * math.sin(angle)
+        radius = upper_radius + (cuff_radius - upper_radius) * t
+        center = shoulder + axis * (sleeve_length * t)
+        cuff_position = center + radial * radius
+
+        vertex.co = cap_position.lerp(cuff_position, t)
+
+
+def connect_sewing_spring(
+    bm: bmesh.types.BMesh,
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> int:
+    aligned_b = orient_edge_pair(edge_a, edge_b)
+    created = 0
+    for a, b in zip(edge_a, aligned_b):
+        if a is b:
+            continue
+        try:
+            bm.edges.new((a, b))
+            created += 1
+        except ValueError:
+            # An existing loose edge already provides this sewing link.
+            pass
+    return created
+
+
+def create_material() -> bpy.types.Material:
+    material = bpy.data.materials.new("FITTED_XL_TShirt_Fabric")
+    material.diffuse_color = (0.35, 0.38, 0.42, 1.0)
+    material.use_nodes = True
+    bsdf = material.node_tree.nodes.get("Principled BSDF")
+    if bsdf is not None:
+        bsdf.inputs["Base Color"].default_value = (0.35, 0.38, 0.42, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.82
+    return material
+
+
+def export_obj(obj: bpy.types.Object, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.wm.obj_export(
+            filepath=str(path),
+            export_selected_objects=True,
+            apply_modifiers=True,
+        )
+    else:
+        try:
+            bpy.ops.export_scene.obj(
+                filepath=str(path),
+                use_selection=True,
+                use_mesh_modifiers=True,
+            )
+        except AttributeError as exc:
+            raise RuntimeError(
+                "The Blender 3.x legacy OBJ exporter is unavailable. "
+                "Enable the io_scene_obj add-on and rerun."
+            ) from exc
+
+
+def main() -> None:
+    args = parse_args()
+    mannequin_path = Path(args.mannequin)
+    metadata_path = Path(args.metadata)
+    pattern_path = Path(args.pattern)
+    segments_path = Path(args.segments)
+    output_path = Path(args.output)
+    blend_output = Path(args.blend_output) if args.blend_output else output_path.with_suffix(".blend")
+
+    metadata = read_json(metadata_path)
+    pattern = read_json(pattern_path)
+    segmentation = read_json(segments_path)
+
+    if pattern.get("units") != "mm":
+        raise ValueError("The garment assembler currently requires a millimetre pattern document.")
+    if pattern.get("profile_name") != "mens_xl_regular_fit_tshirt":
+        raise ValueError("This assembler is specifically for mens_xl_regular_fit_tshirt.")
+    if pattern.get("physical_scale", {}).get("status") != "pattern_unit_conversion":
+        raise ValueError("The XL baseline pattern has an unexpected physical-scale status.")
+
+    pieces = {piece["name"]: piece for piece in pattern.get("pieces", [])}
+    required_pieces = {"front_bodice", "back_bodice", "sleeve"}
+    if not required_pieces.issubset(pieces):
+        raise ValueError(f"Pattern document must contain {sorted(required_pieces)}.")
+
+    physical_vertices, height_cm, joints = transform_metadata_vertices(metadata)
+    mannequin = import_obj(mannequin_path, "FITTED_Physical_Mannequin")
+    mannequin.data.update()
+
+    body_surface = BodySurface(
+        mannequin=mannequin,
+        physical_vertices=physical_vertices,
+        joints=joints,
+        segmentation=segmentation,
+        clearance=args.surface_clearance,
+    )
+
+    edge_counts = build_edge_counts(pattern)
+    bm = bmesh.new()
+    xy_layer = bm.verts.layers.float_vector.new("fitted_pattern_xy")
+    panel_layer = bm.verts.layers.int.new("fitted_panel_id")
+
+    panels = {}
+    panels["front_bodice"] = build_panel(
+        bm, pieces["front_bodice"], "front_bodice", 0,
+        edge_counts, xy_layer, panel_layer,
+    )
+    panels["back_bodice"] = build_panel(
+        bm, pieces["back_bodice"], "back_bodice", 1,
+        edge_counts, xy_layer, panel_layer,
+    )
+    panels["left_sleeve"] = build_panel(
+        bm, pieces["sleeve"], "left_sleeve", 2,
+        edge_counts, xy_layer, panel_layer,
+    )
+    panels["right_sleeve"] = build_panel(
+        bm, pieces["sleeve"], "right_sleeve", 3,
+        edge_counts, xy_layer, panel_layer, mirror_x=True,
+    )
+
+    bmesh.ops.triangulate(
+        bm,
+        faces=list(bm.faces),
+        quad_method="BEAUTY",
+        ngon_method="BEAUTY",
+    )
+    if args.subdivision_cuts:
+        bmesh.ops.subdivide_edges(
+            bm,
+            edges=list(bm.edges),
+            cuts=args.subdivision_cuts,
+            use_grid_fill=True,
+        )
+
+    # Place the two bodice panels on opposite mannequin surfaces.
+    for vertex in bm.verts:
+        panel_id = vertex[panel_layer]
+        if panel_id not in (0, 1):
+            continue
+        panel = panels["front_bodice"] if panel_id == 0 else panels["back_bodice"]
+        xy = vertex[xy_layer]
+        vertex.co = body_surface.surface_point(
+            float(xy.x),
+            float(xy.y),
+            panel["polygon"],
+            1 if panel_id == 0 else -1,
+        )
+
+    # The shoulder and side seams are one physical line on the mannequin.
+    # Align their two pattern edges before creating the sewing springs.
+    pinned_vertices = []
+    for edge_name in ("left_shoulder", "right_shoulder"):
+        aligned = align_body_seams(
+            panels["front_bodice"]["edge_verts"][edge_name],
+            panels["back_bodice"]["edge_verts"][edge_name],
+            "shoulder",
+        )
+        pinned_vertices.extend(panels["front_bodice"]["edge_verts"][edge_name])
+        pinned_vertices.extend(aligned)
+
+    for edge_name in ("left_side_seam", "right_side_seam"):
+        align_body_seams(
+            panels["front_bodice"]["edge_verts"][edge_name],
+            panels["back_bodice"]["edge_verts"][edge_name],
+            "side",
+        )
+
+    # Sleeve caps are placed directly on their corresponding bodice armholes.
+    assign_sleeve_cap(
+        panels["left_sleeve"]["edge_verts"]["front_sleeve_cap"],
+        panels["front_bodice"]["edge_verts"]["left_armhole"],
+        reverse_bodice=False,
+    )
+    assign_sleeve_cap(
+        panels["left_sleeve"]["edge_verts"]["back_sleeve_cap"],
+        panels["back_bodice"]["edge_verts"]["left_armhole"],
+        reverse_bodice=True,
+    )
+    assign_sleeve_cap(
+        panels["right_sleeve"]["edge_verts"]["front_sleeve_cap"],
+        panels["front_bodice"]["edge_verts"]["right_armhole"],
+        reverse_bodice=True,
+    )
+    assign_sleeve_cap(
+        panels["right_sleeve"]["edge_verts"]["back_sleeve_cap"],
+        panels["back_bodice"]["edge_verts"]["right_armhole"],
+        reverse_bodice=False,
+    )
+
+    cap_x_values = [
+        abs(float(vertex[xy_layer].x))
+        for panel_name in ("left_sleeve", "right_sleeve")
+        for edge_name in ("front_sleeve_cap", "back_sleeve_cap")
+        for vertex in panels[panel_name]["edge_verts"][edge_name]
+    ]
+    sleeve_upper_radius = max(cap_x_values) / 1000.0 / math.pi
+    cuff_x_values = [
+        abs(float(vertex[xy_layer].x))
+        for vertex in panels["left_sleeve"]["edge_verts"]["sleeve_hem"]
+    ]
+    sleeve_cuff_radius = max(cuff_x_values) / 1000.0 / math.pi
+
+    for panel_name, side in (("left_sleeve", "left"), ("right_sleeve", "right")):
+        map_sleeve_vertices(
+            bm=bm,
+            panel=panels[panel_name],
+            xy_layer=xy_layer,
+            panel_layer=panel_layer,
+            shoulder=joints[f"{side}_shoulder"],
+            elbow=joints[f"{side}_elbow"],
+            upper_radius=sleeve_upper_radius,
+            cuff_radius=sleeve_cuff_radius,
+            sleeve_length=0.24,
+        )
+
+    sewing_pairs = [
+        ("front_bodice", "left_shoulder", "back_bodice", "left_shoulder"),
+        ("front_bodice", "right_shoulder", "back_bodice", "right_shoulder"),
+        ("front_bodice", "left_side_seam", "back_bodice", "left_side_seam"),
+        ("front_bodice", "right_side_seam", "back_bodice", "right_side_seam"),
+        ("front_bodice", "left_armhole", "left_sleeve", "front_sleeve_cap"),
+        ("back_bodice", "left_armhole", "left_sleeve", "back_sleeve_cap"),
+        ("front_bodice", "right_armhole", "right_sleeve", "front_sleeve_cap"),
+        ("back_bodice", "right_armhole", "right_sleeve", "back_sleeve_cap"),
+        ("left_sleeve", "left_underarm_seam", "left_sleeve", "right_underarm_seam"),
+        ("right_sleeve", "left_underarm_seam", "right_sleeve", "right_underarm_seam"),
+    ]
+
+    sewing_edge_count = 0
+    seam_gap_report = []
+    for panel_a, edge_a, panel_b, edge_b in sewing_pairs:
+        vertices_a = panels[panel_a]["edge_verts"][edge_a]
+        vertices_b = panels[panel_b]["edge_verts"][edge_b]
+        aligned_b = orient_edge_pair(vertices_a, vertices_b)
+        distances = [
+            vector_distance(a.co, b.co)
+            for a, b in zip(vertices_a, aligned_b)
+        ]
+        mean_gap = sum(distances) / len(distances)
+        max_gap = max(distances)
+        seam_gap_report.append((f"{panel_a}.{edge_a} <-> {panel_b}.{edge_b}", mean_gap, max_gap))
+        sewing_edge_count += connect_sewing_spring(bm, vertices_a, vertices_b)
+
+    bm.normal_update()
+    bm.verts.index_update()
+    pin_indices = sorted({vertex.index for vertex in pinned_vertices})
+
+    garment_mesh = bpy.data.meshes.new("FITTED_Mens_XL_TShirt_Mesh")
+    bm.to_mesh(garment_mesh)
+    bm.free()
+    garment_mesh.update()
+
+    garment = bpy.data.objects.new("FITTED_Mens_XL_TShirt", garment_mesh)
+    bpy.context.scene.collection.objects.link(garment)
+    garment.data.materials.append(create_material())
+    garment["pattern_profile"] = pattern["profile_name"]
+    garment["units"] = "metres"
+    garment["sewing_spring_edges"] = sewing_edge_count
+    garment["body_height_cm"] = height_cm
+    garment["seam_allowances_included"] = False
+    garment["physical_scale_status"] = pattern["physical_scale"]["status"]
+
+    anchor_group = garment.vertex_groups.new(name="Shoulder_Anchors")
+    if pin_indices:
+        anchor_group.add(pin_indices, 1.0, "REPLACE")
+
+    collision_modifier = mannequin.modifiers.new(
+        name="FITTED_Body_Collision",
+        type="COLLISION",
+    )
+    mannequin.collision.thickness_outer = args.collision_distance / 2.0
+    mannequin.collision.thickness_inner = 0.02
+    mannequin.collision.damping = 0.5
+    mannequin.display_type = "WIRE"
+    mannequin.hide_render = True
+
+    cloth_modifier = garment.modifiers.new(name="FITTED_Cloth", type="CLOTH")
+    cloth = cloth_modifier.settings
+    cloth.quality = 8
+    cloth.mass = 0.3
+    cloth.tension_stiffness = 25.0
+    cloth.compression_stiffness = 25.0
+    cloth.shear_stiffness = 12.0
+    cloth.bending_stiffness = 5.0
+    cloth.use_sewing_springs = True
+    cloth.sewing_force_max = args.sewing_force
+    cloth.vertex_group_mass = anchor_group.name
+    cloth.pin_stiffness = 1.0
+
+    collision = cloth_modifier.collision_settings
+    collision.use_collision = True
+    collision.distance_min = args.collision_distance
+    collision.use_self_collision = False
+
+    scene = bpy.context.scene
+    scene.gravity = (0.0, -9.81 * args.gravity_scale, 0.0)
+    scene.frame_start = 1
+    scene.frame_end = args.frames
+    cloth_modifier.point_cache.frame_start = 1
+    cloth_modifier.point_cache.frame_end = args.frames
+
+    if not args.no_simulate:
+        for frame in range(scene.frame_start, scene.frame_end + 1):
+            scene.frame_set(frame)
+        bpy.ops.object.select_all(action="DESELECT")
+        garment.select_set(True)
+        bpy.context.view_layer.objects.active = garment
+        bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    blend_output.parent.mkdir(parents=True, exist_ok=True)
+    export_obj(garment, output_path)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
+
+    print("FITTED XL GARMENT ASSEMBLY")
+    print(f"Mannequin height: {height_cm:.2f} cm")
+    print(f"Garment vertices: {len(garment.data.vertices)}")
+    print(f"Garment faces: {len(garment.data.polygons)}")
+    print(f"Sewing spring edges: {sewing_edge_count}")
+    print(f"OBJ: {output_path}")
+    print(f"Blend: {blend_output}")
+    print("Initial seam gaps:")
+    for name, mean_gap, max_gap in seam_gap_report:
+        print(f"  {name}: mean={mean_gap * 1000:.1f} mm, max={max_gap * 1000:.1f} mm")
+    if args.no_simulate:
+        print("Simulation skipped; the saved blend retains the cloth and sewing-spring setup.")
+
+
+if __name__ == "__main__":
+    main()
