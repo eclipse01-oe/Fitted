@@ -76,19 +76,29 @@ def _bodice_transform(
             f"The {view_name} view has no usable two-axis affine transform."
         )
 
-    center_x = (
-        landmarks["armpit_l"][0] + landmarks["armpit_r"][0]
-    ) / 2.0
-    shoulder_y = (
-        landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]
-    ) / 2.0
+    armpit_center = (
+        (landmarks["armpit_l"][0] + landmarks["armpit_r"][0]) / 2.0,
+        (landmarks["armpit_l"][1] + landmarks["armpit_r"][1]) / 2.0,
+    )
+    shoulder_center = (
+        (landmarks["shoulder_l"][0] + landmarks["shoulder_r"][0]) / 2.0,
+        (landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]) / 2.0,
+    )
+    armpit_offset_mm = (
+        matrix[0][0] * (armpit_center[0] - shoulder_center[0])
+        + matrix[0][1] * (armpit_center[1] - shoulder_center[1]),
+        matrix[1][0] * (armpit_center[0] - shoulder_center[0])
+        + matrix[1][1] * (armpit_center[1] - shoulder_center[1]),
+    )
 
     def transform(point: Point2D) -> Point2D:
-        dx = point[0] - center_x
-        dy = point[1] - shoulder_y
+        dx = point[0] - shoulder_center[0]
+        dy = point[1] - shoulder_center[1]
+        physical_x = matrix[0][0] * dx + matrix[0][1] * dy
+        physical_y = matrix[1][0] * dx + matrix[1][1] * dy
         return (
-            matrix[0][0] * dx + matrix[0][1] * dy,
-            30.0 + matrix[1][0] * dx + matrix[1][1] * dy,
+            physical_x - armpit_offset_mm[0],
+            30.0 + physical_y,
         )
 
     return transform, {
@@ -98,7 +108,8 @@ def _bodice_transform(
         "vertical_pixels_per_mm": estimate.vertical_pixels_per_mm,
         "pixel_to_mm_matrix": [list(row) for row in matrix],
         "origin_landmarks": ["armpit_l", "armpit_r", "shoulder_l", "shoulder_r"],
-        "origin_px": [center_x, shoulder_y],
+        "armpit_center_px": list(armpit_center),
+        "shoulder_center_px": list(shoulder_center),
         "shoulder_y_mm": 30.0,
         "transform_method": "two_axis_affine",
     }
