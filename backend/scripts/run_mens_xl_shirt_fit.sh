@@ -14,6 +14,11 @@ elif [[ $# -gt 0 ]]; then
     exit 2
 fi
 
+GARMENT_OUTPUT="image/garments/fitted/mens_xl_shirt.obj"
+if [[ "$SIMULATE" -eq 1 ]]; then
+    GARMENT_OUTPUT="image/garments/fitted/mens_xl_shirt_draped.obj"
+fi
+
 if ! command -v blender >/dev/null 2>&1; then
     echo "Blender was not found on PATH. Run this inside the FITTED development container." >&2
     exit 1
@@ -34,7 +39,7 @@ BLENDER_ARGS=(
     --metadata "metadata/$UUID.json"
     --pattern "image/test/measurement_pattern/mens_xl_pattern_geometry.json"
     --segments "models/hmr2/data/smpl_vert_seg.json"
-    --output "image/garments/fitted/mens_xl_shirt.obj"
+    --output "$GARMENT_OUTPUT"
 )
 
 if [[ "$SIMULATE" -eq 0 ]]; then
@@ -48,4 +53,4 @@ blender "${BLENDER_ARGS[@]}"
 
 
 echo "==> Validating the exported garment OBJ"
-python scripts/validate_mens_xl_shirt_obj.py
+python scripts/validate_mens_xl_shirt_obj.py --obj "$GARMENT_OUTPUT"
