@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 root_path = Path(__file__).resolve().parent.parent.parent
-test_uuid: str = "c455b809-4f00-4b50-9403-faf6419262fa"
+test_uuid: str = "bfe753a7-b5a4-438f-8517-48309030677c"
 
 class Settings(BaseSettings):
     APP_NAME: str = ""
