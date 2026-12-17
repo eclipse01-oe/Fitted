@@ -151,17 +151,28 @@ bash scripts/run_mens_xl_shirt_fit.sh
 ```
 
 The Blender terminal output reports each initial seam gap. The runner saves
-`image/garments/fitted/mens_xl_shirt.obj` and
-`image/garments/fitted/mens_xl_shirt.blend`. Inspect the saved Blender scene
-before running the simulation; it retains the cloth modifier and sewing
-springs.
+the stable, initially sewn 3D garment to
+`image/garments/fitted/mens_xl_shirt.obj` and its editable Blender scene to
+`image/garments/fitted/mens_xl_shirt.blend`. This is the recommended handoff:
+the front/back panels and sleeves are placed on the body, their sewing edges
+are coincident, and the OBJ retains the pattern's placed dimensions. The
+`.blend` scene retains the cloth modifier and sewing springs for further
+experimentation.
 
-Once the initial panel placement and seam report are acceptable, run the
-same workflow with simulation enabled:
+The cloth solver can be tested separately:
 
 ```bash
 bash scripts/run_mens_xl_shirt_fit.sh --simulate
 ```
+
+This writes a separate experimental result to
+`image/garments/fitted/mens_xl_shirt_draped.obj` and
+`mens_xl_shirt_draped.blend`; it does not overwrite the stable sewn OBJ.
+The solver's relaxation can change the garment dimensions, so compare this
+version visually and numerically before adopting it as the final fit. Gravity
+is disabled by default for this gentle collision/sewing pass; a non-zero
+`--gravity-scale` can be supplied directly to
+`assemble_mens_xl_shirt.py` when testing a deliberate drape.
 
 To use another mannequin metadata record, set its UUID:
 
@@ -171,8 +182,8 @@ MANNEQUIN_UUID=<metadata-uuid> bash scripts/run_mens_xl_shirt_fit.sh
 
 The script keeps the pattern's millimetre dimensions and converts the assembled
 surface to metres. The mannequin uses Y as vertical, with the head at maximum
-Y; cloth gravity points toward negative Y. The shirt's shoulder seams are
-pinned during relaxation.
+Y. Shoulder seams are pinned during relaxation. Gravity, when enabled, points
+toward negative Y (from shoulders toward the hem).
 
 The current XL profile is explicitly a simulated baseline, not a commercially
 validated size chart or a physically calibrated source garment. The resulting
