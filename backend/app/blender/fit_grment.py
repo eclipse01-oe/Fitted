@@ -1,21 +1,13 @@
 """
-Drape a TPS-fitted garment onto its mannequin using Blender's cloth
-physics, to resolve interpenetration and flat/"shield" distortion
-that a static vertex-snap can't reliably fix (no real collision
-mesh, no true surface normals).
+Relax an already fitted 3D garment against its physical mannequin using
+Blender cloth physics.
 
-Must be run inside Blender's own Python interpreter -- `bpy` is not
-importable from the regular app/ FastAPI process.
+The mannequin and garment must use metres and FITTED's body coordinate
+convention: Y is vertical, the head is at minimum Y, and gravity points
+toward positive Y.
 
-Usage (headless, no display -- required inside a container):
-
-    blender --background --python app/blender/fit_grment.py -- \
-        --mannequin image/blender/{uuid}.obj \
-        --garment image/garments/fitted/shirt_fitted_3d.obj \
-        --output image/garments/fitted/shirt_draped_3d.obj
-
-Everything after `--` is this script's own argv; Blender consumes
-everything before it.
+Must be run inside Blender's Python interpreter, not the regular backend
+interpreter.
 """
 
 from __future__ import annotations
@@ -36,22 +28,19 @@ def parse_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         description=(
-            "Drape a fitted garment onto a mannequin using "
-            "Blender's cloth physics."
+            "Drape an already fitted garment onto its mannequin "
+            "using Blender cloth physics."
         )
     )
     parser.add_argument(
         "--mannequin",
         required=True,
-        help="Path to the mannequin OBJ (collision body).",
+        help="Path to the physical mannequin OBJ (metres).",
     )
     parser.add_argument(
         "--garment",
         required=True,
-        help=(
-            "Path to the TPS-fitted garment OBJ "
-            "(output of GarmentPipeline.fit())."
-        ),
+        help="Path to the already placed 3D garment OBJ (metres).",
     )
     parser.add_argument(
         "--output",
@@ -63,98 +52,73 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=8,
         help=(
-            "Simulation frames to run before baking the result "
-            "into static geometry. This is a relaxation pass, not "
-            "a drop simulation -- the garment is already correctly "
-            "positioned by the fitted geometry, so this should only "
-            "need to settle briefly. Increase only if it still visibly "
-            "penetrates the body at the last frame."
+            "Simulation frames to run before baking the result into "
+            "static geometry. This is a gentle relaxation pass."
         ),
     )
     parser.add_argument(
         "--collision-distance",
         type=float,
         default=0.006,
-        help=(
-            "Minimum distance (m) the solver keeps between "
-            "garment and body -- acts like fabric thickness / "
-            "ease. Matches the surface_clearance used earlier in "
-            "the Python fitting pipeline."
-        ),
+        help="Minimum garment-to-body collision distance in metres.",
     )
     parser.add_argument(
         "--gravity",
         type=float,
         default=0.05,
         help=(
-            "Scale on scene gravity (1.0 = normal Earth gravity). "
-            "Kept very low by default: this is a settle/relax pass "
-            "on an already-correctly-placed garment, not a drop "
-            "simulation. Raising this will make the garment sag "
-            "and can distort the fitted shape."
+            "Fraction of normal Earth gravity used for the relaxation "
+            "pass. Gravity follows positive Y in FITTED's coordinate system."
         ),
     )
     collision_group = parser.add_mutually_exclusive_group()
-
     collision_group.add_argument(
         "--self-collision",
         dest="self_collision",
         action="store_true",
-        help=(
-            "Enable cloth self-collision. It is disabled by default because "
-            "the front/back panels are sewn along narrow boundary seams and "
-            "self-collision can introduce small surface ripples during the "
-            "gentle relaxation pass."
-        ),
+        help="Enable cloth self-collision.",
     )
-
     collision_group.add_argument(
         "--no-self-collision",
         dest="self_collision",
         action="store_false",
-        help="Keep the default of disabling cloth self-collision.",
+        help="Disable cloth self-collision (the default).",
     )
-
-    parser.set_defaults(
-        self_collision=False
-    )
+    parser.set_defaults(self_collision=False)
     parser.add_argument(
         "--pin-percentile",
         type=float,
         default=0.12,
         help=(
-            "Fraction (0-1) of the garment's vertices, taken from "
-            "the shoulder/collar end, to pin in place -- like a "
-            "real shirt hanging from the shoulders instead of "
-            "free-falling cloth. Set to 0 to disable pinning "
-            "entirely."
+            "Fraction (0-1) of garment vertices at the shoulder/collar "
+            "end to pin. Set to 0 to disable pinning."
         ),
     )
     parser.add_argument(
         "--pin-axis",
         choices=["X", "Y", "Z"],
         default="Y",
-        help=(
-            "Which axis is 'vertical' (height) for this mannequin. "
-            "Y by default -- matches GarmentPipeline's "
-            "to_mannequin_space() convention."
-        ),
+        help="Vertical axis used to identify the shoulder/collar end.",
     )
     parser.add_argument(
         "--pin-direction",
         choices=["min", "max"],
         default="min",
-        help=(
-            "Which end of --pin-axis is the shoulder/collar "
-            "(head) end. Defaults to 'min': under "
-            "to_mannequin_space(), Y is negated, so the head/"
-            "shoulders sit at the *minimum* Y and the feet at the "
-            "maximum. Set to 'max' if your mannequin uses the "
-            "opposite convention."
-        ),
+        help="Which end of the vertical axis contains the shoulders/head.",
     )
 
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+
+    if args.frames < 1:
+        parser.error("--frames must be at least 1.")
+    if args.collision_distance <= 0:
+        parser.error("--collision-distance must be greater than zero.")
+    if args.gravity < 0:
+        parser.error("--gravity cannot be negative.")
+    if not 0 <= args.pin_percentile <= 1:
+        parser.error("--pin-percentile must be between 0 and 1.")
+
+    return args
 
 
 def reset_scene() -> None:
@@ -162,24 +126,38 @@ def reset_scene() -> None:
 
 
 def import_obj(path: str, name: str) -> "bpy.types.Object":
-    if not Path(path).is_file():
-        raise FileNotFoundError(f"OBJ not found: {path}")
+    obj_path = Path(path)
+    if not obj_path.is_file():
+        raise FileNotFoundError(f"OBJ not found: {obj_path}")
 
-    bpy.ops.wm.obj_import(filepath=str(path))
+    bpy.ops.object.select_all(action="DESELECT")
 
-    imported = bpy.context.selected_objects
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.wm.obj_import(filepath=str(obj_path))
+    else:
+        try:
+            bpy.ops.import_scene.obj(filepath=str(obj_path))
+        except AttributeError:
+            bpy.ops.preferences.addon_enable(module="io_scene_obj")
+            bpy.ops.import_scene.obj(filepath=str(obj_path))
 
+    imported = list(bpy.context.selected_objects)
     if not imported:
-        raise RuntimeError(f"Blender imported nothing from: {path}")
+        raise RuntimeError(f"Blender imported nothing from: {obj_path}")
 
     obj = imported[0]
     obj.name = name
-
     return obj
 
 
+def activate_only(obj: "bpy.types.Object") -> None:
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
 def setup_collision(mannequin: "bpy.types.Object") -> None:
-    bpy.context.view_layer.objects.active = mannequin
+    activate_only(mannequin)
     bpy.ops.object.modifier_add(type="COLLISION")
 
     mannequin.collision.thickness_outer = 0.001
@@ -193,32 +171,18 @@ def create_pin_group(
     direction: str,
     percentile: float,
 ) -> str | None:
-    """
-    Pin the shoulder/collar end of the garment mesh so it hangs in
-    place like a real worn shirt, instead of free-falling cloth
-    with nothing anchoring it. Without this, the solver has no
-    reason to keep the garment's overall silhouette recognizable --
-    gravity and collision alone just pull the whole mesh toward
-    whatever shape happens to settle.
-    """
-
-    if percentile <= 0.0:
+    """Pin the shoulder/collar end so the relaxed cloth stays anchored."""
+    if percentile == 0.0:
         return None
 
     axis_index = {"X": 0, "Y": 1, "Z": 2}[axis]
-
     mesh = garment.data
-    values = sorted(
-        vertex.co[axis_index] for vertex in mesh.vertices
-    )
+    values = sorted(vertex.co[axis_index] for vertex in mesh.vertices)
 
     if not values:
         return None
 
-    cutoff_index = max(
-        1, int(len(values) * percentile)
-    )
-
+    cutoff_index = max(1, int(len(values) * percentile))
     threshold = (
         values[cutoff_index - 1]
         if direction == "min"
@@ -226,16 +190,13 @@ def create_pin_group(
     )
 
     group = garment.vertex_groups.new(name="Pin")
-
     for vertex in mesh.vertices:
         value = vertex.co[axis_index]
-
         is_pinned = (
             value <= threshold
             if direction == "min"
             else value >= threshold
         )
-
         if is_pinned:
             group.add([vertex.index], 1.0, "REPLACE")
 
@@ -248,18 +209,15 @@ def setup_cloth(
     self_collision: bool,
     pin_group_name: str | None,
 ) -> None:
-    bpy.context.view_layer.objects.active = garment
+    activate_only(garment)
     bpy.ops.object.modifier_add(type="CLOTH")
 
     cloth = garment.modifiers["Cloth"]
     settings = cloth.settings
     collision = cloth.collision_settings
 
-    # Fairly stiff on purpose: every landmark was already placed
-    # correctly by the TPS fit. The solver's job here is to resolve
-    # interpenetration and relax the flat "shield" chording between
-    # landmarks -- not to re-derive the garment's shape, sag it, or
-    # let it stretch into something unrelated to the fit.
+    # The garment is already positioned by the preceding fit stage.
+    # Cloth physics is only a gentle relaxation/collision pass.
     settings.quality = 6
     settings.mass = 0.3
     settings.tension_stiffness = 25
@@ -284,28 +242,34 @@ def bake_and_apply(
     gravity_scale: float,
 ) -> None:
     scene = bpy.context.scene
-    scene.gravity = (0.0, 0.0, -9.81 * gravity_scale)
+    # FITTED's mannequin is Y-up with the head at minimum Y. Positive Y
+    # therefore points from the shoulders toward the feet.
+    scene.gravity = (0.0, 9.81 * gravity_scale, 0.0)
     scene.frame_start = 1
     scene.frame_end = frames
 
     for frame in range(scene.frame_start, scene.frame_end + 1):
         scene.frame_set(frame)
 
-    bpy.context.view_layer.objects.active = garment
+    activate_only(garment)
     bpy.ops.object.modifier_apply(modifier="Cloth")
 
 
 def export_obj(garment: "bpy.types.Object", output_path: str) -> None:
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    destination = Path(output_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
 
-    bpy.ops.object.select_all(action="DESELECT")
-    garment.select_set(True)
-    bpy.context.view_layer.objects.active = garment
-
-    bpy.ops.wm.obj_export(
-        filepath=str(output_path),
-        export_selected_objects=True,
-    )
+    activate_only(garment)
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.wm.obj_export(
+            filepath=str(destination),
+            export_selected_objects=True,
+        )
+    else:
+        bpy.ops.export_scene.obj(
+            filepath=str(destination),
+            use_selection=True,
+        )
 
 
 def clean_mesh(
@@ -313,40 +277,35 @@ def clean_mesh(
     merge_distance: float = 1e-5,
 ) -> None:
     """
-    Procedurally generated meshes -- TPS-warped panels stitched
-    together with hand-built bridge faces at the seams -- commonly
-    end up with duplicate/near-duplicate vertices and degenerate
-    (near-zero-area) faces right at the seam boundaries, where the
-    front and back panel edges don't line up to floating-point
-    precision. Left in place, these cause the cloth solver's spring
-    forces to blow up -- this is exactly what produces the "giant
-    spike" explosion instead of a settled drape. Must run before
-    the Cloth modifier is added.
+    Remove duplicate/near-duplicate seam vertices and degenerate faces
+    before cloth springs are created.
     """
+    if obj.mode != "OBJECT":
+        bpy.ops.object.mode_set(mode="OBJECT")
 
-    bpy.context.view_layer.objects.active = obj
-
+    activate_only(obj)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
 
-    bpy.ops.mesh.remove_doubles(threshold=merge_distance)
+    if bpy.app.version >= (4, 0, 0):
+        bpy.ops.mesh.merge_by_distance(distance=merge_distance)
+    else:
+        bpy.ops.mesh.remove_doubles(threshold=merge_distance)
+
     bpy.ops.mesh.dissolve_degenerate()
     bpy.ops.mesh.delete_loose()
     bpy.ops.mesh.normals_make_consistent(inside=False)
-
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def main() -> None:
     args = parse_args()
-
     reset_scene()
 
     mannequin = import_obj(args.mannequin, "mannequin")
     garment = import_obj(args.garment, "garment")
 
     clean_mesh(garment)
-
     setup_collision(mannequin)
 
     pin_group_name = create_pin_group(
@@ -373,7 +332,10 @@ def main() -> None:
 
     print(f"Draped garment exported to: {args.output}")
     if pin_group_name:
-        print(f"Pinned {args.pin_percentile:.0%} of vertices (axis={args.pin_axis}, direction={args.pin_direction})")
+        print(
+            f"Pinned {args.pin_percentile:.0%} of vertices "
+            f"(axis={args.pin_axis}, direction={args.pin_direction})"
+        )
 
 
 if __name__ == "__main__":
