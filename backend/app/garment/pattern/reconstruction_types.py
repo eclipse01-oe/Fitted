@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from math import isfinite
-from typing import Literal, TypeAlias
+from typing import TYPE_CHECKING, Literal, TypeAlias
 
-from ..garment_panel.garment_instance import GarmentImages
 from ..garment_config.garment_types import GarmentView
+
+if TYPE_CHECKING:
+    from ..garment_panel.garment_instance import GarmentImages
 
 Point2D: TypeAlias = tuple[float, float]
 GarmentRegionName: TypeAlias = Literal["body", "left_sleeve", "right_sleeve"]
