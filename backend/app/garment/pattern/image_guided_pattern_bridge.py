@@ -69,9 +69,12 @@ def _bodice_transform(
         piece_name=geometry.piece_name,
     )
 
-    scale = calibration.views[view_name].pixels_per_mm
-    if scale is None or not isfinite(scale) or scale <= 0:
-        raise ValueError(f"The calibrated {view_name} pixel scale is invalid.")
+    estimate = calibration.views[view_name]
+    matrix = estimate.pixel_to_mm_matrix
+    if matrix is None:
+        raise ValueError(
+            f"The {view_name} view has no usable two-axis affine transform."
+        )
 
     center_x = (
         landmarks["armpit_l"][0] + landmarks["armpit_r"][0]
@@ -80,26 +83,24 @@ def _bodice_transform(
         landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]
     ) / 2.0
 
-    # Keep semantic left/right consistent between front and back source views.
-    x_direction = (
-        1.0
-        if landmarks["armpit_r"][0] > landmarks["armpit_l"][0]
-        else -1.0
-    )
-
     def transform(point: Point2D) -> Point2D:
+        dx = point[0] - center_x
+        dy = point[1] - shoulder_y
         return (
-            x_direction * (point[0] - center_x) / scale,
-            30.0 + (point[1] - shoulder_y) / scale,
+            matrix[0][0] * dx + matrix[0][1] * dy,
+            30.0 + matrix[1][0] * dx + matrix[1][1] * dy,
         )
 
     return transform, {
         "source_view": view_name,
-        "pixels_per_mm": scale,
+        "pixels_per_mm": estimate.pixels_per_mm,
+        "horizontal_pixels_per_mm": estimate.horizontal_pixels_per_mm,
+        "vertical_pixels_per_mm": estimate.vertical_pixels_per_mm,
+        "pixel_to_mm_matrix": [list(row) for row in matrix],
         "origin_landmarks": ["armpit_l", "armpit_r", "shoulder_l", "shoulder_r"],
         "origin_px": [center_x, shoulder_y],
-        "x_direction": x_direction,
         "shoulder_y_mm": 30.0,
+        "transform_method": "two_axis_affine",
     }
 
 
@@ -120,9 +121,10 @@ def _sleeve_transform(
     )
     _require_landmarks(landmarks, names, piece_name=geometry.piece_name)
 
-    scale = calibration.views[view_name].pixels_per_mm
-    if scale is None or not isfinite(scale) or scale <= 0:
-        raise ValueError("The calibrated front pixel scale is invalid.")
+    estimate = calibration.views[view_name]
+    matrix = estimate.pixel_to_mm_matrix
+    if matrix is None:
+        raise ValueError("The front view has no usable two-axis affine transform.")
 
     shoulder = landmarks[f"shoulder_{side}"]
     cuff = landmarks[f"cuff_{side}"]
@@ -132,41 +134,53 @@ def _sleeve_transform(
         (cuff[1] + cuff_inner[1]) / 2.0,
     )
 
-    longitudinal = (
+    def image_vector_to_mm(vector: Point2D) -> Point2D:
+        return (
+            matrix[0][0] * vector[0] + matrix[0][1] * vector[1],
+            matrix[1][0] * vector[0] + matrix[1][1] * vector[1],
+        )
+
+    longitudinal = image_vector_to_mm((
         cuff_center[0] - shoulder[0],
         cuff_center[1] - shoulder[1],
-    )
+    ))
     longitudinal_length = hypot(*longitudinal)
     if longitudinal_length <= 1e-6:
         raise ValueError(
             f"Cannot normalize '{geometry.piece_name}': shoulder and cuff "
-            "midpoint are coincident."
+            "midpoint are coincident after physical calibration."
         )
     axis_y = (
         longitudinal[0] / longitudinal_length,
         longitudinal[1] / longitudinal_length,
     )
-
-    # The transverse basis is perpendicular to the shoulder-to-cuff axis.
-    # Orient it consistently with the detected cuff edge.
     axis_x = (-axis_y[1], axis_y[0])
-    cuff_vector = (cuff[0] - cuff_inner[0], cuff[1] - cuff_inner[1])
+    cuff_vector = image_vector_to_mm((
+        cuff[0] - cuff_inner[0],
+        cuff[1] - cuff_inner[1],
+    ))
     if axis_x[0] * cuff_vector[0] + axis_x[1] * cuff_vector[1] < 0:
         axis_x = (-axis_x[0], -axis_x[1])
 
     def transform(point: Point2D) -> Point2D:
-        dx = point[0] - cuff_center[0]
-        dy = point[1] - cuff_center[1]
-        x_mm = (dx * axis_x[0] + dy * axis_x[1]) / scale
-        longitudinal_px = (
-            (point[0] - shoulder[0]) * axis_y[0]
-            + (point[1] - shoulder[1]) * axis_y[1]
-        )
-        return (x_mm, 30.0 + longitudinal_px / scale)
+        from_cuff = image_vector_to_mm((
+            point[0] - cuff_center[0],
+            point[1] - cuff_center[1],
+        ))
+        from_shoulder = image_vector_to_mm((
+            point[0] - shoulder[0],
+            point[1] - shoulder[1],
+        ))
+        x_mm = from_cuff[0] * axis_x[0] + from_cuff[1] * axis_x[1]
+        y_mm = from_shoulder[0] * axis_y[0] + from_shoulder[1] * axis_y[1]
+        return (x_mm, 30.0 + y_mm)
 
     return transform, {
         "source_view": view_name,
-        "pixels_per_mm": scale,
+        "pixels_per_mm": estimate.pixels_per_mm,
+        "horizontal_pixels_per_mm": estimate.horizontal_pixels_per_mm,
+        "vertical_pixels_per_mm": estimate.vertical_pixels_per_mm,
+        "pixel_to_mm_matrix": [list(row) for row in matrix],
         "origin_landmarks": [
             f"shoulder_{side}",
             f"cuff_{side}",
@@ -177,6 +191,7 @@ def _sleeve_transform(
         "transverse_axis": list(axis_x),
         "longitudinal_axis": list(axis_y),
         "shoulder_y_mm": 30.0,
+        "transform_method": "two_axis_affine_then_sleeve_local_rotation",
     }
 
 
@@ -245,22 +260,22 @@ class ImageGuidedPatternBridge:
     ) -> dict[str, Any]:
         """Build a physical-scale document and report every sewing-edge pair.
 
-        Each view requires at least two independent physical references whose
-        pixel/mm estimates agree within the configured calibration tolerance.
-        A provisional or inconsistent scale is never promoted to millimetres.
+        Each view requires at least one horizontal and one vertical physical
+        reference. This defines a two-axis affine transform. Repeated references
+        on each axis independently validate that transform.
         """
 
         calibration = self.calibrator.calibrate(reconstruction, references)
-        if not calibration.is_calibrated:
+        if not calibration.has_transform:
             problems = []
             for view_name in ("front", "back"):
                 estimate = calibration.views[view_name]
-                if estimate.status != "calibrated":
+                if not estimate.has_transform:
                     details = "; ".join(estimate.issues) or "insufficient references"
                     problems.append(f"{view_name}: {details}")
             raise ValueError(
-                "Image-derived pattern export requires calibrated front and "
-                "back views. " + " ".join(problems)
+                "Image-derived pattern export requires usable horizontal/vertical "
+                "affine transforms for both views. " + " ".join(problems)
             )
 
         self._validate_reference_direction_diversity(
@@ -416,15 +431,40 @@ class ImageGuidedPatternBridge:
                 "source": "calibrated_image_geometry",
             },
             "physical_scale": {
-                "status": "calibrated",
+                "status": (
+                    "calibrated" if calibration.is_calibrated
+                    else "affine_estimated"
+                ),
+                "calibration_method": "two_axis_affine",
+                "independently_validated": calibration.is_calibrated,
                 "front_pixels_per_mm": calibration.views["front"].pixels_per_mm,
                 "back_pixels_per_mm": calibration.views["back"].pixels_per_mm,
+                "front_horizontal_pixels_per_mm": calibration.views["front"].horizontal_pixels_per_mm,
+                "front_vertical_pixels_per_mm": calibration.views["front"].vertical_pixels_per_mm,
+                "back_horizontal_pixels_per_mm": calibration.views["back"].horizontal_pixels_per_mm,
+                "back_vertical_pixels_per_mm": calibration.views["back"].vertical_pixels_per_mm,
+                "front_pixel_to_mm_matrix": [
+                    list(row) for row in calibration.views["front"].pixel_to_mm_matrix
+                ],
+                "back_pixel_to_mm_matrix": [
+                    list(row) for row in calibration.views["back"].pixel_to_mm_matrix
+                ],
                 "front_reference_count": calibration.views["front"].reference_count,
                 "back_reference_count": calibration.views["back"].reference_count,
+                "front_axis_reference_counts": {
+                    "horizontal": calibration.views["front"].horizontal_reference_count,
+                    "vertical": calibration.views["front"].vertical_reference_count,
+                },
+                "back_axis_reference_counts": {
+                    "horizontal": calibration.views["back"].horizontal_reference_count,
+                    "vertical": calibration.views["back"].vertical_reference_count,
+                },
                 "note": (
-                    "Coordinates use independent, consistency-checked front "
-                    "and back physical references. Image-derived curves may "
-                    "still be inferred and require visual review."
+                    "A two-axis affine transform maps horizontal and vertical "
+                    "references into millimetres. With one reference per axis "
+                    "this is an affine estimate, not an independently validated "
+                    "physical scale. At least two consistent measurements per "
+                    "axis are required for validation."
                 ),
             },
             "pieces": piece_documents,
@@ -436,7 +476,11 @@ class ImageGuidedPatternBridge:
                 "checks": seam_checks,
             },
             "inferred_edge_count": inferred_edge_count,
-            "requires_visual_review": inferred_edge_count > 0 or not all_seams_compatible,
+            "requires_visual_review": (
+                inferred_edge_count > 0
+                or not all_seams_compatible
+                or not calibration.is_calibrated
+            ),
         }
 
 

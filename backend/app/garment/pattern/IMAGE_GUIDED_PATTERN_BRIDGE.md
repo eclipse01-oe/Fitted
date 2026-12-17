@@ -1,22 +1,20 @@
-# Calibrated image-guided pattern export
+# Image-guided 2D pattern export
 
-The image reconstruction pipeline can now export the four reconstructed shirt
-panels as a physically scaled 2D pattern document. The bridge does not guess a
-physical scale from image dimensions or resize ratios.
+The image-guided bridge reconstructs four shirt panels from front/back views,
+then maps their image geometry into millimetres using a per-view 2D affine
+transform.
 
-## Required physical references
+## Why calibration is affine
 
-Supply at least two independent, known landmark-to-landmark distances for
-**each** photograph. The measurements must belong to the exact garment shown
-in the front and back images. Do not copy a size-chart value into this file
-unless the photographed garment is known to be that size.
+Worn product photographs do not necessarily preserve one uniform pixel scale
+in every direction. Shoulder width can be foreshortened by body curvature and
+camera perspective while vertical body length has a different projection.
+Comparing horizontal and vertical pixels-per-millimetre values as though they
+must agree can reject a useful image pair.
 
-Each photograph must use references in different directions, not two horizontal
-spans. This helps detect vertical-versus-horizontal image distortion. Measure the
-straight distance between the exact landmark pair on the physical garment.
-
-Example structure (replace the values with measurements taken from your
-garment):
+Each view requires at least one horizontal and one vertical physical reference.
+The script maps those two measured image vectors to the corresponding physical
+pattern axes. Declare the axis explicitly in the JSON:
 
 ```json
 {
@@ -25,48 +23,48 @@ garment):
       "view": "front",
       "start_landmark": "shoulder_l",
       "end_landmark": "shoulder_r",
-      "physical_length": 0,
+      "physical_length": 50.0,
       "unit": "cm",
-      "label": "Front shoulder span"
+      "physical_axis": "horizontal",
+      "label": "Shoulder span"
     },
     {
       "view": "front",
-      "start_landmark": "collar_center_inner",
+      "start_landmark": "collar_center_outer",
       "end_landmark": "hem_center",
-      "physical_length": 0,
+      "physical_length": 74.0,
       "unit": "cm",
-      "label": "Front centre-neckline-to-hem span"
-    },
-    {
-      "view": "back",
-      "start_landmark": "shoulder_l",
-      "end_landmark": "shoulder_r",
-      "physical_length": 0,
-      "unit": "cm",
-      "label": "Back shoulder span"
-    },
-    {
-      "view": "back",
-      "start_landmark": "collar_center_inner",
-      "end_landmark": "hem_center",
-      "physical_length": 0,
-      "unit": "cm",
-      "label": "Back centre-neckline-to-hem span"
+      "physical_axis": "vertical",
+      "label": "Body length"
     }
   ]
 }
 ```
 
-The zero values above are placeholders and will be rejected. A view is
-calibrated only when it has at least two usable references and their derived
-pixels-per-millimetre scales agree within the configured 5% tolerance.
+The same two kinds of measurements are required for the back view. If the axis
+is omitted, the script infers it from the dominant image-vector direction.
+Physical values must describe the exact garment in the photographs and must
+correspond to the selected endpoints.
 
-Supported units are `mm`, `cm`, `m`, and `in`. Landmark names must match
-the configured `short_sleeve_shirt` profile.
+## What the status means
+
+- `affine_estimated`: one horizontal and one vertical reference define the
+  transform. This enables metric pattern export, but does not independently
+  verify the measurements or image geometry.
+- `calibrated`: at least two consistent references on each physical axis
+  independently support the fitted transform.
+- `provisional` or `uncalibrated`: one or both axes are missing, repeated
+  same-axis references disagree, or reference directions are too close to
+  parallel. Export is blocked.
+
+The default 5% tolerance applies only to repeated references on the same
+physical axis. Horizontal and vertical scales are allowed to differ. With only
+two references per view (one per axis), do not interpret affine_estimated as
+ground-truth garment calibration.
 
 ## Run the export
 
-From `backend/`:
+From backend:
 
 ```bash
 python scripts/build_image_guided_pattern.py \
@@ -76,15 +74,11 @@ python scripts/build_image_guided_pattern.py \
   --output image/test/pattern_geometry/calibrated_pattern_geometry.json
 ```
 
-The GarmentIQ checkpoint is expected at
-`models/garmentiq/hrnet.pth`. Override it with `--model` when it is stored
-elsewhere. Inference runs on CPU by default; `--device cuda` can be used when
-CUDA is available. Optional cutout, mask, boundary, and landmark diagnostics
-can be saved with `--debug-output-dir`.
+Optional diagnostics can be saved with
+`--debug-output-dir image/test/garment_debug`. The GarmentIQ checkpoint
+defaults to models/garmentiq/hrnet.pth. CPU is the default inference device.
 
-## Inspect the physical 2D pattern in Blender
-
-The calibrated JSON is compatible with the existing flat pattern importer:
+## Inspect the flat pattern in Blender
 
 ```bash
 blender --background \
@@ -93,25 +87,19 @@ blender --background \
   --output image/test/pattern_geometry/calibrated_pattern_layout.blend
 ```
 
-Unlike the pixel preview, this layout uses the calibrated millimetre scale.
-The importer arranges the four pieces for inspection; it does not place them
-onto the 3D mannequin.
+The importer treats coordinates as millimetres and retains physical_scale.status
+in Blender metadata. An affine_estimated document remains an estimate, not an
+independently validated physical pattern.
 
-## Sewing checks and current boundary
+## Sewing checks and limitations
 
 The export reports physical lengths for every configured sewing-edge pair.
 A pair passes when its relative length difference is within the configured
-15% default tolerance. The document records each result and sets
-`sewing_validation.sewing_ready` only when all pairs pass. This is a seam-length
-compatibility result, not proof that 3D placement or cloth simulation is ready.
+15% tolerance. This checks length compatibility only; it does not prove that
+an inferred curve has the correct shape or that 3D placement or cloth
+simulation is ready. Inferred edges remain identified and visual review is
+required.
 
-Inferred armholes, sleeve-cap curves, and any inferred neckline sections remain
-listed in `inferred_edges`. A passing length check does not prove that an
-inferred curve has the correct shape; visual review is still required.
-
-This closes the calibrated **image-to-2D-pattern export** step. It does not yet
-connect image-derived panel boundaries to the 3D mannequin assembler. The
-existing `assemble_mens_xl_shirt.py` consumes the separate simulated XL
-measurement-pattern schema and must not be given this image-guided document.
-The next stage is a generalized 3D placement/sewing path for these four
-independently reconstructed panels.
+The current image-guided document is a 2D pattern representation. It is not
+yet an input to the separate simulated men's XL assembler, and it does not
+place or sew the pieces onto the mannequin.

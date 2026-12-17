@@ -77,7 +77,7 @@ def parse_args() -> argparse.Namespace:
         "--calibration-tolerance",
         type=float,
         default=0.05,
-        help="Maximum per-view reference-scale spread (default: 0.05).",
+        help="Maximum spread among repeated references on the same axis (default: 0.05).",
     )
     parser.add_argument(
         "--seam-length-tolerance",
@@ -116,6 +116,8 @@ def load_references(path: Path) -> tuple[ViewScaleReference, ...]:
                     physical_length=float(item["physical_length"]),
                     unit=item["unit"],
                     label=item["label"],
+                    physical_axis=item.get("physical_axis"),
+                    physical_direction=int(item.get("physical_direction", 1)),
                 )
             )
         except (KeyError, TypeError, ValueError) as exc:
@@ -197,14 +199,18 @@ def main() -> None:
     print("Garment ID:", garment.id)
     print("Profile:", garment.profile.name)
     print("Output:", output_path)
+    print("Scale calibration:", physical_scale["status"])
     print(
-        "Front scale:",
-        f"{physical_scale['front_pixels_per_mm']:.6f} px/mm",
+        "Front directional scales:",
+        f"horizontal={physical_scale['front_horizontal_pixels_per_mm']:.6f} px/mm;",
+        f"vertical={physical_scale['front_vertical_pixels_per_mm']:.6f} px/mm",
     )
     print(
-        "Back scale:",
-        f"{physical_scale['back_pixels_per_mm']:.6f} px/mm",
+        "Back directional scales:",
+        f"horizontal={physical_scale['back_horizontal_pixels_per_mm']:.6f} px/mm;",
+        f"vertical={physical_scale['back_vertical_pixels_per_mm']:.6f} px/mm",
     )
+    print("Independent scale validation:", physical_scale["independently_validated"])
     print("Pattern pieces:", len(document["pieces"]))
     print("Inferred edges:", document["inferred_edge_count"])
     print(

@@ -122,6 +122,7 @@ def calibrated_references():
             physical_length=400.0,
             unit="mm",
             label="front shoulder width",
+            physical_axis="horizontal",
         ),
         ViewScaleReference(
             view="front",
@@ -130,6 +131,7 @@ def calibrated_references():
             physical_length=770.0,
             unit="mm",
             label="front centre-neckline-to-hem length",
+            physical_axis="vertical",
         ),
         ViewScaleReference(
             view="back",
@@ -138,6 +140,7 @@ def calibrated_references():
             physical_length=400.0,
             unit="mm",
             label="back shoulder width",
+            physical_axis="horizontal",
         ),
         ViewScaleReference(
             view="back",
@@ -146,6 +149,7 @@ def calibrated_references():
             physical_length=770.0,
             unit="mm",
             label="back centre-neckline-to-hem length",
+            physical_axis="vertical",
         ),
     )
 
@@ -165,8 +169,8 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             for piece in self.document["pieces"]
         }
 
-    def test_requires_independently_calibrated_front_and_back_views(self):
-        with self.assertRaisesRegex(ValueError, "requires calibrated front and back"):
+    def test_requires_affine_transforms_for_both_views(self):
+        with self.assertRaisesRegex(ValueError, "requires usable horizontal/vertical affine transforms"):
             ImageGuidedPatternBridge().build_document(
                 self.reconstruction,
                 self.construction,
@@ -195,17 +199,15 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
 
     def test_rejects_inconsistent_reference_scales(self):
         inconsistent = (
+            *self.references[:2],
             ViewScaleReference(
-                "front", "shoulder_l", "shoulder_r", 400.0, "mm",
-                "front shoulder width",
-            ),
-            ViewScaleReference(
-                "front", "collar_center_inner", "hem_center", 385.0, "mm",
-                "front centre-neckline-to-hem length",
+                "front", "armpit_l", "armpit_r", 200.0, "mm",
+                "inconsistent repeated horizontal underarm span",
+                physical_axis="horizontal",
             ),
             *self.references[2:],
         )
-        with self.assertRaisesRegex(ValueError, "requires calibrated front and back"):
+        with self.assertRaisesRegex(ValueError, "requires usable horizontal/vertical affine transforms"):
             ImageGuidedPatternBridge().build_document(
                 self.reconstruction,
                 self.construction,
@@ -214,7 +216,10 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
 
     def test_exports_four_distinct_panels_in_millimetres(self):
         self.assertEqual(self.document["units"], "mm")
-        self.assertEqual(self.document["physical_scale"]["status"], "calibrated")
+        self.assertEqual(self.document["physical_scale"]["status"], "affine_estimated")
+        self.assertEqual(self.document["physical_scale"]["calibration_method"], "two_axis_affine")
+        self.assertFalse(self.document["physical_scale"]["independently_validated"])
+        self.assertTrue(self.document["requires_visual_review"])
         self.assertEqual(
             set(self.pieces),
             {

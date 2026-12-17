@@ -4,33 +4,37 @@
       "view": "front",
       "start_landmark": "shoulder_l",
       "end_landmark": "shoulder_r",
-      "physical_length": 50.0,
+      "physical_length": 50,
       "unit": "cm",
-      "label": "Printstar L shoulder width"
+      "label": "Printstar L shoulder width",
+      "physical_axis": "horizontal"
     },
     {
       "view": "front",
       "start_landmark": "collar_center_outer",
       "end_landmark": "hem_center",
-      "physical_length": 74.0,
+      "physical_length": 74,
       "unit": "cm",
-      "label": "Printstar L collar attachment to hem"
+      "label": "Printstar L collar attachment to hem",
+      "physical_axis": "vertical"
     },
     {
       "view": "back",
       "start_landmark": "shoulder_l",
       "end_landmark": "shoulder_r",
-      "physical_length": 50.0,
+      "physical_length": 50,
       "unit": "cm",
-      "label": "Printstar L shoulder width"
+      "label": "Printstar L shoulder width",
+      "physical_axis": "horizontal"
     },
     {
       "view": "back",
       "start_landmark": "collar_center_outer",
       "end_landmark": "hem_center",
-      "physical_length": 74.0,
+      "physical_length": 74,
       "unit": "cm",
-      "label": "Printstar L collar attachment to hem"
+      "label": "Printstar L collar attachment to hem",
+      "physical_axis": "vertical"
     }
   ]
 }

@@ -60,7 +60,11 @@ jobs:
         working-directory: backend
         run: python -m unittest app.mannequin.test_physical_mesh -v
 
-      - name: Test calibrated image-guided pattern bridge
+      - name: Test two-axis coordinate calibration
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_coordinate_calibration -v
+
+      - name: Test image-guided pattern bridge
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
 
