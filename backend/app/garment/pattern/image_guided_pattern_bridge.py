@@ -202,6 +202,41 @@ class ImageGuidedPatternBridge:
         self.seam_length_tolerance = seam_length_tolerance
         self.panel_reconstructor = PatternPanelGeometryReconstructor()
 
+    def _validate_reference_direction_diversity(
+        self,
+        reconstruction: GarmentReconstruction,
+        references: tuple[ViewScaleReference, ...],
+    ) -> None:
+        """Require independent scale references along different image axes."""
+        minimum_axis_cross_product = 0.25
+        for view_name in ("front", "back"):
+            landmarks = reconstruction.views[view_name].geometry_landmarks
+            vectors = []
+            for reference in references:
+                if reference.view != view_name:
+                    continue
+                start = landmarks.get(reference.start_landmark)
+                end = landmarks.get(reference.end_landmark)
+                if start is None or end is None:
+                    continue
+                vector = (end[0] - start[0], end[1] - start[1])
+                length = hypot(*vector)
+                if length > 1e-9:
+                    vectors.append((vector[0] / length, vector[1] / length))
+
+            has_independent_axes = any(
+                abs(first[0] * second[1] - first[1] * second[0])
+                >= minimum_axis_cross_product
+                for index, first in enumerate(vectors)
+                for second in vectors[index + 1:]
+            )
+            if not has_independent_axes:
+                raise ValueError(
+                    f"The {view_name} view needs at least two non-parallel "
+                    "physical references. Use spans in different directions "
+                    "(for example, one horizontal and one vertical measurement)."
+                )
+
     def build_document(
         self,
         reconstruction: GarmentReconstruction,
@@ -227,6 +262,11 @@ class ImageGuidedPatternBridge:
                 "Image-derived pattern export requires calibrated front and "
                 "back views. " + " ".join(problems)
             )
+
+        self._validate_reference_direction_diversity(
+            reconstruction,
+            references,
+        )
 
         geometries = self.panel_reconstructor.reconstruct(
             reconstruction,
