@@ -533,12 +533,22 @@ class BodySurface:
             direction = Vector((0.0, 0.0, 1.0))
 
         hit = self.bvh.ray_cast(origin, direction, 10.0)
-        # The ray gives us the real body contour. Expand its cross-section
-        # from the body width to the finished pattern width so the generated
-        # shirt preserves its specified chest/waist/hem ease instead of being
-        # collapsed onto the mannequin like a skin-tight body suit.
-        target_radius_x = half_width_mm / 1000.0
-        cross_section_scale = target_radius_x / max(body_radius_x, 0.035)
+        # A front bodice's flat width represents the front half of the
+        # garment circumference, not the straight left-to-right body width.
+        # Compare it with the body's half-ellipse perimeter so the placement
+        # preserves the finished garment ease without treating the flat width
+        # as a 3D diameter.
+        body_radius_z = max((z_front - z_back) / 2.0, 0.035)
+        ellipse_perimeter = math.pi * (
+            3.0 * (body_radius_x + body_radius_z)
+            - math.sqrt(
+                (3.0 * body_radius_x + body_radius_z)
+                * (body_radius_x + 3.0 * body_radius_z)
+            )
+        )
+        body_half_perimeter = max(ellipse_perimeter / 2.0, 0.05)
+        target_front_arc = (2.0 * half_width_mm) / 1000.0
+        cross_section_scale = target_front_arc / body_half_perimeter
         z_center = (z_front + z_back) / 2.0
 
         if hit[0] is not None:
