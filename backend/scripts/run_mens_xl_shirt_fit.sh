@@ -20,9 +20,8 @@ if ! command -v blender >/dev/null 2>&1; then
 fi
 
 echo "==> Running backend and Blender-script checks"
-python -m unittest \
-    app.blender.test_script_syntax \
-    app.mannequin.test_physical_mesh
+python -m unittest discover -s app/blender -p 'test_script_syntax.py'
+python -m unittest app.mannequin.test_physical_mesh
 
 echo "==> Exporting the physical mannequin for $UUID"
 python -m app.mannequin.export_physical_mesh --uuid "$UUID"
