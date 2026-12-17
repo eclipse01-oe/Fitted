@@ -9,6 +9,7 @@ on:
       - "backend/app/garment/**"
       - "backend/app/blender/**"
       - "backend/scripts/run_mens_xl_shirt_fit.sh"
+      - "backend/scripts/build_image_guided_pattern.py"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
       - ".github/workflows/fitted-blender-validation.yml"
@@ -50,6 +51,10 @@ jobs:
       - name: Check Python syntax in Blender scripts
         working-directory: backend
         run: python -m unittest discover -s app/blender -p "test_script_syntax.py" -v
+
+      - name: Check image-guided pattern CLI syntax
+        working-directory: backend
+        run: python -m py_compile scripts/build_image_guided_pattern.py
 
       - name: Test physical mannequin conversion
         working-directory: backend
