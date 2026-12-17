@@ -402,7 +402,7 @@ def validate_mannequin_mesh(
             "metadata. It may still contain HMR2 camera translation or belong "
             "to another UUID. Regenerate it with:\n"
             "  python -m app.mannequin.export_physical_mesh "
-            f"--uuid {Path(mannequin.name).stem if False else '<matching-uuid>'}"
+            "python -m app.mannequin.export_physical_mesh --uuid <metadata-uuid>"
         )
 
 
