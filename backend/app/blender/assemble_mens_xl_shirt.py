@@ -896,6 +896,18 @@ def map_sleeve_vertices(
         vertex.co = cap_position.lerp(cuff_position, t)
 
 
+def align_sleeve_underarm_seam(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> None:
+    """Bring the two cut edges of a sleeve together along their sewing line."""
+    aligned_b = orient_edge_pair(edge_a, edge_b)
+    for a, b in zip(edge_a, aligned_b):
+        shared_position = (a.co + b.co) * 0.5
+        a.co = shared_position
+        b.co = shared_position
+
+
 def connect_sewing_spring(
     bm: bmesh.types.BMesh,
     edge_a: list[bmesh.types.BMVert],
@@ -942,6 +954,8 @@ def export_obj(
             check_existing=False,
             export_selected_objects=True,
             apply_modifiers=apply_modifiers,
+            forward_axis="NEGATIVE_Z",
+            up_axis="Y",
         )
     else:
         try:
@@ -1150,6 +1164,15 @@ def main() -> None:
         ("left_sleeve", "left_underarm_seam", "left_sleeve", "right_underarm_seam"),
         ("right_sleeve", "left_underarm_seam", "right_sleeve", "right_underarm_seam"),
     ]
+
+    # The two longitudinal sleeve edges are cut-open representations of
+    # one sewn underarm seam. Bring them onto one shared line before adding
+    # Blender's sewing springs, just as the bodice seams are positioned.
+    for sleeve_name in ("left_sleeve", "right_sleeve"):
+        align_sleeve_underarm_seam(
+            panels[sleeve_name]["edge_verts"]["left_underarm_seam"],
+            panels[sleeve_name]["edge_verts"]["right_underarm_seam"],
+        )
 
     sewing_edge_count = 0
     seam_gap_report = []
