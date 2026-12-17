@@ -217,6 +217,7 @@ def build_panel(
 
     polygon: list[tuple[float, float]] = []
     edge_ranges: dict[str, tuple[int, int]] = {}
+    previous_edge_end: tuple[float, float] | None = None
 
     for edge in ordered_edges:
         key = (piece["name"], edge["name"])
@@ -225,17 +226,21 @@ def build_panel(
         if mirror_x:
             points = [(-x, y) for x, y in points]
 
-        if polygon:
-            previous_end = polygon[-1]
-            if math.hypot(previous_end[0] - points[0][0], previous_end[1] - points[0][1]) > 1.5:
+        if previous_edge_end is not None:
+            gap = math.hypot(
+                previous_edge_end[0] - points[0][0],
+                previous_edge_end[1] - points[0][1],
+            )
+            if gap > 1.5:
                 raise ValueError(
                     f"Stitch edges do not join continuously in '{piece['name']}' "
-                    f"before '{edge['name']}'."
+                    f"before '{edge['name']}' (gap={gap:.3f} mm)."
                 )
 
         start_index = len(polygon)
         polygon.extend(points[:-1])
         edge_ranges[edge["name"]] = (start_index, count)
+        previous_edge_end = points[-1]
 
     if len(polygon) < 3:
         raise ValueError(f"Pattern piece '{piece['name']}' has fewer than three boundary vertices.")
