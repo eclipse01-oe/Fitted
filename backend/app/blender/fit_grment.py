@@ -3,8 +3,8 @@ Relax an already fitted 3D garment against its physical mannequin using
 Blender cloth physics.
 
 The mannequin and garment must use metres and FITTED's body coordinate
-convention: Y is vertical, the head is at minimum Y, and gravity points
-toward positive Y.
+convention: Y is vertical, the head is at maximum Y, and gravity points
+toward negative Y.
 
 Must be run inside Blender's Python interpreter, not the regular backend
 interpreter.
@@ -103,7 +103,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--pin-direction",
         choices=["min", "max"],
-        default="min",
+        default="max",
         help="Which end of the vertical axis contains the shoulders/head.",
     )
 
@@ -242,9 +242,9 @@ def bake_and_apply(
     gravity_scale: float,
 ) -> None:
     scene = bpy.context.scene
-    # FITTED's mannequin is Y-up with the head at minimum Y. Positive Y
-    # therefore points from the shoulders toward the feet.
-    scene.gravity = (0.0, 9.81 * gravity_scale, 0.0)
+    # FITTED's mannequin is Y-up with the head at maximum Y and feet at
+    # minimum Y. Negative Y therefore points from shoulders toward feet.
+    scene.gravity = (0.0, -9.81 * gravity_scale, 0.0)
     scene.frame_start = 1
     scene.frame_end = frames
 
