@@ -73,7 +73,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sewing-force", type=float, default=30.0, help="Blender sewing spring force.")
     parser.add_argument("--collision-distance", type=float, default=0.006, help="Cloth/body clearance in metres.")
     parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
-    parser.add_argument("--subdivision-cuts", type=int, default=1, help="BMesh subdivision cuts after triangulation.")
+    parser.add_argument("--subdivision-cuts", type=int, default=3, help="BMesh subdivision cuts after triangulation (3 gives the cloth solver finer interior geometry).")
     parser.add_argument("--no-simulate", action="store_true", help="Build and save the sewn scene without running cloth physics.")
     args = parser.parse_args(argv)
 
