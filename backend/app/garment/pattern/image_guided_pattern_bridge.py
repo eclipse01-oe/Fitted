@@ -359,12 +359,12 @@ class ImageGuidedPatternBridge:
 
             length_a = _polyline_length(points_a)
             length_b = _polyline_length(points_b)
+            if length_a <= 1e-6 or length_b <= 1e-6:
+                raise ValueError(
+                    f"Sewing seam '{seam.name}' contains a zero-length edge."
+                )
             mean_length = (length_a + length_b) / 2.0
-            relative_difference = (
-                abs(length_a - length_b) / mean_length
-                if mean_length > 1e-9
-                else 0.0
-            )
+            relative_difference = abs(length_a - length_b) / mean_length
             status = (
                 "within_tolerance"
                 if relative_difference <= self.seam_length_tolerance
