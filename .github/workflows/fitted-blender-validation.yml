@@ -12,6 +12,7 @@ on:
       - "backend/scripts/build_image_guided_pattern.py"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
+      - "backend/image/test/pattern_geometry/calibrated_pattern_geometry.json"
       - ".github/workflows/fitted-blender-validation.yml"
   workflow_dispatch:
 
@@ -68,6 +69,17 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
 
+      - name: Build and render the pushed image-guided pattern in Blender
+        working-directory: backend
+        run: |
+          blender --background \
+            --python app/blender/import_pattern_geometry.py -- \
+            --pattern image/test/pattern_geometry/calibrated_pattern_geometry.json \
+            --output image/test/pattern_geometry/calibrated_pattern_layout.blend \
+            --render image/test/pattern_geometry/calibrated_pattern_layout.png
+          blender --background image/test/pattern_geometry/calibrated_pattern_layout.blend \
+            --python-expr 'import bpy; pieces=[obj for obj in bpy.data.objects if obj.get("pattern_piece")]; guides=[obj for obj in bpy.data.objects if obj.get("sewing_seam")]; scene=bpy.context.scene; assert len(pieces)==4, f"Expected 4 pattern pieces, got {len(pieces)}"; assert all(obj.type=="MESH" and len(obj.data.polygons)>0 for obj in pieces), "A pattern piece has no mesh faces"; assert scene.get("physical_scale_status")=="affine_estimated", f"Unexpected scale status: {scene.get(chr(112)+chr(104)+chr(121)+chr(115)+chr(105)+chr(99)+chr(97)+chr(108)+chr(95)+chr(115)+chr(99)+chr(97)+chr(108)+chr(101)+chr(95)+chr(115)+chr(116)+chr(97)+chr(116)+chr(117)+chr(115))}"; assert scene.get("sewing_seam_count")==10, f"Expected 10 sewing seams, got {scene.get(chr(115)+chr(101)+chr(119)+chr(105)+chr(110)+chr(103)+chr(95)+chr(115)+chr(101)+chr(97)+chr(109)+chr(95)+chr(99)+chr(111)+chr(117)+chr(110)+chr(116))}"; assert len(guides)>=20, f"Expected at least 20 seam guides, got {len(guides)}"; print(f"Validated {len(pieces)} Blender pattern meshes and {len(guides)} seam guides.")'
+
       - name: Build physical mannequin and initial sewn garment
         working-directory: backend
         run: |
@@ -96,5 +108,7 @@ jobs:
             backend/image/garments/fitted/mens_xl_shirt.blend
             backend/image/garments/fitted/mens_xl_shirt_draped.obj
             backend/image/garments/fitted/mens_xl_shirt_draped.blend
+            backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
+            backend/image/test/pattern_geometry/calibrated_pattern_layout.png
           if-no-files-found: ignore
           retention-days: 7
