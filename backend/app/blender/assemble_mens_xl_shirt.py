@@ -371,7 +371,11 @@ def import_obj(path: Path, name: str) -> bpy.types.Object:
 
     bpy.ops.object.select_all(action="DESELECT")
     if bpy.app.version >= (4, 0, 0):
-        bpy.ops.wm.obj_import(filepath=str(path))
+        bpy.ops.wm.obj_import(
+            filepath=str(path),
+            forward_axis="NEGATIVE_Z",
+            up_axis="Y",
+        )
     else:
         try:
             bpy.ops.import_scene.obj(filepath=str(path))
