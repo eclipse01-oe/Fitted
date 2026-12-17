@@ -353,6 +353,59 @@ def import_obj(path: Path, name: str) -> bpy.types.Object:
     return obj
 
 
+def validate_mannequin_mesh(
+    mannequin: bpy.types.Object,
+    expected_vertices: list[Vector],
+    *,
+    tolerance: float = 0.001,
+) -> None:
+    """Reject stale camera-space or mismatched mannequin OBJ files."""
+    bpy.context.view_layer.update()
+    actual_vertices = [
+        mannequin.matrix_world @ vertex.co
+        for vertex in mannequin.data.vertices
+    ]
+    if len(actual_vertices) != len(expected_vertices):
+        raise ValueError(
+            "The mannequin OBJ vertex count does not match the supplied metadata "
+            f"({len(actual_vertices)} versus {len(expected_vertices)}). "
+            "Regenerate it with app.mannequin.export_physical_mesh."
+        )
+
+    actual_min = [
+        min(vertex[axis] for vertex in actual_vertices)
+        for axis in range(3)
+    ]
+    actual_max = [
+        max(vertex[axis] for vertex in actual_vertices)
+        for axis in range(3)
+    ]
+    expected_min = [
+        min(vertex[axis] for vertex in expected_vertices)
+        for axis in range(3)
+    ]
+    expected_max = [
+        max(vertex[axis] for vertex in expected_vertices)
+        for axis in range(3)
+    ]
+
+    errors = [
+        abs(actual_min[axis] - expected_min[axis])
+        for axis in range(3)
+    ] + [
+        abs(actual_max[axis] - expected_max[axis])
+        for axis in range(3)
+    ]
+    if max(errors) > tolerance:
+        raise ValueError(
+            "The mannequin OBJ does not match the physical geometry in the "
+            "metadata. It may still contain HMR2 camera translation or belong "
+            "to another UUID. Regenerate it with:\n"
+            "  python -m app.mannequin.export_physical_mesh "
+            f"--uuid {Path(mannequin.name).stem if False else '<matching-uuid>'}"
+        )
+
+
 def transform_metadata_vertices(metadata: dict[str, Any]) -> tuple[list[Vector], float, dict[str, Vector]]:
     raw_vertices = metadata.get("pred_vertices")
     if not isinstance(raw_vertices, list) or not raw_vertices:
@@ -822,6 +875,7 @@ def main() -> None:
     physical_vertices, height_cm, joints = transform_metadata_vertices(metadata)
     mannequin = import_obj(mannequin_path, "FITTED_Physical_Mannequin")
     mannequin.data.update()
+    validate_mannequin_mesh(mannequin, physical_vertices)
 
     body_surface = BodySurface(
         mannequin=mannequin,
