@@ -998,8 +998,15 @@ def main() -> None:
     metadata_path = Path(args.metadata)
     pattern_path = Path(args.pattern)
     segments_path = Path(args.segments)
-    output_path = Path(args.output)
-    blend_output = Path(args.blend_output) if args.blend_output else output_path.with_suffix(".blend")
+    # Blender's save_as_mainfile operator requires an absolute path.
+    # Resolve both destinations here so the script works with relative CLI
+    # paths as well as when invoked from another working directory.
+    output_path = Path(args.output).expanduser().resolve()
+    blend_output = (
+        Path(args.blend_output).expanduser().resolve()
+        if args.blend_output
+        else output_path.with_suffix(".blend")
+    )
 
     metadata = read_json(metadata_path)
     pattern = read_json(pattern_path)
