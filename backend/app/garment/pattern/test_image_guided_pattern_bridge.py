@@ -252,11 +252,13 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
     def test_every_configured_seam_has_a_length_compatibility_check(self):
         checks = self.document["sewing_validation"]["checks"]
         self.assertEqual(len(checks), len(self.construction.seams))
+        self.assertTrue(self.document["sewing_validation"]["all_seams_compatible"])
+        self.assertTrue(self.document["sewing_validation"]["assembly_ready"])
         for check in checks:
             self.assertGreater(check["length_a_mm"], 0.0)
             self.assertGreater(check["length_b_mm"], 0.0)
             self.assertGreaterEqual(check["relative_difference"], 0.0)
-            self.assertIn(check["status"], {"within_tolerance", "mismatch"})
+            self.assertEqual(check["status"], "within_tolerance")
 
     def test_inferred_geometry_is_disclosed(self):
         self.assertGreater(self.document["inferred_edge_count"], 0)
