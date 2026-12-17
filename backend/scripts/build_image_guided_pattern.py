@@ -219,8 +219,8 @@ def main() -> None:
             f"difference={check['relative_difference']:.1%})"
         )
     print(
-        "Ready for downstream assembly:",
-        sewing["assembly_ready"],
+        "Sewing edge lengths compatible:",
+        sewing["sewing_ready"],
     )
     if document["requires_visual_review"]:
         print(
