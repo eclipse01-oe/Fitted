@@ -43,11 +43,11 @@ class PanelBoundaryProjectionTests(unittest.TestCase):
     def test_preserves_reverse_sewing_edge_direction(self):
         projected = project_edges_to_outline(
             self.outline,
-            {"bottom_reversed": ((0.0, 99.0), (50.0, 99.0), (100.0, 99.0))},
+            {"bottom_reversed": ((10.0, 99.0), (50.0, 99.0), (90.0, 99.0))},
             max_distance_mm=2.0,
         )
-        self.assertEqual(projected.edge_points["bottom_reversed"][0], (0.0, 100.0))
-        self.assertEqual(projected.edge_points["bottom_reversed"][-1], (100.0, 100.0))
+        self.assertEqual(projected.edge_points["bottom_reversed"][0], (10.0, 100.0))
+        self.assertEqual(projected.edge_points["bottom_reversed"][-1], (90.0, 100.0))
         self.assertEqual(projected.diagnostics["bottom_reversed"].direction, "reverse")
 
     def test_rejects_edge_that_is_not_on_its_panel_boundary(self):
