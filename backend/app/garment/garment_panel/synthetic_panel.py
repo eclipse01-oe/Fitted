@@ -7,7 +7,7 @@ from typing import Any
 import cv2
 
 from ..garment_config.garment_types import GarmentProfile, GarmentView
-from .boundary_seg import (
+from .boundary_geometry import (
     GarmentBoundaryResult,
     _find_boundary_components,
     _make_visualization,
