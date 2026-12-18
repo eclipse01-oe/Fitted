@@ -38,8 +38,8 @@ def _manifest(front: str, back: str) -> dict:
                 {"name": "chest_circumference", "value": 100, "unit": "cm", "source": "tape_measure"}
             ],
             "finished_garment": [
-                {"name": "pit_to_pit", "value": 55, "unit": "cm", "source": "tape_measure"},
-                {"name": "body_length", "value": 72, "unit": "cm", "source": "tape_measure"},
+                {"name": "flat_chest_width", "value": 60.96, "unit": "cm", "source": "size_chart"},
+                {"name": "body_length", "value": 78.74, "unit": "cm", "source": "manufacturer_spec"},
                 {"name": "shoulder_width", "value": 48, "unit": "cm", "source": "tape_measure"},
                 {"name": "sleeve_length", "value": 21, "unit": "cm", "source": "tape_measure"},
             ],
@@ -68,7 +68,7 @@ def _manifest(front: str, back: str) -> dict:
         ] + [
             {
                 "view": view,
-                "start_landmark": "collar_center_outer",
+                "start_landmark": "high_point_shoulder_center",
                 "end_landmark": "hem_center",
                 "measurement_name": "body_length",
                 "physical_axis": "vertical",
@@ -134,11 +134,10 @@ class GarmentInputTests(unittest.TestCase):
         with self.assertRaisesRegex(GarmentInputValidationError, "camera_perpendicular must be true"):
             normalize_garment_manifest(self.manifest)
 
-    def test_rejects_size_chart_values_as_physical_scale(self):
-        self.document["measurements"]["finished_garment"][0]["source"] = "size_chart"
+    def test_accepts_manufacturer_dimensions_and_marks_scale_as_estimated(self):
         self._write()
-        with self.assertRaisesRegex(GarmentInputValidationError, "direct tape measurement"):
-            normalize_garment_manifest(self.manifest)
+        normalized = normalize_garment_manifest(self.manifest)
+        self.assertTrue(any("reference estimate" in item for item in normalized.warnings))
 
     def test_rejects_an_image_below_minimum_resolution(self):
         Image.new("RGB", (500, 900), "white").save(self.front)

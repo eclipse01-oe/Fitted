@@ -23,7 +23,7 @@ MEASUREMENT_SOURCES = {
     "pattern_measurement", "user_estimate",
 }
 REQUIRED_FINISHED_GARMENT_MEASUREMENTS = (
-    "flat_chest_width", "body_length", "shoulder_width", "sleeve_length",
+    "flat_chest_width", "body_length",
 )
 SCALE_REFERENCE_AXES = {
     "shoulder_width": "horizontal",
@@ -31,7 +31,6 @@ SCALE_REFERENCE_AXES = {
     "body_length": "vertical",
 }
 REQUIRED_SCALE_MEASUREMENTS_PER_VIEW = (
-    "shoulder_width",
     "flat_chest_width",
     "body_length",
 )
@@ -327,12 +326,6 @@ def normalize_garment_manifest(
             issues.append(
                 f"measurements.finished_garment is missing required measurement {name!r}."
             )
-        elif measurement["source"] != "tape_measure":
-            issues.append(
-                f"finished_garment.{name} must come from a direct tape measurement "
-                "of the exact garment shown in both images; size-chart estimates "
-                "cannot establish physical scale."
-            )
 
     raw_references = raw.get("scale_references")
     if not isinstance(raw_references, list):
@@ -385,9 +378,6 @@ def normalize_garment_manifest(
                 f"{label} maps {measurement_name!r} to {axis!r}; expected {expected_axis!r}."
             )
             continue
-        if measurement["source"] != "tape_measure":
-            issues.append(f"{label} must use a direct tape-measured garment dimension.")
-            continue
         if measurement_name in axes_seen[view][axis]:
             issues.append(
                 f"{view} view repeats scale measurement {measurement_name!r}."
@@ -433,6 +423,16 @@ def normalize_garment_manifest(
     if not measurements["pattern"]:
         warnings.append(
             "No direct pattern measurements supplied; generated pattern geometry will remain image-guided."
+        )
+    scale_sources = {
+        finished[name]["source"]
+        for name in REQUIRED_FINISHED_GARMENT_MEASUREMENTS
+    }
+    if scale_sources - {"tape_measure"}:
+        warnings.append(
+            "At least one scale value comes from a manufacturer specification, size "
+            "chart or estimate rather than a tape measurement of the exact pictured "
+            "garment. The output scale is a reference estimate, not verified ground truth."
         )
 
     return NormalizedGarmentInput(
