@@ -18,6 +18,8 @@ on:
       - "backend/schemas/**"
       - "backend/docs/**"
       - "backend/references/short-sleeve-shirt-input.example.json"
+      - "backend/references/my-shirt-input.json"
+      - "backend/references/back-flat-lay-estimated.jpg"
       - "backend/images/reference/next_level_nl3600_reference.md"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
@@ -92,7 +94,9 @@ jobs:
 
       - name: Test garment input validation and measurement normalization
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_garment_input -v
+        run: |
+          python -m unittest app.garment.pattern.test_garment_input -v
+          python scripts/validate_garment_input.py --input references/my-shirt-input.json
 
       - name: Test panel boundary and sewing-edge projection
         working-directory: backend

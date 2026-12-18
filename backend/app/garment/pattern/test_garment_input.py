@@ -134,10 +134,53 @@ class GarmentInputTests(unittest.TestCase):
         with self.assertRaisesRegex(GarmentInputValidationError, "finished_garment.*body_length"):
             normalize_garment_manifest(self.manifest)
 
-    def test_rejects_catalog_or_worn_images_for_reconstruction(self):
+    def test_rejects_unknown_image_source_type(self):
         self.document["images"]["front"]["source_type"] = "product_catalog"
         self._write()
-        with self.assertRaisesRegex(GarmentInputValidationError, "source_type must be 'flat_lay'"):
+        with self.assertRaisesRegex(GarmentInputValidationError, "source_type must be one of"):
+            normalize_garment_manifest(self.manifest)
+
+    def test_accepts_catalog_front_and_synthetic_back_with_explicit_provenance(self):
+        self.document["images"]["front"] = {
+            "path": "front.png",
+            "source_type": "catalog_product_image",
+            "capture": {},
+            "provenance": {"method": "existing_project_asset"},
+        }
+        self.document["images"]["back"] = {
+            "path": "back.png",
+            "source_type": "synthetic_estimated",
+            "capture": {},
+            "provenance": {
+                "method": "ai_generated_estimate",
+                "is_photographic_observation": False,
+                "confidence": "low",
+            },
+        }
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        document = normalized.to_document()
+        self.assertEqual(
+            document["image_capture"]["back"]["source_type"],
+            "synthetic_estimated",
+        )
+        self.assertFalse(
+            document["image_capture"]["back"]["provenance"]["is_photographic_observation"]
+        )
+        self.assertTrue(any("AI-generated estimate" in warning for warning in normalized.warnings))
+
+    def test_rejects_synthetic_back_without_explicit_non_photographic_provenance(self):
+        self.document["images"]["back"]["source_type"] = "synthetic_estimated"
+        self.document["images"]["back"]["capture"] = {}
+        self.document["images"]["back"]["provenance"] = {
+            "method": "ai_generated_estimate",
+            "is_photographic_observation": True,
+        }
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "is_photographic_observation must be false",
+        ):
             normalize_garment_manifest(self.manifest)
 
     def test_rejects_missing_capture_attestation(self):
