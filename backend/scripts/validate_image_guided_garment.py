@@ -29,18 +29,50 @@ def _load_report(path: Path) -> dict[str, Any]:
     return report
 
 
-def connected_face_component_count(mesh: trimesh.Trimesh) -> int:
-    """Count surface islands through manifold two-face edge adjacency.
+def read_obj_surface_topology(path: Path) -> tuple[int, int, int]:
+    """Count raw OBJ polygon components and non-manifold edges.
 
-    A non-manifold edge shared by three or more faces must not be allowed to
-    make otherwise disconnected panels appear connected. trimesh.face_adjacency
-    only includes valid two-face adjacencies.
+    Do this from the serialized polygon records, not from trimesh.face_adjacency:
+    trimesh triangulates OBJ polygons on load, and that triangulation changes
+    adjacency around some concave/ngon panel boundaries. The exporter's actual
+    vertex indices and polygon edge loops are the authoritative topology here.
     """
-    face_count = len(mesh.faces)
-    if face_count == 0:
-        return 0
+    faces: list[list[int]] = []
+    vertex_count = 0
 
-    parent = list(range(face_count))
+    with path.open("r", encoding="utf-8") as source:
+        for line_number, line in enumerate(source, start=1):
+            parts = line.strip().split()
+            if not parts:
+                continue
+            if parts[0] == "v":
+                vertex_count += 1
+            elif parts[0] == "f":
+                if len(parts) < 4:
+                    raise ValueError(f"OBJ face on line {line_number} has fewer than three vertices.")
+                face_indices = []
+                for token in parts[1:]:
+                    raw_index = int(token.split("/", 1)[0])
+                    if raw_index == 0:
+                        raise ValueError(f"OBJ face on line {line_number} uses invalid vertex index 0.")
+                    vertex_index = raw_index - 1 if raw_index > 0 else vertex_count + raw_index
+                    if not 0 <= vertex_index < vertex_count:
+                        raise ValueError(
+                            f"OBJ face on line {line_number} references vertex {raw_index}, "
+                            f"but only {vertex_count} vertices have been declared."
+                        )
+                    face_indices.append(vertex_index)
+                if len(set(face_indices)) < 3:
+                    raise ValueError(f"OBJ face on line {line_number} is degenerate.")
+                faces.append(face_indices)
+
+    if not faces:
+        raise ValueError("Garment OBJ contains no polygon faces.")
+
+    parent = list(range(len(faces)))
+    edge_owners: dict[tuple[int, int], int] = {}
+    edge_count: dict[tuple[int, int], int] = {}
+    non_manifold_edges: set[tuple[int, int]] = set()
 
     def find(index: int) -> int:
         while parent[index] != index:
@@ -48,13 +80,29 @@ def connected_face_component_count(mesh: trimesh.Trimesh) -> int:
             index = parent[index]
         return index
 
-    for first, second in mesh.face_adjacency:
-        root_first = find(int(first))
-        root_second = find(int(second))
-        if root_first != root_second:
-            parent[root_second] = root_first
+    for face_index, face in enumerate(faces):
+        for first, second in zip(face, face[1:] + face[:1]):
+            edge = (min(first, second), max(first, second))
+            owner = edge_owners.get(edge)
+            if owner is None:
+                edge_owners[edge] = face_index
+                edge_count[edge] = 1
+                continue
+            root_first = find(face_index)
+            root_second = find(owner)
+            if root_first != root_second:
+                parent[root_second] = root_first
+            if edge in non_manifold_edges:
+                continue
+            # A second face is manifold. A third occurrence makes the edge
+            # non-manifold; counting owners separately avoids false positives
+            # from the union-find structure.
+            edge_count[edge] += 1
+            if edge_count[edge] > 2:
+                non_manifold_edges.add(edge)
 
-    return len({find(index) for index in range(face_count)})
+    component_count = len({find(index) for index in range(len(faces))})
+    return vertex_count, component_count, len(non_manifold_edges)
 
 
 def validate_mesh(path: Path) -> trimesh.Trimesh:
@@ -76,28 +124,17 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not np.isfinite(areas).all() or np.count_nonzero(areas > 1e-10) < 250:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
-    component_count = connected_face_component_count(mesh)
+    obj_vertex_count, component_count, non_manifold_edge_count = read_obj_surface_topology(path)
+    if obj_vertex_count != len(mesh.vertices):
+        raise ValueError(
+            "OBJ vertex count changed during geometry loading: "
+            f"{obj_vertex_count} raw vertices versus {len(mesh.vertices)} loaded vertices."
+        )
     if component_count != 4:
         raise ValueError(
             "Garment OBJ must retain four separate fabric-panel surfaces; "
-            f"found {component_count} face components."
+            f"found {component_count} face components in the raw OBJ."
         )
-
-    triangle_edges = np.concatenate(
-        [
-            mesh.faces[:, [0, 1]],
-            mesh.faces[:, [1, 2]],
-            mesh.faces[:, [2, 0]],
-        ],
-        axis=0,
-    )
-    triangle_edges.sort(axis=1)
-    _unique_edges, edge_incidence = np.unique(
-        triangle_edges,
-        axis=0,
-        return_counts=True,
-    )
-    non_manifold_edge_count = int(np.count_nonzero(edge_incidence > 2))
     if non_manifold_edge_count:
         raise ValueError(
             "Garment OBJ contains non-manifold edges: "
