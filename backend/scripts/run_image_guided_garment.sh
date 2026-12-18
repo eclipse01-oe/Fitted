@@ -10,7 +10,7 @@ GARMENT_OUTPUT="${GARMENT_OUTPUT:-image/garments/fitted/image_guided_garment_dra
 BLEND_OUTPUT="${GARMENT_BLEND_OUTPUT:-image/garments/fitted/image_guided_garment.blend}"
 REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garment_assembly.json}"
 FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
-GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.0}"
+GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.2}"
 SIMULATE=1
 
 if [[ "${1:-}" == "--no-simulate" ]]; then
@@ -51,7 +51,7 @@ if [[ "$SIMULATE" -eq 0 ]]; then
     echo "==> Building the initial sewn garment without running cloth simulation"
     BLENDER_ARGS+=(--no-simulate)
 else
-    echo "==> Running Blender sewing springs and cloth relaxation ($FRAMES frames)"
+    echo "==> Running cloth relaxation on the pre-sewn connected garment ($FRAMES frames, gravity scale $GRAVITY_SCALE)"
 fi
 
 rm -f -- "$GARMENT_OUTPUT" "$BLEND_OUTPUT" "$REPORT_OUTPUT"

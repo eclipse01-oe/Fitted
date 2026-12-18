@@ -276,9 +276,9 @@ Default outputs:
 - `image/garments/fitted/image_guided_garment_assembly.json`
 
 The runner rejects sewing-edge length mismatches above 15%, panel-edge projection
-errors above 10 mm, pre-simulation seam gaps above 2 mm and post-simulation
-seam gaps above 8 mm. It then welds the corresponding seam vertices and verifies
-that the OBJ is one connected surface. These are geometry/assembly checks; they
+errors above 10 mm and pre-weld seam gaps above 2 mm. It welds the corresponding
+seam vertices before cloth relaxation, then verifies that the exported OBJ remains
+one connected surface after simulation. These are geometry/assembly checks; they
 do not prove the inferred armhole/sleeve-cap curves are production patterns or
 that the fabric properties match the real shirt. The report retains the physical
 scale status and each edge's snap error so an estimated calibration or inferred

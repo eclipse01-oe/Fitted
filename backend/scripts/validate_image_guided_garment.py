@@ -48,6 +48,13 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not np.isfinite(areas).all() or np.count_nonzero(areas > 1e-10) < 250:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
+    connected_surfaces = mesh.split(only_watertight=False)
+    if len(connected_surfaces) != 1:
+        raise ValueError(
+            "Garment OBJ must be one connected sewn surface; "
+            f"found {len(connected_surfaces)} face components."
+        )
+
     extents = mesh.extents
     for label, value in zip(("width X", "height Y", "depth Z"), extents):
         if not np.isfinite(value) or value <= 0.03:
@@ -99,6 +106,15 @@ def validate_report(
                     f"{panel_name}.{edge_name} projection exceeds the declared snap tolerance."
                 )
 
+    topology_before = report.get("seam_topology_before_simulation", {})
+    topology_after = report.get("seam_topology_after_simulation", {})
+    if topology_before.get("face_component_count") != 1:
+        raise ValueError("Assembly report does not confirm one connected surface before simulation.")
+    if topology_before.get("welded_vertices", 0) < 1:
+        raise ValueError("Assembly report does not confirm that seam vertices were welded.")
+    if topology_after.get("face_component_count") != 1:
+        raise ValueError("Assembly report does not confirm one connected surface after simulation.")
+
     simulation_status = report.get("simulation", {}).get("status")
     if require_simulation and simulation_status != "completed":
         raise ValueError(
@@ -114,6 +130,7 @@ def main() -> None:
     print(f"OBJ: {args.obj}")
     print(f"Vertices: {len(mesh.vertices)}")
     print(f"Faces: {len(mesh.faces)}")
+    print("Connected surface components: 1")
     print(f"Bounds (m): {mesh.bounds.tolist()}")
     print(f"Extents (m): {mesh.extents.tolist()}")
     print(f"Panels: {report['panel_count']}")
