@@ -259,8 +259,8 @@ PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
 The default pattern path is the committed calibrated geometry fixture. The runner
 exports the physical mannequin from its saved HMR2 metadata, builds all four panels,
 checks all ten sewing-edge lengths, aligns the panel edges, adds sewing springs,
-runs cloth relaxation, exports OBJ and saves the editable Blender scene plus an
-assembly report.
+runs cloth relaxation, welds corresponding seam vertices into one connected
+surface, exports OBJ and saves the editable Blender scene plus an assembly report.
 
 To inspect the initial sewn placement without running physics:
 
@@ -276,8 +276,10 @@ Default outputs:
 - `image/garments/fitted/image_guided_garment_assembly.json`
 
 The runner rejects sewing-edge length mismatches above 15%, panel-edge projection
-errors above 10 mm and final seam gaps above 2 mm. These are geometry/assembly
-checks; they do not prove the inferred armhole/sleeve-cap curves are production
-patterns or that the fabric properties match the real shirt. The report retains
-the physical-scale status and each edge's snap error so an estimated calibration
-or inferred curve is never silently promoted to ground truth.
+errors above 10 mm, pre-simulation seam gaps above 2 mm and post-simulation
+seam gaps above 8 mm. It then welds the corresponding seam vertices and verifies
+that the OBJ is one connected surface. These are geometry/assembly checks; they
+do not prove the inferred armhole/sleeve-cap curves are production patterns or
+that the fabric properties match the real shirt. The report retains the physical
+scale status and each edge's snap error so an estimated calibration or inferred
+curve is never silently promoted to ground truth.

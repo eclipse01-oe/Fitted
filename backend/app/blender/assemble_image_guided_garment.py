@@ -486,6 +486,143 @@ def _align_sleeve_underarm_preserving_cap(
         # seam-gap check reports any upstream bodice-junction disagreement.
 
 
+def _measure_sewing_pair_gaps(
+    mesh: bpy.types.Mesh,
+    seam_vertex_pairs: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Measure seam separation after cloth relaxation and before welding."""
+    vertices = mesh.vertices
+    result = []
+    for seam in seam_vertex_pairs:
+        gaps = []
+        for index_a, index_b in seam["pairs"]:
+            if index_a >= len(vertices) or index_b >= len(vertices):
+                raise ValueError(
+                    f"Sewing seam {seam['name']} references a missing mesh vertex."
+                )
+            gaps.append((vertices[index_a].co - vertices[index_b].co).length)
+        result.append({
+            "name": seam["name"],
+            "mean_gap_mm": (
+                sum(gaps) / len(gaps) * 1000.0 if gaps else 0.0
+            ),
+            "max_gap_mm": (max(gaps) * 1000.0 if gaps else 0.0),
+        })
+    return result
+
+
+def _face_component_sizes(bm: bmesh.types.BMesh) -> list[int]:
+    """Return connected face-component sizes, traversing shared mesh edges."""
+    unseen = set(bm.faces)
+    sizes: list[int] = []
+    while unseen:
+        seed = unseen.pop()
+        stack = [seed]
+        count = 0
+        while stack:
+            face = stack.pop()
+            count += 1
+            for edge in face.edges:
+                for neighbour in edge.link_faces:
+                    if neighbour in unseen:
+                        unseen.remove(neighbour)
+                        stack.append(neighbour)
+        sizes.append(count)
+    return sorted(sizes, reverse=True)
+
+
+def _weld_sewing_vertex_pairs(
+    mesh: bpy.types.Mesh,
+    seam_vertex_pairs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Weld all corresponding seam vertices into one continuous surface.
+
+    Blender sewing springs constrain panel boundaries during cloth simulation,
+    but do not merge the panel topology. The exported garment needs actual
+    shared vertices along every sewn edge. A union-find first combines
+    multi-seam junctions (for example shoulder + armhole) into one vertex group;
+    each group is then merged to its average post-simulation position.
+    """
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bm.verts.ensure_lookup_table()
+        bm.verts.index_update()
+        original_vertices = list(bm.verts)
+        parent = list(range(len(original_vertices)))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        def union(index_a: int, index_b: int) -> None:
+            root_a = find(index_a)
+            root_b = find(index_b)
+            if root_a != root_b:
+                parent[root_b] = root_a
+
+        for seam in seam_vertex_pairs:
+            for index_a, index_b in seam["pairs"]:
+                if not (0 <= index_a < len(parent) and 0 <= index_b < len(parent)):
+                    raise ValueError(
+                        f"Sewing seam {seam['name']} references an invalid vertex index."
+                    )
+                union(index_a, index_b)
+
+        groups: dict[int, list[int]] = {}
+        for index in range(len(parent)):
+            groups.setdefault(find(index), []).append(index)
+
+        welded_groups = 0
+        welded_vertices = 0
+        for indices in groups.values():
+            if len(indices) < 2:
+                continue
+            vertices = [
+                original_vertices[index]
+                for index in indices
+                if original_vertices[index].is_valid
+            ]
+            if len(vertices) < 2:
+                continue
+            merge_position = sum(
+                (vertex.co for vertex in vertices),
+                Vector((0.0, 0.0, 0.0)),
+            ) / len(vertices)
+            bmesh.ops.pointmerge(
+                bm,
+                verts=vertices,
+                merge_co=merge_position,
+            )
+            welded_groups += 1
+            welded_vertices += len(vertices) - 1
+
+        # The temporary sewing-spring edges are constraints, not final surface
+        # edges. Once their endpoint vertices are welded, discard any remaining
+        # wire-only edges so the OBJ contains the actual panel surface topology.
+        loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+        if loose_edges:
+            bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.normal_update()
+        component_sizes = _face_component_sizes(bm)
+        bm.to_mesh(mesh)
+        mesh.update()
+
+        return {
+            "face_component_count": len(component_sizes),
+            "largest_face_components": component_sizes[:8],
+            "welded_junction_groups": welded_groups,
+            "welded_vertices": welded_vertices,
+            "loose_sewing_edges_removed": len(loose_edges),
+        }
+    finally:
+        bm.free()
+
+
 def _write_json(path: Path, document: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -700,6 +837,7 @@ def main() -> None:
 
     sewing_edge_count = 0
     seam_gap_report = []
+    seam_vertex_refs: list[dict[str, Any]] = []
     for seam in seams:
         vertices_a = _edge_vertices(panels, seam["edge_a"])
         vertices_b = _edge_vertices(panels, seam["edge_b"])
@@ -720,12 +858,30 @@ def main() -> None:
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
         })
+        seam_vertex_refs.append({
+            "name": seam["name"],
+            "vertices_a": list(vertices_a),
+            "vertices_b": list(aligned_b),
+        })
         sewing_edge_count += connect_sewing_spring(bm, vertices_a, aligned_b)
 
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     bm.verts.index_update()
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
+    seam_vertex_pairs = [
+        {
+            "name": seam["name"],
+            "pairs": [
+                (vertex_a.index, vertex_b.index)
+                for vertex_a, vertex_b in zip(
+                    seam["vertices_a"],
+                    seam["vertices_b"],
+                )
+            ],
+        }
+        for seam in seam_vertex_refs
+    ]
 
     garment_mesh = bpy.data.meshes.new("FITTED_ImageGuided_Garment_Mesh")
     bm.to_mesh(garment_mesh)
@@ -791,6 +947,37 @@ def main() -> None:
         bpy.context.view_layer.objects.active = garment
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
 
+    post_simulation_seam_gaps = _measure_sewing_pair_gaps(
+        garment.data,
+        seam_vertex_pairs,
+    )
+    excessive_post_simulation_gaps = [
+        seam for seam in post_simulation_seam_gaps
+        if seam["max_gap_mm"] > 8.0
+    ]
+    if excessive_post_simulation_gaps:
+        worst = max(
+            excessive_post_simulation_gaps,
+            key=lambda item: item["max_gap_mm"],
+        )
+        raise ValueError(
+            f"Cloth simulation left seam {worst['name']} open by "
+            f"{worst['max_gap_mm']:.2f} mm (limit 8.00 mm)."
+        )
+
+    topology_report = _weld_sewing_vertex_pairs(
+        garment.data,
+        seam_vertex_pairs,
+    )
+    garment["seam_topology_welded"] = True
+    garment["face_component_count"] = topology_report["face_component_count"]
+    if topology_report["face_component_count"] != 1:
+        raise ValueError(
+            "Welding the ten sewing relationships did not produce one connected "
+            f"garment surface: {topology_report['face_component_count']} face components "
+            f"(largest: {topology_report['largest_face_components']})."
+        )
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     blend_path.parent.mkdir(parents=True, exist_ok=True)
     export_obj(
@@ -813,7 +1000,9 @@ def main() -> None:
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
         "sewing_seam_lengths": seam_checks,
-        "seam_gaps": seam_gap_report,
+        "seam_gaps_before_simulation": seam_gap_report,
+        "seam_gaps_after_simulation_before_weld": post_simulation_seam_gaps,
+        "seam_topology": topology_report,
         "simulation": {
             "status": "not_run" if args.no_simulate else "completed",
             "frames": 0 if args.no_simulate else args.frames,
@@ -841,8 +1030,12 @@ def main() -> None:
     print(f"OBJ: {output_path}")
     print(f"Blend: {blend_path}")
     print(f"Report: {report_path}")
-    print("Maximum seam gaps:")
-    for item in seam_gap_report:
+    print(
+        "Connected face components after sewing:",
+        topology_report["face_component_count"],
+    )
+    print("Maximum seam gaps after simulation, before weld:")
+    for item in post_simulation_seam_gaps:
         print(
             f"  {item['name']}: mean={item['mean_gap_mm']:.3f} mm, "
             f"max={item['max_gap_mm']:.3f} mm"

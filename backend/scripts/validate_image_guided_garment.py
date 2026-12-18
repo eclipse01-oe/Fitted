@@ -73,7 +73,7 @@ def validate_report(
             f"Unexpected physical scale status: {report.get('physical_scale_status')!r}."
         )
 
-    seam_gaps = report.get("seam_gaps")
+    seam_gaps = report.get("seam_gaps_before_simulation")
     if not isinstance(seam_gaps, list) or len(seam_gaps) != 10:
         raise ValueError("Assembly report must contain ten seam-gap checks.")
     for seam in seam_gaps:
