@@ -113,6 +113,18 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(len(normalized.scale_references), 6)
         self.assertTrue(normalized.to_document()["validation"]["can_reconstruct"])
 
+    def test_resolves_image_paths_relative_to_the_manifest_directory(self):
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        self.assertEqual(normalized.images["front"]["path"], self.front.resolve())
+        self.assertEqual(normalized.images["back"]["path"], self.back.resolve())
+
+    def test_rejects_a_missing_back_image_before_reconstruction(self):
+        self.back.unlink()
+        self._write()
+        with self.assertRaisesRegex(GarmentInputValidationError, "Back image does not exist"):
+            normalize_garment_manifest(self.manifest)
+
     def test_body_measurement_cannot_replace_finished_garment_measurement(self):
         self.document["measurements"]["finished_garment"] = [
             item for item in self.document["measurements"]["finished_garment"]
