@@ -10,6 +10,7 @@ GARMENT_OUTPUT="${GARMENT_OUTPUT:-image/garments/fitted/image_guided_garment_dra
 BLEND_OUTPUT="${GARMENT_BLEND_OUTPUT:-image/garments/fitted/image_guided_garment.blend}"
 REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garment_assembly.json}"
 FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
+GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.0}"
 SIMULATE=1
 
 if [[ "${1:-}" == "--no-simulate" ]]; then
@@ -43,6 +44,7 @@ BLENDER_ARGS=(
     --blend-output "$BLEND_OUTPUT"
     --report-output "$REPORT_OUTPUT"
     --frames "$FRAMES"
+    --gravity-scale "$GRAVITY_SCALE"
 )
 
 if [[ "$SIMULATE" -eq 0 ]]; then
@@ -54,6 +56,11 @@ fi
 
 rm -f -- "$GARMENT_OUTPUT" "$BLEND_OUTPUT" "$REPORT_OUTPUT"
 blender "${BLENDER_ARGS[@]}"
+
+if [[ ! -s "$GARMENT_OUTPUT" ]]; then
+    echo "Blender did not produce the expected garment OBJ: $GARMENT_OUTPUT" >&2
+    exit 1
+fi
 
 VALIDATOR_ARGS=(
     --obj "$GARMENT_OUTPUT"

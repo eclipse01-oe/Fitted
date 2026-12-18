@@ -70,7 +70,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--blend-output", help="Optional Blender scene output path.")
     parser.add_argument("--report-output", help="Optional assembly report JSON path.")
     parser.add_argument("--frames", type=int, default=28)
-    parser.add_argument("--gravity-scale", type=float, default=0.2)
+    parser.add_argument("--gravity-scale", type=float, default=0.0)
     parser.add_argument("--sewing-force", type=float, default=30.0)
     parser.add_argument("--collision-distance", type=float, default=0.006)
     parser.add_argument("--surface-clearance", type=float, default=0.008)
