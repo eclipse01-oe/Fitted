@@ -556,8 +556,8 @@ def main() -> None:
         )
         if front_index is None or back_index is None:
             raise ValueError(f"Shoulder seam {seam['name']} must join front and back bodices.")
-        front_ref = ref_a if front_index == 0 else ref_b
-        back_ref = ref_b if back_index == 1 else ref_a
+        front_ref = edge_a if front_index == 0 else edge_b
+        back_ref = edge_b if back_index == 1 else edge_a
         front_vertices = _edge_vertices(panels, front_ref)
         back_vertices = _edge_vertices(panels, back_ref)
         front_name = front_ref["name"]
