@@ -91,6 +91,7 @@ class NormalizedGarmentInput:
                     "format": data["format"],
                     "capture": data["capture"],
                     "provenance": data["provenance"],
+                    "semantic_landmarks": data.get("semantic_landmarks"),
                     "path": str(data["path"]),
                 }
                 for view, data in self.images.items()
@@ -109,6 +110,41 @@ class NormalizedGarmentInput:
 def canonical_measurement_name(name: str) -> str:
     key = "_".join(name.strip().lower().replace("-", " ").split())
     return _NAME_ALIASES.get(key, key)
+
+
+_SYNTHETIC_BACK_TEMPLATE_LANDMARKS = {
+    "collar_center_outer": (400.0, 145.0),
+    "collar_l": (355.0, 160.0),
+    "collar_inner_edge_anchor_1": (379.0, 172.0),
+    "collar_center_inner": (400.0, 180.0),
+    "collar_inner_edge_anchor_2": (421.0, 172.0),
+    "collar_r": (445.0, 160.0),
+    "shoulder_l": (252.0, 180.0),
+    "sleeve_l_outer_edge_mid": (160.0, 245.0),
+    "cuff_l": (100.0, 355.0),
+    "cuff_l_inner": (172.0, 395.0),
+    "sleeve_l_inner_edge": (212.0, 345.0),
+    "armpit_l": (230.0, 340.0),
+    "side_seam_l_upper": (230.0, 500.0),
+    "side_seam_l_mid": (230.0, 680.0),
+    "hem_l_corner": (230.0, 820.0),
+    "hem_center": (400.0, 820.0),
+    "hem_r_corner": (570.0, 820.0),
+    "side_seam_r_mid": (570.0, 680.0),
+    "side_seam_r_upper": (570.0, 500.0),
+    "armpit_r": (570.0, 340.0),
+    "sleeve_r_inner_edge": (588.0, 345.0),
+    "cuff_r_inner": (628.0, 395.0),
+    "cuff_r": (700.0, 355.0),
+    "sleeve_r_outer_edge_mid": (640.0, 245.0),
+    "shoulder_r": (548.0, 180.0),
+}
+
+
+def _synthetic_back_template_landmarks(template_name: str) -> dict[str, tuple[float, float]]:
+    if template_name != "plain_short_sleeve_crew_neck_v1":
+        raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
+    return dict(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS)
 
 
 def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] | None:
@@ -174,37 +210,42 @@ def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
     silhouette = [
         (340, 160), (355, 151), (375, 147), (400, 145),
         (425, 147), (445, 151), (460, 160),
-        (515, 175), (575, 201), (635, 238), (700, 350),
-        (628, 390), (570, 332), (570, 820), (230, 820),
-        (230, 332), (172, 390), (100, 350), (165, 238),
-        (225, 201), (285, 175),
+        (548, 180), (590, 205), (640, 245), (700, 355),
+        (628, 395), (570, 340), (570, 820), (230, 820),
+        (230, 340), (172, 395), (100, 355), (160, 245),
+        (210, 205), (252, 180),
     ]
     mask_draw.polygon(silhouette, fill=255)
 
-    fabric = Image.new("RGB", (width, height), (190, 192, 194))
+    fabric = Image.new("RGBA", (width, height), (190, 192, 194, 255))
     fabric_draw = ImageDraw.Draw(fabric)
     for y in range(height):
         shade = 188 + int(4 * math.sin((y / height) * math.pi))
-        fabric_draw.line((0, y, width, y), fill=(shade, shade + 1, shade + 2))
+        fabric_draw.line(
+            (0, y, width, y),
+            fill=(shade, shade + 1, shade + 2, 255),
+        )
 
-    canvas = Image.new("RGB", (width, height), (250, 250, 250))
+    # Transparency is intentional: the synthetic panel has an exact mask and
+    # must not depend on a learned photographic background-removal model.
+    canvas = Image.new("RGBA", (width, height), (250, 250, 250, 0))
     canvas.paste(fabric, (0, 0), mask)
     draw = ImageDraw.Draw(canvas)
 
     outline = tuple(silhouette + [silhouette[0]])
-    draw.line(outline, fill=(125, 127, 129), width=5, joint="curve")
+    draw.line(outline, fill=(125, 127, 129, 255), width=5, joint="curve")
 
     # Shallow rear crew-neck opening and collar stitching.
-    draw.arc((340, 128, 460, 204), start=0, end=180, fill=(105, 107, 109), width=8)
-    draw.arc((347, 135, 453, 198), start=0, end=180, fill=(218, 219, 220), width=3)
+    draw.arc((340, 128, 460, 204), start=0, end=180, fill=(105, 107, 109, 255), width=8)
+    draw.arc((347, 135, 453, 198), start=0, end=180, fill=(218, 219, 220, 255), width=3)
 
     # Sleeve hems, side seams and lower hem are construction cues, not measured edges.
-    draw.line((112, 351, 177, 378), fill=(132, 134, 136), width=5)
-    draw.line((688, 351, 623, 378), fill=(132, 134, 136), width=5)
-    draw.line((235, 390, 235, 814), fill=(145, 147, 149), width=2)
-    draw.line((565, 390, 565, 814), fill=(145, 147, 149), width=2)
-    draw.line((232, 808, 568, 808), fill=(120, 122, 124), width=5)
-    draw.line((238, 816, 562, 816), fill=(224, 225, 226), width=2)
+    draw.line((112, 351, 177, 378), fill=(132, 134, 136, 255), width=5)
+    draw.line((688, 351, 623, 378), fill=(132, 134, 136, 255), width=5)
+    draw.line((235, 390, 235, 814), fill=(145, 147, 149, 255), width=2)
+    draw.line((565, 390, 565, 814), fill=(145, 147, 149, 255), width=2)
+    draw.line((232, 808, 568, 808), fill=(120, 122, 124, 255), width=5)
+    draw.line((238, 816, 562, 816), fill=(224, 225, 226, 255), width=2)
 
     canvas.save(output, format="PNG", optimize=True)
     return output
@@ -389,6 +430,13 @@ def normalize_garment_manifest(
         if not isinstance(image_path, str) or not image_path.strip():
             issues.append(f"images.{view}.path must be a non-empty relative or absolute path.")
             continue
+        if source_type == "synthetic_estimated" and not image_path.startswith("generated:"):
+            issues.append(
+                "images.back currently supports synthetic_estimated only through a named "
+                "generated: template path so it can bypass photographic segmentation and landmark inference."
+            )
+            continue
+        synthetic_landmarks = None
         if image_path.startswith("generated:"):
             if source_type != "synthetic_estimated":
                 issues.append(
@@ -398,6 +446,7 @@ def normalize_garment_manifest(
             template_name = image_path.removeprefix("generated:")
             try:
                 resolved_image_path = _render_synthetic_back_proxy(garment_id, template_name)
+                synthetic_landmarks = _synthetic_back_template_landmarks(template_name)
             except ValueError as exc:
                 issues.append(f"images.{view}.path: {exc}")
                 continue
@@ -422,6 +471,7 @@ def normalize_garment_manifest(
                 for name in REQUIRED_CAPTURE_ATTESTATIONS
             },
             "provenance": provenance,
+            "semantic_landmarks": synthetic_landmarks,
         }
 
     if len(images) == 2 and images["front"]["path"] == images["back"]["path"]:

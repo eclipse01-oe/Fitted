@@ -64,7 +64,7 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
-          python -m pip install numpy trimesh pydantic-settings pillow
+          python -m pip install numpy trimesh pydantic-settings pillow opencv-python-headless
 
       - name: Check Python syntax in Blender scripts
         working-directory: backend
@@ -96,6 +96,7 @@ jobs:
         working-directory: backend
         run: |
           python -m unittest app.garment.pattern.test_garment_input -v
+          python -m unittest app.garment.garment_panel.test_synthetic_panel -v
           python scripts/validate_garment_input.py --input references/my-shirt-input.json
 
       - name: Test panel boundary and sewing-edge projection

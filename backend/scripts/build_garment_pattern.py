@@ -87,6 +87,7 @@ def main() -> None:
         front_image=normalized.images["front"]["path"],
         back_image=normalized.images["back"]["path"],
         profile_name=normalized.profile_name,
+        synthetic_back_landmarks=normalized.images["back"].get("semantic_landmarks"),
     )
     reconstruction = ImageGuidedGarmentReconstructor().reconstruct(garment)
 

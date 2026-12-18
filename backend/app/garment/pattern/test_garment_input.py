@@ -169,6 +169,12 @@ class GarmentInputTests(unittest.TestCase):
         )
         self.assertTrue(normalized.images["back"]["path"].is_file())
         self.assertEqual(normalized.images["back"]["format"], "PNG")
+        self.assertEqual(normalized.images["back"]["mode"], "RGBA")
+        self.assertIn("armpit_l", normalized.images["back"]["semantic_landmarks"])
+        self.assertIn(
+            "semantic_landmarks",
+            document["image_capture"]["back"],
+        )
         self.assertTrue(any("catalog-style product image" in warning for warning in normalized.warnings))
         self.assertTrue(any("synthetic procedural estimate" in warning for warning in normalized.warnings))
 
@@ -183,6 +189,20 @@ class GarmentInputTests(unittest.TestCase):
         with self.assertRaisesRegex(
             GarmentInputValidationError,
             "is_photographic_observation must be false",
+        ):
+            normalize_garment_manifest(self.manifest)
+
+    def test_rejects_synthetic_back_that_would_fall_through_to_photo_models(self):
+        self.document["images"]["back"]["source_type"] = "synthetic_estimated"
+        self.document["images"]["back"]["capture"] = {}
+        self.document["images"]["back"]["provenance"] = {
+            "method": "procedural_geometry_proxy",
+            "is_photographic_observation": False,
+        }
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "only through a named generated: template path",
         ):
             normalize_garment_manifest(self.manifest)
 

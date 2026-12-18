@@ -17,7 +17,7 @@ from .garment_panel.garment_instance import (
     GarmentPanelInstance,
     MeasurementUnit,
 )
-from .garment_panel.panel import create_panel
+from .garment_panel.panel import create_panel, create_synthetic_panel
 from .landmark.landmark_service import GarmentLandmarkService
 from .landmark.landmark_validator import validate_profile_mappings
 
@@ -52,6 +52,7 @@ class CreateGarment:
         profile_name: str,
         measurements: dict[str, float] | None = None,
         measurement_unit: MeasurementUnit = "cm",
+        synthetic_back_landmarks: dict[str, tuple[float, float]] | None = None,
     ) -> GarmentInstance:
         """Create and return a prepared garment instance."""
 
@@ -89,15 +90,24 @@ class CreateGarment:
             segmentation=profile.segmentation,
         )
 
-        back_result = create_panel(
-            image=garment_input.images.back,
-            view="back",
-            garment_class=garmentiq_class,
-            landmark_service=self.landmark_service,
-            **self._panel_output_options(garment_id, timestamp, "back"),
-            max_width=self.max_width,
-            segmentation=profile.segmentation,
-        )
+        if synthetic_back_landmarks is not None:
+            back_result = create_synthetic_panel(
+                image=garment_input.images.back,
+                view="back",
+                profile=profile,
+                semantic_landmarks=synthetic_back_landmarks,
+                **self._panel_output_options(garment_id, timestamp, "back"),
+            )
+        else:
+            back_result = create_panel(
+                image=garment_input.images.back,
+                view="back",
+                garment_class=garmentiq_class,
+                landmark_service=self.landmark_service,
+                **self._panel_output_options(garment_id, timestamp, "back"),
+                max_width=self.max_width,
+                segmentation=profile.segmentation,
+            )
 
         panels: dict[GarmentView, GarmentPanelInstance] = {
             "front": GarmentPanelInstance.from_panel_result(
