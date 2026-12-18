@@ -14,17 +14,17 @@
       }
     },
     "back": {
-      "path": "./back-flat-lay-estimated.jpg",
+      "path": "generated:plain_short_sleeve_crew_neck_v1",
       "source_type": "synthetic_estimated",
       "capture": {},
       "provenance": {
-        "method": "ai_generated_estimate",
-        "description": "Synthetic rear view generated as a proxy for a plain light-grey short-sleeve crew-neck T-shirt.",
-        "based_on": "The available front product image description, standard crew-neck T-shirt construction, and supplied finished-garment dimensions.",
+        "method": "procedural_geometry_proxy",
+        "description": "A procedurally rendered plain short-sleeve crew-neck back-view proxy. This is not a photograph of the physical garment.",
+        "based_on": "The supplied finished-garment measurements and a standard plain crew-neck T-shirt construction assumption.",
         "is_photographic_observation": false,
         "confidence": "low"
       },
-      "notes": "AI-generated rear-view proxy. It is not a photograph of the physical shirt; use for provisional back silhouette only and visually review all detected landmarks and edges."
+      "notes": "Procedurally generated synthetic back-view proxy. The rear neckline, sleeve shape and back panel outline are assumptions; visually inspect and correct them before approval."
     }
   },
   "measurements": {
@@ -101,7 +101,7 @@
       "end_landmark": "shoulder_r",
       "measurement_name": "shoulder_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) shoulder width"
+      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) shoulder width"
     },
     {
       "view": "back",
@@ -109,7 +109,7 @@
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) underarm flat width"
+      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) underarm flat width"
     },
     {
       "view": "back",
@@ -117,7 +117,7 @@
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) body length"
+      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) body length"
     }
   ]
 }

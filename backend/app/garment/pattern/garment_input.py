@@ -1,4 +1,4 @@
-"""Versioned garment input contract and normalization for flat-lay garment reconstruction.
+"""Versioned garment input contract and normalization for image-guided reconstruction.
 
 The contract deliberately separates body, finished-garment and pattern
 measurements. Direct tape measurements of the photographed garment are preferred;
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import math
+import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -113,7 +115,7 @@ def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] 
     if not path.is_file():
         issues.append(
             f"{label} image does not exist: {path}. Relative image paths are resolved "
-            "from the directory containing the input JSON; place the photo there "
+            "from the directory containing the input JSON; place the image there "
             "or update the manifest path."
         )
         return None
@@ -145,6 +147,67 @@ def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] 
         "format": image_format,
         "mode": mode,
     }
+
+
+def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
+    """Render a deterministic, clearly synthetic back-view proxy for a plain T-shirt.
+
+    This is a provisional geometric cue for image-guided reconstruction, not a
+    photograph and not a claim about the physical shirt's exact rear silhouette.
+    """
+    from PIL import Image, ImageDraw
+
+    if template_name != "plain_short_sleeve_crew_neck_v1":
+        raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
+
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]+", "-", garment_id).strip("-") or "garment"
+    output = (
+        Path(tempfile.gettempdir())
+        / "fitted-garment-inputs"
+        / f"{safe_id}-{template_name}.png"
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+
+    width, height = 800, 1000
+    mask = Image.new("L", (width, height), 0)
+    mask_draw = ImageDraw.Draw(mask)
+    silhouette = [
+        (340, 160), (355, 151), (375, 147), (400, 145),
+        (425, 147), (445, 151), (460, 160),
+        (515, 175), (575, 201), (635, 238), (700, 350),
+        (628, 390), (570, 332), (570, 820), (230, 820),
+        (230, 332), (172, 390), (100, 350), (165, 238),
+        (225, 201), (285, 175),
+    ]
+    mask_draw.polygon(silhouette, fill=255)
+
+    fabric = Image.new("RGB", (width, height), (190, 192, 194))
+    fabric_draw = ImageDraw.Draw(fabric)
+    for y in range(height):
+        shade = 188 + int(4 * math.sin((y / height) * math.pi))
+        fabric_draw.line((0, y, width, y), fill=(shade, shade + 1, shade + 2))
+
+    canvas = Image.new("RGB", (width, height), (250, 250, 250))
+    canvas.paste(fabric, (0, 0), mask)
+    draw = ImageDraw.Draw(canvas)
+
+    outline = tuple(silhouette + [silhouette[0]])
+    draw.line(outline, fill=(125, 127, 129), width=5, joint="curve")
+
+    # Shallow rear crew-neck opening and collar stitching.
+    draw.arc((340, 128, 460, 204), start=0, end=180, fill=(105, 107, 109), width=8)
+    draw.arc((347, 135, 453, 198), start=0, end=180, fill=(218, 219, 220), width=3)
+
+    # Sleeve hems, side seams and lower hem are construction cues, not measured edges.
+    draw.line((112, 351, 177, 378), fill=(132, 134, 136), width=5)
+    draw.line((688, 351, 623, 378), fill=(132, 134, 136), width=5)
+    draw.line((235, 390, 235, 814), fill=(145, 147, 149), width=2)
+    draw.line((565, 390, 565, 814), fill=(145, 147, 149), width=2)
+    draw.line((232, 808, 568, 808), fill=(120, 122, 124), width=5)
+    draw.line((238, 816, 562, 816), fill=(224, 225, 226), width=2)
+
+    canvas.save(output, format="PNG", optimize=True)
+    return output
 
 
 def _normalize_measurement_groups(
@@ -228,11 +291,11 @@ def normalize_garment_manifest(
     *,
     inspect_images: bool = True,
 ) -> NormalizedGarmentInput:
-    """Load, validate and normalize one version-1 flat-lay input manifest.
+    """Load, validate and normalize one version-1 image-guided input manifest.
 
     This stage does not alter or invent measurements. It converts declared
-    values to millimetres, validates image/capture requirements and produces
-    physical scale references for the existing affine calibrator.
+    values to millimetres, validates image provenance/capture requirements and
+    produces physical scale references for the existing affine calibrator.
     """
     path = Path(manifest_path).expanduser().resolve()
     if not path.is_file():
@@ -326,9 +389,22 @@ def normalize_garment_manifest(
         if not isinstance(image_path, str) or not image_path.strip():
             issues.append(f"images.{view}.path must be a non-empty relative or absolute path.")
             continue
-        resolved_image_path = Path(image_path).expanduser()
-        if not resolved_image_path.is_absolute():
-            resolved_image_path = (path.parent / resolved_image_path).resolve()
+        if image_path.startswith("generated:"):
+            if source_type != "synthetic_estimated":
+                issues.append(
+                    f"images.{view}.generated paths are allowed only for synthetic_estimated inputs."
+                )
+                continue
+            template_name = image_path.removeprefix("generated:")
+            try:
+                resolved_image_path = _render_synthetic_back_proxy(garment_id, template_name)
+            except ValueError as exc:
+                issues.append(f"images.{view}.path: {exc}")
+                continue
+        else:
+            resolved_image_path = Path(image_path).expanduser()
+            if not resolved_image_path.is_absolute():
+                resolved_image_path = (path.parent / resolved_image_path).resolve()
 
         technical = (
             _inspect_image(resolved_image_path, view.capitalize(), issues)

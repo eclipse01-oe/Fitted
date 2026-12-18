@@ -148,11 +148,11 @@ class GarmentInputTests(unittest.TestCase):
             "provenance": {"method": "existing_project_asset"},
         }
         self.document["images"]["back"] = {
-            "path": "back.png",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
-                "method": "ai_generated_estimate",
+                "method": "procedural_geometry_proxy",
                 "is_photographic_observation": False,
                 "confidence": "low",
             },
@@ -167,6 +167,8 @@ class GarmentInputTests(unittest.TestCase):
         self.assertFalse(
             document["image_capture"]["back"]["provenance"]["is_photographic_observation"]
         )
+        self.assertTrue(normalized.images["back"]["path"].is_file())
+        self.assertEqual(normalized.images["back"]["format"], "PNG")
         self.assertTrue(any("AI-generated estimate" in warning for warning in normalized.warnings))
 
     def test_rejects_synthetic_back_without_explicit_non_photographic_provenance(self):
