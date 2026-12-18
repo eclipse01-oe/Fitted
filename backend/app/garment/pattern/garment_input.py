@@ -595,6 +595,24 @@ def normalize_garment_manifest(
             "The back input is a synthetic procedural estimate, not a photograph of the physical garment. "
             "Back-view geometry requires visual review and must not be treated as observed evidence."
         )
+    single_reference_axes = [
+        (view, axis)
+        for view in ("front", "back")
+        for axis in ("horizontal", "vertical")
+        if sum(
+            1 for reference in scale_references
+            if reference["view"] == view and reference["physical_axis"] == axis
+        ) == 1
+    ]
+    if single_reference_axes:
+        axes_label = ", ".join(f"{view} {axis}" for view, axis in single_reference_axes)
+        warnings.append(
+            "Scale uses one physical reference for these axis/view pairs: "
+            f"{axes_label}. Their two-axis transforms are affine estimates, not "
+            "independently validated physical calibration. Keep other dimensions "
+            "such as shoulder width as independent geometry checks unless their "
+            "image spans are confirmed to match the same measured specimen."
+        )
     scale_sources = {
         finished[name]["source"]
         for name in REQUIRED_FINISHED_GARMENT_MEASUREMENTS

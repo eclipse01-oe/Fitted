@@ -59,7 +59,8 @@
         "name": "shoulder_width",
         "value": 48,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "tape_measure",
+        "notes": "Keep as an independent garment-dimension check. Do not use as a front-view pixel-to-mm scale anchor: the catalog reference's shoulder-to-chest pixel ratio conflicts with the declared measurements."
       },
       {
         "name": "sleeve_length",
@@ -73,19 +74,11 @@
   "scale_references": [
     {
       "view": "front",
-      "start_landmark": "shoulder_l",
-      "end_landmark": "shoulder_r",
-      "measurement_name": "shoulder_width",
-      "physical_axis": "horizontal",
-      "label": "Measured finished-garment shoulder width"
-    },
-    {
-      "view": "front",
       "start_landmark": "armpit_l",
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment underarm flat width"
+      "label": "Primary front horizontal scale reference: measured underarm flat chest width"
     },
     {
       "view": "front",
@@ -93,15 +86,7 @@
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Measured finished-garment body length"
-    },
-    {
-      "view": "back",
-      "start_landmark": "shoulder_l",
-      "end_landmark": "shoulder_r",
-      "measurement_name": "shoulder_width",
-      "physical_axis": "horizontal",
-      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) shoulder width"
+      "label": "Primary front vertical scale reference: measured finished-garment body length"
     },
     {
       "view": "back",
@@ -109,7 +94,7 @@
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) underarm flat width"
+      "label": "Synthetic back proxy horizontal scale reference: measured underarm flat chest width"
     },
     {
       "view": "back",
@@ -117,7 +102,7 @@
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Measured finished-garment dimension used to scale synthetic back-view proxy (not independently observed) body length"
+      "label": "Synthetic back proxy vertical scale reference: measured finished-garment body length"
     }
   ]
 }

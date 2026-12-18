@@ -157,6 +157,12 @@ class GarmentInputTests(unittest.TestCase):
                 "confidence": "low",
             },
         }
+        # Shoulder width remains a finished-garment constraint, but only the
+        # direct underarm width and body length define the two-axis image scale.
+        self.document["scale_references"] = [
+            item for item in self.document["scale_references"]
+            if item["measurement_name"] != "shoulder_width"
+        ]
         self._write()
         normalized = normalize_garment_manifest(self.manifest)
         document = normalized.to_document()
@@ -175,6 +181,12 @@ class GarmentInputTests(unittest.TestCase):
             "semantic_landmarks",
             document["image_capture"]["back"],
         )
+        self.assertEqual(len(normalized.scale_references), 4)
+        self.assertIn(
+            "shoulder_width",
+            normalized.measurements["finished_garment"],
+        )
+        self.assertTrue(any("affine estimates" in warning for warning in normalized.warnings))
         self.assertTrue(any("catalog-style product image" in warning for warning in normalized.warnings))
         self.assertTrue(any("synthetic procedural estimate" in warning for warning in normalized.warnings))
 
