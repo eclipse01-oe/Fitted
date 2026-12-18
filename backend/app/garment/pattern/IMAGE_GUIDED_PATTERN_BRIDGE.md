@@ -1,11 +1,9 @@
 # Image-guided 2D pattern export
 
-> **MVP entry point:** this file documents the retained image-guided bridge and
-> legacy diagnostic workflow. The supported MVP now validates flat-lay inputs
-> and direct finished-garment measurements through
-> `scripts/validate_mvp_input.py` and `scripts/build_mvp_pattern.py`.
-> See `docs/MVP_RECONSTRUCTION_SPEC.md` for the versioned input contract.
-> The Printstar worn-product-photo fixture remains diagnostic-only.
+The image-guided bridge is the active front/back photo reconstruction path.
+The versioned input contract and unified builder are documented in
+`docs/GARMENT_RECONSTRUCTION.md`. The Printstar worn-product-photo fixture
+remains diagnostic-only.
 
 The image-guided bridge reconstructs four shirt panels from front/back views,
 then maps their image geometry into millimetres using a per-view 2D affine

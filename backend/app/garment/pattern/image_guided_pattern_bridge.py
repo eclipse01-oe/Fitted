@@ -543,10 +543,15 @@ class ImageGuidedPatternBridge:
                 if "collar_center_outer" in points
                 else "collar_center_inner"
             )
-            if collar_name in points and "hem_center" in points:
+            length_origin = (
+                "high_point_shoulder_center"
+                if "high_point_shoulder_center" in points
+                else collar_name
+            )
+            if length_origin in points and "hem_center" in points:
                 add_measurement_check(
                     "body_length",
-                    _distance(points[collar_name], points["hem_center"]),
+                    _distance(points[length_origin], points["hem_center"]),
                     f"{view_name}_body_length",
                 )
             if "armpit_l" in points and "armpit_r" in points:
@@ -577,25 +582,28 @@ class ImageGuidedPatternBridge:
                     f"{side}_shoulder_to_cuff_chord",
                 )
 
-        required_measurement_names = {
-            "flat_chest_width",
-            "body_length",
-            "shoulder_width",
-            "sleeve_length",
-        }
+        required_measurement_names = {"flat_chest_width", "body_length"}
         provided_measurements = set(measurements_mm or {})
+        checked_measurement_names = {
+            item["measurement_name"] for item in measurement_checks
+        }
         check_counts = {
             name: sum(
                 item["measurement_name"] == name
                 for item in measurement_checks
             )
-            for name in required_measurement_names
+            for name in sorted(provided_measurements | required_measurement_names)
         }
         missing_measurements = sorted(
             required_measurement_names - provided_measurements
         )
         missing_geometry_checks = sorted(
-            name for name, count in check_counts.items() if count < 2
+            name
+            for name in provided_measurements
+            if name in {
+                "flat_chest_width", "body_length", "shoulder_width", "sleeve_length"
+            }
+            and check_counts.get(name, 0) < 2
         )
         measurement_status = (
             "not_evaluated"
@@ -605,6 +613,7 @@ class ImageGuidedPatternBridge:
                 if (
                     not missing_measurements
                     and not missing_geometry_checks
+                    and required_measurement_names.issubset(checked_measurement_names)
                     and all(
                         item["status"] == "within_tolerance"
                         for item in measurement_checks
@@ -625,9 +634,10 @@ class ImageGuidedPatternBridge:
             "checks": measurement_checks,
             "note": (
                 "Flat chest width is checked against the detected underarm span; "
-                "sleeve length is checked as the shoulder-to-cuff straight-line chord. "
-                "These are profile-level approximations, not a substitute for a "
-                "verified pattern measurement."
+                "body length is measured from the derived high-point-shoulder centre "
+                "to the hem; sleeve length is checked as the shoulder-to-cuff straight-line "
+                "chord. These are image/profile checks, not a substitute for a verified "
+                "pattern measurement."
             ),
         }
 

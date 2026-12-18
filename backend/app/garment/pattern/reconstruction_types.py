@@ -229,13 +229,25 @@ class GarmentViewReconstruction:
 
     @property
     def geometry_landmarks(self) -> dict[str, Point2D]:
-        """Return geometry coordinates with only explicitly accepted corrections."""
+        """Return corrected anchors plus stable construction landmarks.
+
+        GarmentIQ detects the two neckline/shoulder junctions. Their midpoint
+        is the high-point-shoulder centre used by garment-length measurements;
+        it is derived geometry, not another detector prediction.
+        """
         points = dict(self.landmarks)
         points.update({
             name: correction.candidate_point
             for name, correction in self.landmark_corrections.items()
             if correction.accepted
         })
+        if "collar_l" in points and "collar_r" in points:
+            left = points["collar_l"]
+            right = points["collar_r"]
+            points["high_point_shoulder_center"] = (
+                (left[0] + right[0]) / 2.0,
+                (left[1] + right[1]) / 2.0,
+            )
         return points
 
 

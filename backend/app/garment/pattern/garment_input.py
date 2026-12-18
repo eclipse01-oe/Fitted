@@ -1,10 +1,10 @@
 """Versioned garment input contract and normalization for flat-lay garment reconstruction.
 
 The contract deliberately separates body, finished-garment and pattern
-measurements. Only direct measurements of the photographed garment may drive
-physical image calibration in this reconstruction workflow. Body measurements are preserved for
-the later mannequin-fitting stage; pattern measurements are preserved as
-additional constraints when available.
+measurements. Direct tape measurements of the photographed garment are preferred;
+manufacturer specifications and size charts are retained with their provenance
+for documented reference tests. Body measurements are preserved for mannequin
+fitting; pattern measurements are preserved as additional constraints when available.
 """
 from __future__ import annotations
 

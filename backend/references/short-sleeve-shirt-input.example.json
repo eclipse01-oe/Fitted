@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "garment_id": "replace-with-unique-garment-id",
+  "garment_id": "next-level-nl3600-xl-reference",
   "profile_name": "short_sleeve_shirt",
   "images": {
     "front": {
-      "path": "./front-flat-lay.jpg",
+      "path": "../images/reference/next_level_nl3600_front.jpg",
       "source_type": "flat_lay",
       "capture": {
         "garment_laid_flat": true,
@@ -16,7 +16,7 @@
       }
     },
     "back": {
-      "path": "./back-flat-lay.jpg",
+      "path": "../images/reference/next_level_nl3600_back.jpg",
       "source_type": "flat_lay",
       "capture": {
         "garment_laid_flat": true,
@@ -29,44 +29,21 @@
     }
   },
   "measurements": {
-    "body": [
-      {
-        "name": "chest_circumference",
-        "value": 100,
-        "unit": "cm",
-        "source": "tape_measure"
-      },
-      {
-        "name": "waist_circumference",
-        "value": 84,
-        "unit": "cm",
-        "source": "tape_measure"
-      }
-    ],
+    "body": [],
     "finished_garment": [
       {
         "name": "flat_chest_width",
-        "value": 55,
+        "value": 60.96,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "size_chart",
+        "notes": "NL3600 size XL chart: 24 in chest width measured flat. Size of catalogue image specimen is not identified."
       },
       {
         "name": "body_length",
-        "value": 72,
+        "value": 78.74,
         "unit": "cm",
-        "source": "tape_measure"
-      },
-      {
-        "name": "shoulder_width",
-        "value": 48,
-        "unit": "cm",
-        "source": "tape_measure"
-      },
-      {
-        "name": "sleeve_length",
-        "value": 22,
-        "unit": "cm",
-        "source": "tape_measure"
+        "source": "manufacturer_spec",
+        "notes": "NL3600 size XL chart: 31 in back body length from high-point shoulder to hem. Size of catalogue image specimen is not identified."
       }
     ],
     "pattern": []
@@ -74,35 +51,11 @@
   "scale_references": [
     {
       "view": "front",
-      "start_landmark": "shoulder_l",
-      "end_landmark": "shoulder_r",
-      "measurement_name": "shoulder_width",
-      "physical_axis": "horizontal",
-      "label": "Measured finished-garment shoulder width"
-    },
-    {
-      "view": "front",
       "start_landmark": "armpit_l",
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment underarm flat width"
-    },
-    {
-      "view": "front",
-      "start_landmark": "collar_center_outer",
-      "end_landmark": "hem_center",
-      "measurement_name": "body_length",
-      "physical_axis": "vertical",
-      "label": "Measured finished-garment body length"
-    },
-    {
-      "view": "back",
-      "start_landmark": "shoulder_l",
-      "end_landmark": "shoulder_r",
-      "measurement_name": "shoulder_width",
-      "physical_axis": "horizontal",
-      "label": "Measured finished-garment shoulder width"
+      "label": "front underarm span — NL3600 XL chart reference"
     },
     {
       "view": "back",
@@ -110,15 +63,23 @@
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment underarm flat width"
+      "label": "back underarm span — NL3600 XL chart reference"
     },
     {
-      "view": "back",
-      "start_landmark": "collar_center_outer",
+      "view": "front",
+      "start_landmark": "high_point_shoulder_center",
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Measured finished-garment body length"
+      "label": "front high-point shoulder to hem — NL3600 XL chart reference"
+    },
+    {
+      "view": "back",
+      "start_landmark": "high_point_shoulder_center",
+      "end_landmark": "hem_center",
+      "measurement_name": "body_length",
+      "physical_axis": "vertical",
+      "label": "back high-point shoulder to hem — NL3600 XL chart reference"
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-The current implementation reconstructs a supported garment from two flat-lay 2D photographs of the exact same physical garment plus direct physical measurements of that garment. Images describe visible shape and construction; measurements establish physical scale and constrain the resulting geometry. Garment-specific construction profiles define topology and permit limited inference where information is hidden.
+The current implementation reconstructs a supported garment from labelled front/back flat-lay photographs plus physical dimensions. Tape measurements of the exact photographed garment are preferred. Manufacturer specifications and size-chart values are accepted for reproducible reference tests, but remain explicitly marked estimates unless the pictured specimen's size is confirmed. Images describe visible shape and construction; dimensions establish physical scale and constrain the resulting geometry. Garment-specific construction profiles define topology and permit limited inference where information is hidden.
 
 The first supported profile is **short_sleeve_shirt**. This implementation is not a universal arbitrary-garment reconstruction system. Other garment families need their own profile, required measurements, landmark maps, panel topology and inference rules.
 
@@ -28,13 +28,11 @@ The manifest has three independent measurement groups:
 
 All dimensions are converted to millimetres. Original value, unit, source and optional confidence are retained. The normalizer does not resize, average or silently change physical measurements to make the geometry fit.
 
-For short_sleeve_shirt, the current workflow requires direct tape measurements of:
+For short_sleeve_shirt, the minimum physical scale inputs are:
 - flat_chest_width (pit-to-pit width with the garment laid flat);
-- body_length;
-- shoulder_width;
-- sleeve_length.
+- body_length (high-point shoulder to hem).
 
-Each front and back view requires three scale references: horizontal shoulder width, horizontal underarm flat-chest width, and vertical body length. The two independent horizontal spans must agree on the same pixel-to-millimetre scale within the calibration tolerance. Each reference points to a measurement in finished_garment; the value is not duplicated in the reference object. A size-chart value or an estimated size is not accepted as the physical scale source because it may not describe the photographed garment/size. With this input set, the horizontal axis is cross-checked but the vertical axis still has one reference, so the current affine status remains affine_estimated rather than independently calibrated.
+Each front and back view uses a horizontal underarm-width reference and a vertical high-point-shoulder-to-hem reference. Optional shoulder-width, sleeve-length, armhole, sleeve-opening and side-seam measurements add useful validation. Each scale reference points to a measurement in finished_garment; the value is not duplicated in the reference object. Manufacturer specifications and size-chart values are accepted for reference fixtures, but a warning is recorded unless the dimensions came from a tape measurement of the exact pictured garment. One reference per axis yields affine_estimated, not independently validated scale.
 
 Body measurements may be absent during 2D pattern reconstruction, but the pipeline warns that they are required before a mannequin-fitting stage. Pattern measurements are optional and retained separately as metadata; the current workflow does not yet use user-supplied pattern-piece dimensions as direct fitting constraints.
 
@@ -57,10 +55,10 @@ The current workflow does not require a fixed camera-to-garment distance. Fixed 
 The common normalization layer:
 - validates the schema version and supported garment profile;
 - validates the front/back image files and capture declarations;
-- checks the required finished-garment measurements and their source;
+- checks the required finished-garment scale measurements and retains their source;
 - converts mm, cm, m and in to millimetres;
 - canonicalizes a small set of unambiguous measurement aliases;
-- checks that each image view has two independent horizontal references (shoulder width and underarm flat-chest width) plus a vertical body-length reference;
+- checks that each image view has one horizontal underarm-width reference plus a vertical high-point-shoulder-to-hem reference;
 - preserves the body, finished-garment and pattern groups independently;
 - returns a single normalized document and a readiness report.
 
@@ -106,11 +104,11 @@ The exported JSON distinguishes several independent checks:
 5. **Sewing readiness:** always not_verified in this image-guided reconstruction workflow. Length agreement does not prove seam curvature, seam allowance, fabric behavior, piece orientation or a completed sewn 3D assembly.
 6. **3D fitting:** blocked until a person reviews and signs off the 2D outlines and seam paths. The current workflow does not claim that its inferred panels are ready to sew onto a mannequin.
 
-A human review is required whenever geometry is inferred, scale is not independently validated, a measurement check fails or seam lengths mismatch.
+A human review is required whenever geometry is inferred, scale is not independently validated, a measurement check fails or seam lengths mismatch. The flat-lay image pair does not reveal every hidden construction seam (notably the armhole stitch curve beneath a set-in sleeve); those paths remain inferred until directly observed or independently constrained.
 
 ## Current test fixture limitation
 
-The Printstar 00095-CVE fixture in images/reference/ uses worn product photos and a size-L chart. The actual size worn in those photos is not confirmed. It remains useful for exercising landmark detection, affine transforms, geometry export and Blender visualization, but it is not a valid flat-lay garment input and its chart values must not be treated as measurements of the photographed shirt. The legacy scripts/build_image_guided_pattern.py command is retained for diagnostics; scripts/build_garment_pattern.py is the garment reconstruction entry point.
+The Printstar 00095-CVE fixture uses worn product photos and remains diagnostic-only. A better paired flat-lay reference is the Next Level Apparel NL3600 crew-neck T-shirt. Its size-XL manufacturer chart publishes 24 in flat chest width and 31 in back body length. The exact size photographed in the catalogue images is not stated, so these are reference scale values rather than ground truth for that image pair. See images/reference/next_level_nl3600_reference.md. The versioned input example and scripts/build_garment_pattern.py are the standard reconstruction entry point.
 
 ## Future capture interface / SDK
 
@@ -132,3 +130,30 @@ The example JSON is a template; it does not include photographs. Image paths are
 
 Either place the front and back photographs beside the manifest using the example filenames, or edit `images.front.path` and `images.back.path` to point to their actual locations. Absolute paths are also accepted for local development. Both paths must point to different valid image files.
 
+
+
+## Preparing the paired reference images
+
+Download the flat-lay test images:
+
+```bash
+python scripts/fetch_reference_garment.py
+```
+
+Then validate and build the example input:
+
+```bash
+python scripts/validate_garment_input.py \
+  --input references/short-sleeve-shirt-input.example.json \
+  --output image/test/garment_reconstruction/normalized-input.json
+
+python scripts/build_garment_pattern.py \
+  --input references/short-sleeve-shirt-input.example.json \
+  --output image/test/garment_reconstruction/nl3600-pattern.json \
+  --debug-output-dir image/test/garment_reconstruction/debug
+```
+
+The example manifest uses manufacturer size-XL chart dimensions as a repeatable test
+reference. It does not claim that the product photograph depicts size XL. For your own
+garment, replace the two image paths and supply tape measurements from that exact
+shirt. Additional measurements remain optional validation data.

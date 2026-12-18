@@ -85,32 +85,6 @@
                 ]
               },
               "minContains": 1
-            },
-            {
-              "contains": {
-                "properties": {
-                  "name": {
-                    "const": "shoulder_width"
-                  }
-                },
-                "required": [
-                  "name"
-                ]
-              },
-              "minContains": 1
-            },
-            {
-              "contains": {
-                "properties": {
-                  "name": {
-                    "const": "sleeve_length"
-                  }
-                },
-                "required": [
-                  "name"
-                ]
-              },
-              "minContains": 1
             }
           ]
         },
@@ -124,7 +98,7 @@
     },
     "scale_references": {
       "type": "array",
-      "minItems": 6,
+      "minItems": 4,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -182,23 +156,6 @@
                 "const": "front"
               },
               "measurement_name": {
-                "const": "shoulder_width"
-              }
-            },
-            "required": [
-              "view",
-              "measurement_name"
-            ]
-          },
-          "minContains": 1
-        },
-        {
-          "contains": {
-            "properties": {
-              "view": {
-                "const": "front"
-              },
-              "measurement_name": {
                 "const": "flat_chest_width"
               }
             },
@@ -217,23 +174,6 @@
               },
               "measurement_name": {
                 "const": "body_length"
-              }
-            },
-            "required": [
-              "view",
-              "measurement_name"
-            ]
-          },
-          "minContains": 1
-        },
-        {
-          "contains": {
-            "properties": {
-              "view": {
-                "const": "back"
-              },
-              "measurement_name": {
-                "const": "shoulder_width"
               }
             },
             "required": [

@@ -100,7 +100,7 @@ class GarmentInputTests(unittest.TestCase):
         normalized = normalize_garment_manifest(self.manifest)
         self.assertEqual(
             normalized.measurements["finished_garment"]["flat_chest_width"]["value_mm"],
-            550.0,
+            609.6,
         )
         self.assertEqual(
             normalized.measurements["body"]["chest_circumference"]["value_mm"],
