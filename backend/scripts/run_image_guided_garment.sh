@@ -6,17 +6,19 @@ cd "$BACKEND_DIR"
 
 UUID="${MANNEQUIN_UUID:-bfe753a7-b5a4-438f-8517-48309030677c}"
 PATTERN_PATH="${PATTERN_PATH:-image/test/pattern_geometry/calibrated_pattern_geometry.json}"
-GARMENT_OUTPUT="${GARMENT_OUTPUT:-image/garments/fitted/image_guided_garment_draped.obj}"
+GARMENT_OUTPUT="${GARMENT_OUTPUT:-image/garments/fitted/image_guided_garment.obj}"
 BLEND_OUTPUT="${GARMENT_BLEND_OUTPUT:-image/garments/fitted/image_guided_garment.blend}"
 REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garment_assembly.json}"
 FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
 GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.2}"
-SIMULATE=1
+SIMULATE=0
 
-if [[ "${1:-}" == "--no-simulate" ]]; then
+if [[ "${1:-}" == "--simulate" ]]; then
+    SIMULATE=1
+elif [[ "${1:-}" == "--no-simulate" || $# -eq 0 ]]; then
     SIMULATE=0
-elif [[ $# -gt 0 ]]; then
-    echo "Usage: bash scripts/run_image_guided_garment.sh [--no-simulate]" >&2
+else
+    echo "Usage: bash scripts/run_image_guided_garment.sh [--simulate|--no-simulate]" >&2
     exit 2
 fi
 
@@ -48,10 +50,10 @@ BLENDER_ARGS=(
 )
 
 if [[ "$SIMULATE" -eq 0 ]]; then
-    echo "==> Building the initial sewn garment without running cloth simulation"
+    echo "==> Building the connected sewn garment without cloth relaxation"
     BLENDER_ARGS+=(--no-simulate)
 else
-    echo "==> Running cloth relaxation on the pre-sewn connected garment ($FRAMES frames, gravity scale $GRAVITY_SCALE)"
+    echo "==> Running experimental cloth relaxation on the connected garment ($FRAMES frames, gravity scale $GRAVITY_SCALE)"
 fi
 
 rm -f -- "$GARMENT_OUTPUT" "$BLEND_OUTPUT" "$REPORT_OUTPUT"

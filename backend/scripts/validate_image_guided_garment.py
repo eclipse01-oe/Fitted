@@ -29,9 +29,14 @@ def _load_report(path: Path) -> dict[str, Any]:
     return report
 
 
-def connected_face_component_count(faces: np.ndarray) -> int:
-    """Count face islands using shared edges, without optional graph packages."""
-    face_count = len(faces)
+def connected_face_component_count(mesh: trimesh.Trimesh) -> int:
+    """Count surface islands through manifold two-face edge adjacency.
+
+    A non-manifold edge shared by three or more faces must not be allowed to
+    make otherwise disconnected panels appear connected. trimesh.face_adjacency
+    only includes valid two-face adjacencies.
+    """
+    face_count = len(mesh.faces)
     if face_count == 0:
         return 0
 
@@ -43,22 +48,11 @@ def connected_face_component_count(faces: np.ndarray) -> int:
             index = parent[index]
         return index
 
-    def union(first: int, second: int) -> None:
-        root_first = find(first)
-        root_second = find(second)
+    for first, second in mesh.face_adjacency:
+        root_first = find(int(first))
+        root_second = find(int(second))
         if root_first != root_second:
             parent[root_second] = root_first
-
-    edge_owner: dict[tuple[int, int], int] = {}
-    for face_index, face in enumerate(faces):
-        indices = [int(index) for index in face]
-        for first, second in zip(indices, indices[1:] + indices[:1]):
-            edge = (min(first, second), max(first, second))
-            owner = edge_owner.get(edge)
-            if owner is None:
-                edge_owner[edge] = face_index
-            else:
-                union(face_index, owner)
 
     return len({find(index) for index in range(face_count)})
 
@@ -82,7 +76,7 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not np.isfinite(areas).all() or np.count_nonzero(areas > 1e-10) < 250:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
-    component_count = connected_face_component_count(mesh.faces)
+    component_count = connected_face_component_count(mesh)
     if component_count != 1:
         raise ValueError(
             "Garment OBJ must be one connected sewn surface; "
@@ -95,8 +89,13 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
             raise ValueError(f"Garment {label} extent is invalid: {value!r} m.")
     if not 0.25 < float(extents[0]) < 1.5:
         raise ValueError(f"Garment width looks implausible: {extents[0]:.3f} m.")
-    if not 0.35 < float(extents[1]) < 1.5:
+    # The canonical HMR2 body fixture is 1.60 m tall, so the image-guided
+    # garment may approach that extent when the full torso/shoulder silhouette
+    # is retained. Keep a generous but finite upper bound.
+    if not 0.35 < float(extents[1]) < 1.8:
         raise ValueError(f"Garment height looks implausible: {extents[1]:.3f} m.")
+    if float(extents[2]) >= 1.0:
+        raise ValueError(f"Garment depth looks implausible: {extents[2]:.3f} m.")
     return mesh
 
 
@@ -141,7 +140,7 @@ def validate_report(
                 )
 
     topology_before = report.get("seam_topology_before_simulation", {})
-    topology_after = report.get("seam_topology_after_simulation", {})
+    topology_after = report.get("seam_topology_after_assembly", {})
     if topology_before.get("face_component_count") != 1:
         raise ValueError("Assembly report does not confirm one connected surface before simulation.")
     if topology_before.get("welded_vertices", 0) < 1:

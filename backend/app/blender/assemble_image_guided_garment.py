@@ -953,15 +953,15 @@ def main() -> None:
         bpy.context.view_layer.objects.active = garment
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
 
-    topology_after_simulation = _mesh_face_component_report(garment.data)
-    if topology_after_simulation["face_component_count"] != 1:
+    topology_after_assembly = _mesh_face_component_report(garment.data)
+    if topology_after_assembly["face_component_count"] != 1:
         raise ValueError(
-            "Cloth simulation changed the connected garment topology: "
-            f"{topology_after_simulation['face_component_count']} face components "
-            f"(largest: {topology_after_simulation['largest_face_components']})."
+            "The garment build changed the connected surface topology: "
+            f"{topology_after_assembly['face_component_count']} face components "
+            f"(largest: {topology_after_assembly['largest_face_components']})."
         )
     garment["seam_topology_welded"] = True
-    garment["face_component_count"] = topology_after_simulation["face_component_count"]
+    garment["face_component_count"] = topology_after_assembly["face_component_count"]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     blend_path.parent.mkdir(parents=True, exist_ok=True)
@@ -988,7 +988,7 @@ def main() -> None:
         "sewing_seam_lengths": seam_checks,
         "seam_gaps_before_simulation": seam_gap_report,
         "seam_topology_before_simulation": topology_before_simulation,
-        "seam_topology_after_simulation": topology_after_simulation,
+        "seam_topology_after_assembly": topology_after_assembly,
         "simulation": {
             "status": "not_run" if args.no_simulate else "completed",
             "frames": 0 if args.no_simulate else args.frames,
@@ -1012,7 +1012,7 @@ def main() -> None:
     print(f"Sewing seams: {len(seams)}")
     print("Sewing springs: disabled; all ten seams use shared mesh vertices")
     print(f"Seam vertex pairs welded: {topology_before_simulation['welded_vertices']}")
-    print(f"Connected face components: {topology_after_simulation['face_component_count']}")
+    print(f"Connected face components: {topology_after_assembly['face_component_count']}")
     print(f"Physical scale: {scale_status}")
     print(f"Simulation: {'skipped' if args.no_simulate else 'completed'}")
     print(f"OBJ: {output_path}")
