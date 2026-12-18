@@ -97,6 +97,20 @@ def main() -> None:
         measurements_mm=finished_measurements,
     )
     document["garment_input"] = normalized.to_document()
+    synthetic_back_view = normalized.images["back"]["source_type"] == "synthetic_estimated"
+    if synthetic_back_view:
+        document["requires_visual_review"] = True
+        document["view_provenance"] = {
+            "back": {
+                "source_type": "synthetic_estimated",
+                "is_photographic_observation": False,
+                "review_required": True,
+                "limitation": (
+                    "This back view was AI-generated as a geometric proxy. It is not a "
+                    "photograph of the physical shirt and cannot establish its exact back shape."
+                ),
+            }
+        }
     measurement_validation = document.get("measurement_validation", {})
     sewing_validation = document["sewing_validation"]
     document["pipeline_readiness"] = {
@@ -113,8 +127,15 @@ def main() -> None:
         "three_dimensional_fitting": "blocked_until_pattern_review_signoff",
         "can_start_3d_fitting": False,
         "reasons": [
-            "The image-guided geometry contains inferred edges or unverified physical calibration."
-            if document["requires_visual_review"] else "",
+            (
+                "The back-view geometry comes from an AI-generated estimate, not a photograph "
+                "of the physical garment; inspect and correct it before approval."
+                if synthetic_back_view
+                else (
+                    "The image-guided geometry contains inferred edges or unverified physical calibration."
+                    if document["requires_visual_review"] else ""
+                )
+            ),
             "A human must approve the 2D panel outlines and seam paths before 3D fitting.",
             "Length compatibility alone is not proof of a sewable 3D garment.",
         ],

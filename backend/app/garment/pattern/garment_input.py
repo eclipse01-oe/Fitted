@@ -88,6 +88,7 @@ class NormalizedGarmentInput:
                     "height_px": data["height_px"],
                     "format": data["format"],
                     "capture": data["capture"],
+                    "provenance": data["provenance"],
                     "path": str(data["path"]),
                 }
                 for view, data in self.images.items()
@@ -274,21 +275,52 @@ def normalize_garment_manifest(
             continue
 
         source_type = item.get("source_type")
-        if source_type != "flat_lay":
+        allowed_source_types = {
+            "front": {"flat_lay", "catalog_product_image"},
+            "back": {"flat_lay", "synthetic_estimated"},
+        }[view]
+        if source_type not in allowed_source_types:
             issues.append(
-                f"images.{view}.source_type must be 'flat_lay' for this reconstruction workflow; "
-                "worn/catalog images are diagnostic-only."
+                f"images.{view}.source_type must be one of "
+                f"{sorted(allowed_source_types)}; source provenance must not be mislabelled."
+            )
+
+        provenance = item.get("provenance")
+        if source_type in {"catalog_product_image", "synthetic_estimated"}:
+            if (
+                not isinstance(provenance, dict)
+                or not isinstance(provenance.get("method"), str)
+                or not provenance["method"].strip()
+            ):
+                issues.append(
+                    f"images.{view}.provenance.method must describe how this image was obtained."
+                )
+                provenance = provenance if isinstance(provenance, dict) else {}
+        elif provenance is None:
+            provenance = {}
+        elif not isinstance(provenance, dict):
+            issues.append(f"images.{view}.provenance must be an object when supplied.")
+            provenance = {}
+
+        if (
+            source_type == "synthetic_estimated"
+            and provenance.get("is_photographic_observation") is not False
+        ):
+            issues.append(
+                "images.back.provenance.is_photographic_observation must be false "
+                "for a synthetic estimated back view."
             )
 
         raw_capture = item.get("capture")
         if not isinstance(raw_capture, dict):
-            issues.append(f"images.{view}.capture must contain capture attestations.")
+            issues.append(f"images.{view}.capture must be an object when supplied.")
             raw_capture = {}
-        for attestation in REQUIRED_CAPTURE_ATTESTATIONS:
-            if raw_capture.get(attestation) is not True:
-                issues.append(
-                    f"images.{view}.capture.{attestation} must be true."
-                )
+        if source_type == "flat_lay":
+            for attestation in REQUIRED_CAPTURE_ATTESTATIONS:
+                if raw_capture.get(attestation) is not True:
+                    issues.append(
+                        f"images.{view}.capture.{attestation} must be true for a photographed flat-lay."
+                    )
 
         image_path = item.get("path")
         if not isinstance(image_path, str) or not image_path.strip():
@@ -313,6 +345,7 @@ def normalize_garment_manifest(
                 name: raw_capture.get(name)
                 for name in REQUIRED_CAPTURE_ATTESTATIONS
             },
+            "provenance": provenance,
         }
 
     if len(images) == 2 and images["front"]["path"] == images["back"]["path"]:
@@ -423,6 +456,15 @@ def normalize_garment_manifest(
     if not measurements["pattern"]:
         warnings.append(
             "No direct pattern measurements supplied; generated pattern geometry will remain image-guided."
+        )
+    if images["front"]["source_type"] == "catalog_product_image":
+        warnings.append(
+            "The front input is a catalog-style product image, not a verified camera-captured flat-lay."
+        )
+    if images["back"]["source_type"] == "synthetic_estimated":
+        warnings.append(
+            "The back input is an AI-generated estimate, not a photograph of the physical garment. "
+            "Back-view geometry requires visual review and must not be treated as observed evidence."
         )
     scale_sources = {
         finished[name]["source"]

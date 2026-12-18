@@ -5,29 +5,26 @@
   "images": {
     "front": {
       "path": "../image/shirt.jpeg",
-      "source_type": "flat_lay",
-      "capture": {
-        "garment_laid_flat": true,
-        "not_stretched": true,
-        "no_major_folds": true,
-        "whole_garment_visible": true,
-        "camera_perpendicular": true,
-        "no_overlap_or_occlusion": true
-      },
-      "notes": "Existing front image in backend/image/shirt.jpeg. Confirm that it satisfies the flat-lay capture requirements."
+      "source_type": "catalog_product_image",
+      "capture": {},
+      "notes": "Existing catalog-style front image. Use as an image-guided reference; silhouette still requires review.",
+      "provenance": {
+        "method": "existing_project_asset",
+        "description": "Existing clean product-style front image at image/shirt.jpeg; not a camera-verified flat-lay."
+      }
     },
     "back": {
-      "path": "./back-flat-lay.jpg",
-      "source_type": "flat_lay",
-      "capture": {
-        "garment_laid_flat": true,
-        "not_stretched": true,
-        "no_major_folds": true,
-        "whole_garment_visible": true,
-        "camera_perpendicular": true,
-        "no_overlap_or_occlusion": true
+      "path": "./back-flat-lay-estimated.jpg",
+      "source_type": "synthetic_estimated",
+      "capture": {},
+      "provenance": {
+        "method": "ai_generated_estimate",
+        "description": "Synthetic rear view generated as a proxy for a plain light-grey short-sleeve crew-neck T-shirt.",
+        "based_on": "The available front product image description, standard crew-neck T-shirt construction, and supplied finished-garment dimensions.",
+        "is_photographic_observation": false,
+        "confidence": "low"
       },
-      "notes": "Required matching back flat-lay photograph of this exact shirt; not present yet."
+      "notes": "AI-generated rear-view proxy. It is not a photograph of the physical shirt; use for provisional back silhouette only and visually review all detected landmarks and edges."
     }
   },
   "measurements": {
@@ -104,7 +101,7 @@
       "end_landmark": "shoulder_r",
       "measurement_name": "shoulder_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment shoulder width"
+      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) shoulder width"
     },
     {
       "view": "back",
@@ -112,7 +109,7 @@
       "end_landmark": "armpit_r",
       "measurement_name": "flat_chest_width",
       "physical_axis": "horizontal",
-      "label": "Measured finished-garment underarm flat width"
+      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) underarm flat width"
     },
     {
       "view": "back",
@@ -120,7 +117,7 @@
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Measured finished-garment body length"
+      "label": "Measured finished-garment dimension applied to synthetic back-view proxy (not independently verified from a back photograph) body length"
     }
   ]
 }

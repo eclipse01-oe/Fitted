@@ -80,7 +80,7 @@ if [[ -n "$GARMENT_INPUT" ]]; then
     mkdir -p "$(dirname "$GENERATED_PATTERN_PATH")"
 
     echo "==> Building the physical 2D pattern from garment input: $GARMENT_INPUT"
-    echo "    Front/back photos and finished-garment measurements are validated before Blender assembly."
+    echo "    Image-view provenance and finished-garment measurements are validated before Blender assembly."
     python scripts/build_garment_pattern.py \
         --input "$GARMENT_INPUT" \
         --output "$GENERATED_PATTERN_PATH" \
