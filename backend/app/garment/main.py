@@ -17,7 +17,8 @@ from .garment_panel.garment_instance import (
     GarmentPanelInstance,
     MeasurementUnit,
 )
-from .garment_panel.panel import create_panel, create_synthetic_panel
+from .garment_panel.panel import create_panel
+from .garment_panel.synthetic_panel import create_synthetic_panel
 from .landmark.landmark_service import GarmentLandmarkService
 from .landmark.landmark_validator import validate_profile_mappings
 

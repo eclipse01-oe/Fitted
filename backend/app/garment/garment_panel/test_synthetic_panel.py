@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from app.garment.garment_config.garment_profiles import get_garment_profile
-from app.garment.garment_panel.panel import create_synthetic_panel
+from app.garment.garment_panel.synthetic_panel import create_synthetic_panel
 from app.garment.pattern.garment_input import (
     _render_synthetic_back_proxy,
     _synthetic_back_template_landmarks,
