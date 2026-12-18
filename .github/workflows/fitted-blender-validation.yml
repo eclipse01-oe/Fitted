@@ -71,6 +71,7 @@ jobs:
       - name: Check image-guided and garment reconstruction CLI syntax
         working-directory: backend
         run: |
+          bash -n scripts/run_image_guided_garment.sh
           python -m py_compile scripts/build_image_guided_pattern.py
           python -m py_compile scripts/validate_garment_input.py
           python -m py_compile scripts/build_garment_pattern.py
