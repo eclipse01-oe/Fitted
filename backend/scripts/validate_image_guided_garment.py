@@ -29,6 +29,40 @@ def _load_report(path: Path) -> dict[str, Any]:
     return report
 
 
+def connected_face_component_count(faces: np.ndarray) -> int:
+    """Count face islands using shared edges, without optional graph packages."""
+    face_count = len(faces)
+    if face_count == 0:
+        return 0
+
+    parent = list(range(face_count))
+
+    def find(index: int) -> int:
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union(first: int, second: int) -> None:
+        root_first = find(first)
+        root_second = find(second)
+        if root_first != root_second:
+            parent[root_second] = root_first
+
+    edge_owner: dict[tuple[int, int], int] = {}
+    for face_index, face in enumerate(faces):
+        indices = [int(index) for index in face]
+        for first, second in zip(indices, indices[1:] + indices[:1]):
+            edge = (min(first, second), max(first, second))
+            owner = edge_owner.get(edge)
+            if owner is None:
+                edge_owner[edge] = face_index
+            else:
+                union(face_index, owner)
+
+    return len({find(index) for index in range(face_count)})
+
+
 def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not path.is_file():
         raise FileNotFoundError(f"Image-guided garment OBJ does not exist: {path}")
@@ -48,11 +82,11 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not np.isfinite(areas).all() or np.count_nonzero(areas > 1e-10) < 250:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
-    connected_surfaces = mesh.split(only_watertight=False)
-    if len(connected_surfaces) != 1:
+    component_count = connected_face_component_count(mesh.faces)
+    if component_count != 1:
         raise ValueError(
             "Garment OBJ must be one connected sewn surface; "
-            f"found {len(connected_surfaces)} face components."
+            f"found {component_count} face components."
         )
 
     extents = mesh.extents
