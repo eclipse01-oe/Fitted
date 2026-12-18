@@ -77,10 +77,31 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
     component_count = connected_face_component_count(mesh)
-    if component_count != 1:
+    if component_count != 4:
         raise ValueError(
-            "Garment OBJ must be one connected sewn surface; "
+            "Garment OBJ must retain four separate fabric-panel surfaces; "
             f"found {component_count} face components."
+        )
+
+    triangle_edges = np.concatenate(
+        [
+            mesh.faces[:, [0, 1]],
+            mesh.faces[:, [1, 2]],
+            mesh.faces[:, [2, 0]],
+        ],
+        axis=0,
+    )
+    triangle_edges.sort(axis=1)
+    _unique_edges, edge_incidence = np.unique(
+        triangle_edges,
+        axis=0,
+        return_counts=True,
+    )
+    non_manifold_edge_count = int(np.count_nonzero(edge_incidence > 2))
+    if non_manifold_edge_count:
+        raise ValueError(
+            "Garment OBJ contains non-manifold edges: "
+            f"{non_manifold_edge_count}."
         )
 
     extents = mesh.extents
@@ -141,12 +162,20 @@ def validate_report(
 
     topology_before = report.get("seam_topology_before_simulation", {})
     topology_after = report.get("seam_topology_after_assembly", {})
-    if topology_before.get("face_component_count") != 1:
-        raise ValueError("Assembly report does not confirm one connected surface before simulation.")
-    if topology_before.get("welded_vertices", 0) < 1:
-        raise ValueError("Assembly report does not confirm that seam vertices were welded.")
-    if topology_after.get("face_component_count") != 1:
-        raise ValueError("Assembly report does not confirm one connected surface after simulation.")
+    if topology_before.get("face_component_count") != 4:
+        raise ValueError("Assembly report must confirm four separate fabric panels before simulation.")
+    if topology_after.get("face_component_count") != 4:
+        raise ValueError("Assembly report must retain four separate fabric panels after assembly.")
+    if topology_before.get("non_manifold_edge_count") != 0:
+        raise ValueError("Assembly report reports non-manifold edges before simulation.")
+    if topology_after.get("non_manifold_edge_count") != 0:
+        raise ValueError("Assembly report reports non-manifold edges after assembly.")
+    if report.get("seam_vertex_pairs_welded") != 0:
+        raise ValueError("Fabric-panel boundaries must remain separate rather than vertex-welded.")
+    if report.get("seams_remain_separate_panel_boundaries") is not True:
+        raise ValueError("Assembly report does not confirm separate fabric-panel boundaries.")
+    if int(report.get("sewing_spring_edges", 0)) < 100:
+        raise ValueError("Assembly report is missing the expected sewing-spring edge constraints.")
 
     simulation_status = report.get("simulation", {}).get("status")
     if require_simulation and simulation_status != "completed":
@@ -163,7 +192,7 @@ def main() -> None:
     print(f"OBJ: {args.obj}")
     print(f"Vertices: {len(mesh.vertices)}")
     print(f"Faces: {len(mesh.faces)}")
-    print("Connected surface components: 1")
+    print("Fabric panel surface components: 4")
     print(f"Bounds (m): {mesh.bounds.tolist()}")
     print(f"Extents (m): {mesh.extents.tolist()}")
     print(f"Panels: {report['panel_count']}")

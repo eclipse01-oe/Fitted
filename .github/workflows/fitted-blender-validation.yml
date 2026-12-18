@@ -126,7 +126,7 @@ jobs:
         working-directory: backend
         run: bash scripts/run_mens_xl_shirt_fit.sh --simulate
 
-      - name: Assemble and validate the connected image-guided garment
+      - name: Assemble and validate the four-panel image-guided garment
         working-directory: backend
         env:
           PATTERN_PATH: image/test/pattern_geometry/calibrated_pattern_geometry.json

@@ -239,17 +239,19 @@ cloth-relaxation prototype.
 
 ## Assemble the image-guided garment
 
-The image-guided builder produces a four-piece, millimetre-scale pattern JSON:
-front bodice, back bodice, left sleeve and right sleeve. The JSON contains the
-ten sewing relationships from the short-sleeve-shirt garment profile.
+The image-guided builder produces four fabric panels in millimetres:
+front bodice, back bodice, left sleeve and right sleeve. The pattern document
+defines ten sewing relationships between their named boundary paths.
 
-Use the image-guided assembler for this JSON; do not use the XL measurement-profile
-assembler. It takes each closed panel outline as the mesh perimeter, projects named
-sewing paths onto that perimeter, places the four panels against the HMR2 mannequin,
-and welds corresponding sewing-edge vertices into one connected surface.
+Use the image-guided assembler for this JSON; do not use the separate XL
+measurement-profile assembler. It projects the named sewing paths onto the
+closed panel outlines, places the bodices and sleeves against the HMR2 mannequin,
+and aligns all ten pairs of seam vertices. The four panels remain separate,
+manifold surface components, with coincident seam boundaries and Blender sewing
+springs retained in the editable scene.
 
-From the `backend` directory, the default command builds the stable assembled
-surface without running cloth relaxation:
+From the `backend` directory, build the stable four-panel garment without
+running cloth relaxation:
 
 ```bash
 PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
@@ -258,9 +260,8 @@ PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
 
 The default pattern path is the committed calibrated geometry fixture. The runner
 exports the physical mannequin from its saved HMR2 metadata, checks all ten
-sewing-edge lengths, aligns the panel edges, welds the seam vertices, and validates
-the exported OBJ. The output is a connected, initially assembled garment mesh;
-it is **not** a physically relaxed cloth drape.
+sewing-edge lengths, places each panel, creates the sewing constraints, and
+validates the four-panel OBJ.
 
 Outputs:
 
@@ -268,20 +269,23 @@ Outputs:
 - `image/garments/fitted/image_guided_garment.blend`
 - `image/garments/fitted/image_guided_garment_assembly.json`
 
-The Blender scene retains the cloth modifier for further experimentation. To try
-cloth relaxation explicitly:
+The OBJ contains four separate fabric-panel surfaces. Their paired seam
+boundaries are coincident within the 2 mm placement tolerance; the editable
+Blender scene retains the sewing springs for further experimentation. This is
+an assembled panel preview, not a physically relaxed cloth drape.
+
+To run the experimental cloth relaxation explicitly:
 
 ```bash
 PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
   bash scripts/run_image_guided_garment.sh --simulate
 ```
 
-Treat that simulation as experimental and inspect its dimensions before using the
-result. The previous simulation configuration produced metre-scale deformation,
-so it is deliberately not part of the default reconstruction or CI validation.
-The validator checks four panels, ten sewing connections, a single surface through
-manifold face adjacency, finite geometry, and plausible garment dimensions.
+The previous cloth simulation settings caused implausible deformation, so this
+step is deliberately excluded from the validated default path. Inspect the
+result's dimensions and seam gaps before relying on it.
 
-The physical scale is still marked `affine_estimated` when the chart reference
-rather than direct tape measurements is used. Inferred armhole/sleeve-cap curves
-remain construction estimates; this mesh is not a claim of manufacturing readiness.
+The physical scale remains `affine_estimated` when chart values are used
+instead of tape measurements from the exact photographed shirt. Inferred
+armhole/sleeve-cap curves remain construction estimates; the output is not a
+claim of manufacturing readiness.

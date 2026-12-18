@@ -507,106 +507,18 @@ def _face_component_sizes(bm: bmesh.types.BMesh) -> list[int]:
 
 
 def _mesh_face_component_report(mesh: bpy.types.Mesh) -> dict[str, Any]:
-    """Inspect connected face islands in an existing Blender mesh."""
+    """Inspect separate fabric-panel islands and reject non-manifold edges."""
     bm = bmesh.new()
     try:
         bm.from_mesh(mesh)
         component_sizes = _face_component_sizes(bm)
+        non_manifold_edges = sum(
+            1 for edge in bm.edges if len(edge.link_faces) > 2
+        )
         return {
             "face_component_count": len(component_sizes),
             "largest_face_components": component_sizes[:8],
-        }
-    finally:
-        bm.free()
-
-
-def _weld_sewing_vertex_pairs(
-    mesh: bpy.types.Mesh,
-    seam_vertex_pairs: list[dict[str, Any]],
-) -> dict[str, Any]:
-    """Weld all corresponding seam vertices into one continuous surface.
-
-    Blender sewing springs constrain panel boundaries during cloth simulation,
-    but do not merge the panel topology. The exported garment needs actual
-    shared vertices along every sewn edge. A union-find first combines
-    multi-seam junctions (for example shoulder + armhole) into one vertex group;
-    each group is then merged to its average post-simulation position.
-    """
-    bm = bmesh.new()
-    try:
-        bm.from_mesh(mesh)
-        bm.verts.ensure_lookup_table()
-        bm.verts.index_update()
-        original_vertices = list(bm.verts)
-        parent = list(range(len(original_vertices)))
-
-        def find(index: int) -> int:
-            while parent[index] != index:
-                parent[index] = parent[parent[index]]
-                index = parent[index]
-            return index
-
-        def union(index_a: int, index_b: int) -> None:
-            root_a = find(index_a)
-            root_b = find(index_b)
-            if root_a != root_b:
-                parent[root_b] = root_a
-
-        for seam in seam_vertex_pairs:
-            for index_a, index_b in seam["pairs"]:
-                if not (0 <= index_a < len(parent) and 0 <= index_b < len(parent)):
-                    raise ValueError(
-                        f"Sewing seam {seam['name']} references an invalid vertex index."
-                    )
-                union(index_a, index_b)
-
-        groups: dict[int, list[int]] = {}
-        for index in range(len(parent)):
-            groups.setdefault(find(index), []).append(index)
-
-        welded_groups = 0
-        welded_vertices = 0
-        for indices in groups.values():
-            if len(indices) < 2:
-                continue
-            vertices = [
-                original_vertices[index]
-                for index in indices
-                if original_vertices[index].is_valid
-            ]
-            if len(vertices) < 2:
-                continue
-            merge_position = sum(
-                (vertex.co for vertex in vertices),
-                Vector((0.0, 0.0, 0.0)),
-            ) / len(vertices)
-            bmesh.ops.pointmerge(
-                bm,
-                verts=vertices,
-                merge_co=merge_position,
-            )
-            welded_groups += 1
-            welded_vertices += len(vertices) - 1
-
-        # The temporary sewing-spring edges are constraints, not final surface
-        # edges. Once their endpoint vertices are welded, discard any remaining
-        # wire-only edges so the OBJ contains the actual panel surface topology.
-        loose_edges = [edge for edge in bm.edges if not edge.link_faces]
-        if loose_edges:
-            bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
-
-        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-        bm.normal_update()
-        component_sizes = _face_component_sizes(bm)
-        bm.to_mesh(mesh)
-        mesh.update()
-
-        return {
-            "face_component_count": len(component_sizes),
-            "largest_face_components": component_sizes[:8],
-            "welded_junction_groups": welded_groups,
-            "welded_vertices": welded_vertices,
-            "loose_sewing_edges_removed": len(loose_edges),
+            "non_manifold_edge_count": non_manifold_edges,
         }
     finally:
         bm.free()
@@ -825,7 +737,7 @@ def main() -> None:
         )
 
     seam_gap_report = []
-    seam_vertex_refs: list[dict[str, Any]] = []
+    sewing_edge_count = 0
     for seam in seams:
         vertices_a = _edge_vertices(panels, seam["edge_a"])
         vertices_b = _edge_vertices(panels, seam["edge_b"])
@@ -846,49 +758,33 @@ def main() -> None:
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
         })
-        seam_vertex_refs.append({
-            "name": seam["name"],
-            "vertices_a": list(vertices_a),
-            "vertices_b": list(aligned_b),
-        })
-        # These corresponding vertices are welded into shared mesh topology
-        # before simulation; separate sewing-spring edges are not necessary.
+        # Keep the four fabric panels as separate surface islands. Blender's
+        # sewing springs retain the stitch correspondence without creating
+        # non-manifold shared edges at multi-seam junctions.
+        sewing_edge_count += connect_sewing_spring(bm, vertices_a, aligned_b)
 
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     bm.verts.index_update()
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
-    seam_vertex_pairs = [
-        {
-            "name": seam["name"],
-            "pairs": [
-                (vertex_a.index, vertex_b.index)
-                for vertex_a, vertex_b in zip(
-                    seam["vertices_a"],
-                    seam["vertices_b"],
-                )
-            ],
-        }
-        for seam in seam_vertex_refs
-    ]
 
     garment_mesh = bpy.data.meshes.new("FITTED_ImageGuided_Garment_Mesh")
     bm.to_mesh(garment_mesh)
     bm.free()
     garment_mesh.update()
 
-    # Join the four fabric panels topologically before cloth simulation. A
-    # sewing spring can pull coincident edges apart during relaxation; shared
-    # vertices make the garment one continuous cloth surface from the outset.
-    topology_before_simulation = _weld_sewing_vertex_pairs(
-        garment_mesh,
-        seam_vertex_pairs,
-    )
-    if topology_before_simulation["face_component_count"] != 1:
+    topology_before_simulation = _mesh_face_component_report(garment_mesh)
+    expected_panel_components = len(pieces)
+    if topology_before_simulation["face_component_count"] != expected_panel_components:
         raise ValueError(
-            "The ten sewing relationships did not produce one connected garment "
-            f"surface before simulation: {topology_before_simulation['face_component_count']} "
-            f"face components (largest: {topology_before_simulation['largest_face_components']})."
+            "Expected one face component per fabric panel before simulation: "
+            f"{topology_before_simulation['face_component_count']} components for "
+            f"{expected_panel_components} panels."
+        )
+    if topology_before_simulation["non_manifold_edge_count"] != 0:
+        raise ValueError(
+            "Panel construction produced non-manifold edges before sewing: "
+            f"{topology_before_simulation['non_manifold_edge_count']}."
         )
 
     garment_mesh.update()
@@ -899,8 +795,9 @@ def main() -> None:
     garment["units"] = "metres"
     garment["panel_count"] = len(pieces)
     garment["seam_count"] = len(seams)
-    garment["sewing_spring_edges"] = 0
-    garment["seam_vertex_pairs_welded"] = topology_before_simulation["welded_vertices"]
+    garment["sewing_spring_edges"] = sewing_edge_count
+    garment["seam_vertex_pairs_welded"] = 0
+    garment["seams_coincident_before_simulation"] = True
     garment["body_height_cm"] = height_cm
     garment["seam_allowances_included"] = False
     garment["physical_scale_status"] = scale_status
@@ -928,7 +825,7 @@ def main() -> None:
     cloth.compression_stiffness = 25.0
     cloth.shear_stiffness = 12.0
     cloth.bending_stiffness = 5.0
-    cloth.use_sewing_springs = False
+    cloth.use_sewing_springs = True
     cloth.sewing_force_max = args.sewing_force
     cloth.vertex_group_mass = anchors.name
     cloth.pin_stiffness = 1.0
@@ -954,13 +851,18 @@ def main() -> None:
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
 
     topology_after_assembly = _mesh_face_component_report(garment.data)
-    if topology_after_assembly["face_component_count"] != 1:
+    if topology_after_assembly["face_component_count"] != expected_panel_components:
         raise ValueError(
-            "The garment build changed the connected surface topology: "
-            f"{topology_after_assembly['face_component_count']} face components "
-            f"(largest: {topology_after_assembly['largest_face_components']})."
+            "The garment build changed the fabric-panel topology: "
+            f"{topology_after_assembly['face_component_count']} components for "
+            f"{expected_panel_components} panels."
         )
-    garment["seam_topology_welded"] = True
+    if topology_after_assembly["non_manifold_edge_count"] != 0:
+        raise ValueError(
+            "The garment build produced non-manifold edges: "
+            f"{topology_after_assembly['non_manifold_edge_count']}."
+        )
+    garment["seam_topology_welded"] = False
     garment["face_component_count"] = topology_after_assembly["face_component_count"]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -981,8 +883,9 @@ def main() -> None:
         "body_height_cm": height_cm,
         "panel_count": len(pieces),
         "seam_count": len(seams),
-        "sewing_spring_edges": 0,
-        "seam_vertex_pairs_welded": topology_before_simulation["welded_vertices"],
+        "sewing_spring_edges": sewing_edge_count,
+        "seam_vertex_pairs_welded": 0,
+        "seams_remain_separate_panel_boundaries": True,
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
         "sewing_seam_lengths": seam_checks,
@@ -1010,8 +913,8 @@ def main() -> None:
     print(f"Mannequin height: {height_cm:.2f} cm")
     print(f"Panels: {len(pieces)}")
     print(f"Sewing seams: {len(seams)}")
-    print("Sewing springs: disabled; all ten seams use shared mesh vertices")
-    print(f"Seam vertex pairs welded: {topology_before_simulation['welded_vertices']}")
+    print(f"Sewing spring edges: {sewing_edge_count}")
+    print("Fabric panels remain separate, with coincident seam boundaries")
     print(f"Connected face components: {topology_after_assembly['face_component_count']}")
     print(f"Physical scale: {scale_status}")
     print(f"Simulation: {'skipped' if args.no_simulate else 'completed'}")
