@@ -20,7 +20,7 @@
       "provenance": {
         "method": "procedural_geometry_proxy",
         "description": "A procedurally rendered plain short-sleeve crew-neck back-view proxy. This is not a photograph of the physical garment.",
-        "based_on": "The supplied finished-garment measurements and a standard plain crew-neck T-shirt construction assumption.",
+        "based_on": "Standard plain short-sleeve crew-neck T-shirt silhouette assumption; supplied finished-garment measurements are applied downstream for physical scale calibration.",
         "is_photographic_observation": false,
         "confidence": "low"
       },

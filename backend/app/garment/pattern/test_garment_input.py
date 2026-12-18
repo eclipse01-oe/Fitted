@@ -169,6 +169,7 @@ class GarmentInputTests(unittest.TestCase):
         )
         self.assertTrue(normalized.images["back"]["path"].is_file())
         self.assertEqual(normalized.images["back"]["format"], "PNG")
+        self.assertTrue(any("catalog-style product image" in warning for warning in normalized.warnings))
         self.assertTrue(any("synthetic procedural estimate" in warning for warning in normalized.warnings))
 
     def test_rejects_synthetic_back_without_explicit_non_photographic_provenance(self):

@@ -97,11 +97,22 @@ def main() -> None:
         measurements_mm=finished_measurements,
     )
     document["garment_input"] = normalized.to_document()
+    catalog_front_view = normalized.images["front"]["source_type"] == "catalog_product_image"
     synthetic_back_view = normalized.images["back"]["source_type"] == "synthetic_estimated"
-    if synthetic_back_view:
+    if catalog_front_view or synthetic_back_view:
         document["requires_visual_review"] = True
-        document["view_provenance"] = {
-            "back": {
+        document["view_provenance"] = {}
+        if catalog_front_view:
+            document["view_provenance"]["front"] = {
+                "source_type": "catalog_product_image",
+                "review_required": True,
+                "limitation": (
+                    "The front input is a catalog-style project asset, not a verified "
+                    "camera-captured flat-lay of the measured physical shirt."
+                ),
+            }
+        if synthetic_back_view:
+            document["view_provenance"]["back"] = {
                 "source_type": "synthetic_estimated",
                 "is_photographic_observation": False,
                 "review_required": True,
@@ -110,7 +121,6 @@ def main() -> None:
                     "photograph of the physical shirt and cannot establish its exact back shape."
                 ),
             }
-        }
     measurement_validation = document.get("measurement_validation", {})
     sewing_validation = document["sewing_validation"]
     document["pipeline_readiness"] = {
@@ -128,13 +138,19 @@ def main() -> None:
         "can_start_3d_fitting": False,
         "reasons": [
             (
+                "The front view is a catalog-style asset, not a verified flat-lay of the measured shirt; "
+                "confirm the detected front geometry manually."
+                if catalog_front_view else ""
+            ),
+            (
                 "The back-view geometry comes from a synthetic procedural estimate, not a photograph "
                 "of the physical garment; inspect and correct it before approval."
-                if synthetic_back_view
-                else (
-                    "The image-guided geometry contains inferred edges or unverified physical calibration."
-                    if document["requires_visual_review"] else ""
-                )
+                if synthetic_back_view else ""
+            ),
+            (
+                "The image-guided geometry contains inferred edges or unverified physical calibration."
+                if document["requires_visual_review"] and not (catalog_front_view or synthetic_back_view)
+                else ""
             ),
             "A human must approve the 2D panel outlines and seam paths before 3D fitting.",
             "Length compatibility alone is not proof of a sewable 3D garment.",
