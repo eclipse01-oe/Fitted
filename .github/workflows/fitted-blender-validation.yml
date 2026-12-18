@@ -9,12 +9,16 @@ on:
       - "backend/app/garment/**"
       - "backend/app/blender/**"
       - "backend/scripts/run_mens_xl_shirt_fit.sh"
+      - "backend/scripts/run_image_guided_garment.sh"
       - "backend/scripts/build_image_guided_pattern.py"
+      - "backend/scripts/fetch_reference_garment.py"
+      - "backend/scripts/validate_image_guided_garment.py"
       - "backend/scripts/validate_garment_input.py"
       - "backend/scripts/build_garment_pattern.py"
       - "backend/schemas/**"
       - "backend/docs/**"
       - "backend/references/short-sleeve-shirt-input.example.json"
+      - "backend/images/reference/next_level_nl3600_reference.md"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
       - "backend/image/test/pattern_geometry/calibrated_pattern_geometry.json"
@@ -31,7 +35,7 @@ concurrency:
 jobs:
   geometry-and-blender:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Check out FITTED and its HMR2 submodule
         uses: actions/checkout@v4
@@ -70,6 +74,8 @@ jobs:
           python -m py_compile scripts/build_image_guided_pattern.py
           python -m py_compile scripts/validate_garment_input.py
           python -m py_compile scripts/build_garment_pattern.py
+          python -m py_compile scripts/fetch_reference_garment.py
+          python -m py_compile scripts/validate_image_guided_garment.py
 
       - name: Test physical mannequin conversion
         working-directory: backend
@@ -86,6 +92,10 @@ jobs:
       - name: Test garment input validation and measurement normalization
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_garment_input -v
+
+      - name: Test panel boundary and sewing-edge projection
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_panel_boundary_projection -v
 
       - name: Test image-guided pattern bridge and dimensional constraints
         working-directory: backend
@@ -116,6 +126,24 @@ jobs:
         working-directory: backend
         run: bash scripts/run_mens_xl_shirt_fit.sh --simulate
 
+      - name: Sew and drape the image-guided four-panel pattern
+        working-directory: backend
+        env:
+          PATTERN_PATH: image/test/pattern_geometry/calibrated_pattern_geometry.json
+          GARMENT_OUTPUT: image/garments/fitted/image_guided_garment_draped.obj
+          GARMENT_BLEND_OUTPUT: image/garments/fitted/image_guided_garment.blend
+          GARMENT_REPORT_OUTPUT: image/garments/fitted/image_guided_garment_assembly.json
+          GARMENT_SIMULATION_FRAMES: "24"
+        run: bash scripts/run_image_guided_garment.sh
+
+      - name: Validate image-guided 3D garment
+        working-directory: backend
+        run: |
+          python scripts/validate_image_guided_garment.py \
+            --obj image/garments/fitted/image_guided_garment_draped.obj \
+            --report image/garments/fitted/image_guided_garment_assembly.json \
+            --require-simulation
+
       - name: Validate final draped garment
         working-directory: backend
         run: python scripts/validate_mens_xl_shirt_obj.py --obj image/garments/fitted/mens_xl_shirt_draped.obj
@@ -130,6 +158,9 @@ jobs:
             backend/image/garments/fitted/mens_xl_shirt.blend
             backend/image/garments/fitted/mens_xl_shirt_draped.obj
             backend/image/garments/fitted/mens_xl_shirt_draped.blend
+            backend/image/garments/fitted/image_guided_garment_draped.obj
+            backend/image/garments/fitted/image_guided_garment.blend
+            backend/image/garments/fitted/image_guided_garment_assembly.json
             backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
             backend/image/test/pattern_geometry/calibrated_pattern_layout.png
           if-no-files-found: ignore

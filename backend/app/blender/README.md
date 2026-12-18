@@ -235,3 +235,49 @@ converted to millimetres for Blender, but the export is marked
 `import_pattern_geometry.py` remains a flat inspection layout; use
 `assemble_mens_xl_shirt.py` for the physical mannequin placement, sewing, and
 cloth-relaxation prototype.
+
+
+## Assemble and drape the image-guided garment
+
+The image-guided builder produces a four-piece, millimetre-scale pattern JSON:
+front bodice, back bodice, left sleeve and right sleeve. The JSON already contains
+the ten sewing relationships from the short-sleeve-shirt garment profile.
+
+Use the image-guided assembler for this JSON; do not use the XL measurement-profile
+assembler. The new assembler takes each closed panel outline as the mesh perimeter,
+projects named sewing paths onto that perimeter with a strict tolerance, then reuses
+the existing HMR2 body placement, sleeve placement, seam alignment and Blender cloth
+sewing-spring utilities.
+
+After running the image-guided pattern builder, run:
+
+```bash
+PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
+  bash scripts/run_image_guided_garment.sh
+```
+
+The default pattern path is the committed calibrated geometry fixture. The runner
+exports the physical mannequin from its saved HMR2 metadata, builds all four panels,
+checks all ten sewing-edge lengths, aligns the panel edges, adds sewing springs,
+runs cloth relaxation, exports OBJ and saves the editable Blender scene plus an
+assembly report.
+
+To inspect the initial sewn placement without running physics:
+
+```bash
+PATTERN_PATH=image/test/garment_reconstruction/nl3600-pattern.json \
+  bash scripts/run_image_guided_garment.sh --no-simulate
+```
+
+Default outputs:
+
+- `image/garments/fitted/image_guided_garment_draped.obj`
+- `image/garments/fitted/image_guided_garment.blend`
+- `image/garments/fitted/image_guided_garment_assembly.json`
+
+The runner rejects sewing-edge length mismatches above 15%, panel-edge projection
+errors above 10 mm and final seam gaps above 2 mm. These are geometry/assembly
+checks; they do not prove the inferred armhole/sleeve-cap curves are production
+patterns or that the fabric properties match the real shirt. The report retains
+the physical-scale status and each edge's snap error so an estimated calibration
+or inferred curve is never silently promoted to ground truth.

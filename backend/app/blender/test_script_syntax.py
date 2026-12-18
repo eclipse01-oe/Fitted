@@ -13,6 +13,7 @@ BLENDER_SCRIPTS = (
     "fit_grment.py",
     "import_pattern_geometry.py",
     "assemble_mens_xl_shirt.py",
+    "assemble_image_guided_garment.py",
 )
 
 
