@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot, isfinite
+from math import hypot, isfinite, sqrt
 from typing import Literal
 
 import numpy as np
@@ -23,6 +23,62 @@ PatternPieceKind = Literal["bodice", "sleeve"]
 
 
 @dataclass(frozen=True)
+class LandmarkAlignmentResidual:
+    """Residual for one back-view landmark after affine mapping into the front view."""
+
+    landmark_name: str
+    back_source_px: Point2D
+    front_target_px: Point2D
+    aligned_front_px: Point2D
+    residual_vector_px: Point2D
+    residual_px: float
+    squared_error_share: float
+
+    def to_document(self) -> dict[str, object]:
+        return {
+            "name": self.landmark_name,
+            "back_source_px": list(self.back_source_px),
+            "front_target_px": list(self.front_target_px),
+            "aligned_front_px": list(self.aligned_front_px),
+            "residual_vector_px": list(self.residual_vector_px),
+            "residual_px": self.residual_px,
+            "squared_error_share": self.squared_error_share,
+        }
+
+
+@dataclass(frozen=True)
+class SleeveAlignmentDiagnostics:
+    """In-sample residuals from the six-landmark back-to-front affine fit."""
+
+    side: str
+    landmarks: tuple[LandmarkAlignmentResidual, ...]
+    rms_residual_px: float
+    max_residual_px: float
+    largest_residual_landmark: str
+
+    def to_document(self) -> dict[str, object]:
+        return {
+            "method": "six_point_least_squares_affine",
+            "source_view": "back",
+            "target_view": "front",
+            "residual_units": "front_image_pixels",
+            "side": self.side,
+            "landmark_count": len(self.landmarks),
+            "rms_residual_px": self.rms_residual_px,
+            "max_residual_px": self.max_residual_px,
+            "largest_residual_landmark": self.largest_residual_landmark,
+            "landmarks_ranked_by_residual": [
+                landmark.to_document() for landmark in self.landmarks
+            ],
+            "interpretation": (
+                "These are in-sample residuals for the same six landmarks used to "
+                "fit the affine transform. They identify correspondence disagreement "
+                "but are not independent geometric or physical validation."
+            ),
+        }
+
+
+@dataclass(frozen=True)
 class PatternPieceGeometry:
     """A closed 2D outline and its named boundary/sewing paths."""
 
@@ -33,12 +89,15 @@ class PatternPieceGeometry:
     outline: tuple[Point2D, ...]
     edges: tuple[tuple[str, tuple[Point2D, ...]], ...]
     inferred_edges: tuple[str, ...] = ()
+    alignment_diagnostics: SleeveAlignmentDiagnostics | None = None
 
     def __post_init__(self) -> None:
         if not self.piece_name or len(self.outline) < 3:
             raise ValueError("A pattern piece requires a name and at least three outline points.")
         if not self.source_views:
             raise ValueError("A pattern piece must identify its source views.")
+        if self.alignment_diagnostics is not None and self.kind != "sleeve":
+            raise ValueError("View-alignment diagnostics can only be attached to sleeve pieces.")
         if len({name for name, _ in self.edges}) != len(self.edges):
             raise ValueError(f"Pattern piece '{self.piece_name}' has duplicate edge names.")
 
@@ -365,7 +424,7 @@ class PatternPanelGeometryReconstructor:
     ) -> PatternPieceGeometry:
         front = reconstruction.views["front"]
         back = reconstruction.views["back"]
-        transform = self._fit_back_to_front(side, front, back)
+        transform, alignment_diagnostics = self._fit_back_to_front(side, front, back)
 
         edge_names = {
             "front_cap": f"{piece_name}_front_cap",
@@ -481,6 +540,7 @@ class PatternPanelGeometryReconstructor:
             outline=boundary,
             edges=named_edges,
             inferred_edges=inferred,
+            alignment_diagnostics=alignment_diagnostics,
         )
 
     @staticmethod
@@ -488,8 +548,8 @@ class PatternPanelGeometryReconstructor:
         side: str,
         front: GarmentViewReconstruction,
         back: GarmentViewReconstruction,
-    ) -> np.ndarray:
-        """Fit a simple affine alignment from matching sleeve landmarks."""
+    ) -> tuple[np.ndarray, SleeveAlignmentDiagnostics]:
+        """Fit the affine transform and report residuals for all six correspondences."""
         names = (
             f"shoulder_{side}",
             f"armpit_{side}",
@@ -512,13 +572,74 @@ class PatternPanelGeometryReconstructor:
                 f"Cannot align the {side} sleeve views: missing landmark '{exc.args[0]}'."
             ) from exc
 
+        if not np.isfinite(source).all() or not np.isfinite(target).all():
+            raise ValueError(
+                f"Cannot align the {side} sleeve views: landmark coordinates must be finite."
+            )
+
         design = np.column_stack((source, np.ones(len(source))))
         if np.linalg.matrix_rank(design) < 3:
             raise ValueError(
                 f"Cannot align the {side} sleeve views from collinear landmarks."
             )
         transform, _, _, _ = np.linalg.lstsq(design, target, rcond=None)
-        return transform
+        if not np.isfinite(transform).all():
+            raise ValueError(
+                f"Cannot align the {side} sleeve views: affine fit produced non-finite values."
+            )
+
+        aligned = design @ transform
+        residual_vectors = aligned - target
+        residual_lengths = np.linalg.norm(residual_vectors, axis=1)
+        if not np.isfinite(residual_lengths).all():
+            raise ValueError(
+                f"Cannot align the {side} sleeve views: residuals are non-finite."
+            )
+
+        squared_errors = np.square(residual_lengths)
+        total_squared_error = float(np.sum(squared_errors))
+        residuals = []
+        for index, name in enumerate(names):
+            residual_vector = residual_vectors[index]
+            residuals.append(
+                LandmarkAlignmentResidual(
+                    landmark_name=name,
+                    back_source_px=(
+                        float(source[index, 0]),
+                        float(source[index, 1]),
+                    ),
+                    front_target_px=(
+                        float(target[index, 0]),
+                        float(target[index, 1]),
+                    ),
+                    aligned_front_px=(
+                        float(aligned[index, 0]),
+                        float(aligned[index, 1]),
+                    ),
+                    residual_vector_px=(
+                        float(residual_vector[0]),
+                        float(residual_vector[1]),
+                    ),
+                    residual_px=float(residual_lengths[index]),
+                    squared_error_share=(
+                        float(squared_errors[index] / total_squared_error)
+                        if total_squared_error > 0
+                        else 0.0
+                    ),
+                )
+            )
+
+        worst_index = int(np.argmax(residual_lengths))
+        diagnostics = SleeveAlignmentDiagnostics(
+            side="left" if side == "l" else "right",
+            landmarks=tuple(
+                sorted(residuals, key=lambda item: item.residual_px, reverse=True)
+            ),
+            rms_residual_px=float(sqrt(float(np.mean(squared_errors)))),
+            max_residual_px=float(residual_lengths[worst_index]),
+            largest_residual_landmark=names[worst_index],
+        )
+        return transform, diagnostics
 
 
 def _transform_path(
@@ -700,6 +821,8 @@ def _validate_point(point: Point2D, label: str) -> None:
 
 
 __all__ = [
+    "LandmarkAlignmentResidual",
+    "SleeveAlignmentDiagnostics",
     "PatternPieceGeometry",
     "PatternPanelGeometryReconstructor",
 ]

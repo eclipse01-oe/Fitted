@@ -175,6 +175,29 @@ def main() -> None:
     print("Physical scale:", document["physical_scale"]["status"])
     print("Pattern pieces:", len(document["pieces"]))
     print("Inferred edges:", document["inferred_edge_count"])
+    alignment_report = document.get("view_alignment_diagnostics", {})
+    if alignment_report.get("sleeves"):
+        print(
+            "Back-to-front sleeve alignment residuals "
+            "(front-image pixels; in-sample fit):"
+        )
+        for summary in alignment_report["sleeves"]:
+            piece = next(
+                item for item in document["pieces"]
+                if item["name"] == summary["piece_name"]
+            )
+            alignment = piece["view_alignment"]
+            print(
+                f"  {summary['side']} sleeve: "
+                f"RMS={summary['rms_residual_px']:.2f}px; "
+                f"max={summary['max_residual_px']:.2f}px "
+                f"at {summary['largest_residual_landmark']}"
+            )
+            for landmark in alignment["landmarks_ranked_by_residual"][:3]:
+                print(
+                    f"    {landmark['name']}: {landmark['residual_px']:.2f}px "
+                    f"({landmark['squared_error_share']:.1%} of squared error)"
+                )
     print(
         "Measurement constraints:",
         measurement_validation.get("status", "not_evaluated"),

@@ -169,6 +169,41 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             for piece in self.document["pieces"]
         }
 
+    def test_exports_six_point_view_alignment_diagnostics(self):
+        diagnostics = self.document["view_alignment_diagnostics"]
+        self.assertEqual(
+            diagnostics["method"],
+            "six_point_least_squares_affine",
+        )
+        self.assertEqual(diagnostics["residual_units"], "front_image_pixels")
+        self.assertEqual(len(diagnostics["sleeves"]), 2)
+
+        for piece_name in ("left_sleeve", "right_sleeve"):
+            piece = self.pieces[piece_name]
+            alignment = piece["view_alignment"]
+            self.assertEqual(alignment["landmark_count"], 6)
+            self.assertEqual(
+                len(alignment["landmarks_ranked_by_residual"]),
+                6,
+            )
+            residuals = [
+                item["residual_px"]
+                for item in alignment["landmarks_ranked_by_residual"]
+            ]
+            self.assertEqual(residuals, sorted(residuals, reverse=True))
+            self.assertEqual(
+                alignment["largest_residual_landmark"],
+                alignment["landmarks_ranked_by_residual"][0]["name"],
+            )
+            if sum(value * value for value in residuals) > 0:
+                self.assertAlmostEqual(
+                    sum(
+                        item["squared_error_share"]
+                        for item in alignment["landmarks_ranked_by_residual"]
+                    ),
+                    1.0,
+                )
+
     def test_requires_affine_transforms_for_both_views(self):
         with self.assertRaisesRegex(ValueError, "requires usable horizontal/vertical affine transforms"):
             ImageGuidedPatternBridge().build_document(

@@ -2,7 +2,7 @@
 
 import unittest
 from dataclasses import replace
-from math import hypot
+from math import hypot, sqrt
 from types import SimpleNamespace
 
 from app.garment.garment_config.garment_profiles import (
@@ -196,6 +196,43 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             neckline[len(neckline) // 2][1],
             (neckline[0][1] + neckline[-1][1]) / 2.0,
         )
+
+    def test_sleeve_alignment_reports_ranked_six_landmark_residuals(self) -> None:
+        for piece_name, side in (("left_sleeve", "left"), ("right_sleeve", "right")):
+            diagnostics = self.piece_map[piece_name].alignment_diagnostics
+            self.assertIsNotNone(diagnostics)
+            self.assertEqual(diagnostics.side, side)
+            self.assertEqual(len(diagnostics.landmarks), 6)
+
+            residuals = [item.residual_px for item in diagnostics.landmarks]
+            self.assertEqual(residuals, sorted(residuals, reverse=True))
+            self.assertAlmostEqual(
+                diagnostics.rms_residual_px,
+                sqrt(sum(value * value for value in residuals) / 6),
+            )
+            self.assertAlmostEqual(diagnostics.max_residual_px, max(residuals))
+            self.assertEqual(
+                diagnostics.largest_residual_landmark,
+                diagnostics.landmarks[0].landmark_name,
+            )
+            if sum(value * value for value in residuals) > 0:
+                self.assertAlmostEqual(
+                    sum(item.squared_error_share for item in diagnostics.landmarks),
+                    1.0,
+                )
+
+            side_code = "l" if side == "left" else "r"
+            self.assertEqual(
+                {item.landmark_name for item in diagnostics.landmarks},
+                {
+                    f"shoulder_{side_code}",
+                    f"armpit_{side_code}",
+                    f"sleeve_{side_code}_outer_edge_mid",
+                    f"sleeve_{side_code}_inner_edge",
+                    f"cuff_{side_code}",
+                    f"cuff_{side_code}_inner",
+                },
+            )
 
     def test_polygon_validator_detects_self_intersections(self) -> None:
         self.assertTrue(

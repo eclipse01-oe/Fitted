@@ -424,19 +424,22 @@ class ImageGuidedPatternBridge:
                     }
                 )
 
-            piece_documents.append(
-                {
-                    "name": geometry.piece_name,
-                    "kind": geometry.kind,
-                    "source_views": list(geometry.source_views),
-                    "coordinate_space": "physical_pattern_mm",
-                    "outline": outline,
-                    "edges": edge_documents,
-                    "inferred_edges": list(geometry.inferred_edges),
-                    "scale_source_view": normalization["source_view"],
-                    "normalization": normalization,
-                }
-            )
+            piece_document = {
+                "name": geometry.piece_name,
+                "kind": geometry.kind,
+                "source_views": list(geometry.source_views),
+                "coordinate_space": "physical_pattern_mm",
+                "outline": outline,
+                "edges": edge_documents,
+                "inferred_edges": list(geometry.inferred_edges),
+                "scale_source_view": normalization["source_view"],
+                "normalization": normalization,
+            }
+            if geometry.alignment_diagnostics is not None:
+                piece_document["view_alignment"] = (
+                    geometry.alignment_diagnostics.to_document()
+                )
+            piece_documents.append(piece_document)
 
         seam_documents = []
         seam_checks = []
@@ -641,6 +644,20 @@ class ImageGuidedPatternBridge:
             ),
         }
 
+        alignment_summaries = [
+            {
+                "piece_name": geometry.piece_name,
+                "side": geometry.alignment_diagnostics.side,
+                "rms_residual_px": geometry.alignment_diagnostics.rms_residual_px,
+                "max_residual_px": geometry.alignment_diagnostics.max_residual_px,
+                "largest_residual_landmark": (
+                    geometry.alignment_diagnostics.largest_residual_landmark
+                ),
+            }
+            for geometry in geometries
+            if geometry.alignment_diagnostics is not None
+        ]
+
         return {
             "schema_version": 1,
             "profile_name": reconstruction.profile_name,
@@ -688,6 +705,18 @@ class ImageGuidedPatternBridge:
                 ),
             },
             "pieces": piece_documents,
+            "view_alignment_diagnostics": {
+                "method": "six_point_least_squares_affine",
+                "source_view": "back",
+                "target_view": "front",
+                "residual_units": "front_image_pixels",
+                "fit_residual_caveat": (
+                    "Residuals are measured on the same six landmarks used to fit each "
+                    "affine transform. They highlight correspondence disagreement but "
+                    "are not independent geometric or physical validation."
+                ),
+                "sleeves": alignment_summaries,
+            },
             "seams": seam_documents,
             "sewing_validation": {
                 "tolerance": self.seam_length_tolerance,
