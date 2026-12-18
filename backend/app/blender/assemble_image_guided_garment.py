@@ -410,6 +410,44 @@ def _map_image_guided_sleeve(
     )
 
 
+def _align_sleeve_underarm_preserving_cap(
+    panel: dict[str, Any],
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> None:
+    """Align sleeve underarm edges without moving armhole-attached vertices.
+
+    The armhole and underarm paths meet at the sleeve's armpit junction. Those
+    cap vertices are already placed on the bodice armhole and must remain fixed.
+    Only free underarm-edge vertices are averaged; a free vertex paired with a
+    cap vertex is snapped to the cap vertex's position.
+    """
+    aligned_b = orient_edge_pair(edge_a, edge_b)
+    cap_vertex_ids = {
+        vertex.index
+        for edge_name, role in panel["edge_roles"].items()
+        if role == "sleeve_cap"
+        for vertex in panel["edge_verts"][edge_name]
+    }
+
+    for vertex_a, vertex_b in zip(edge_a, aligned_b):
+        if vertex_a is vertex_b:
+            continue
+        a_is_cap = vertex_a.index in cap_vertex_ids
+        b_is_cap = vertex_b.index in cap_vertex_ids
+
+        if a_is_cap and not b_is_cap:
+            vertex_b.co = vertex_a.co.copy()
+        elif b_is_cap and not a_is_cap:
+            vertex_a.co = vertex_b.co.copy()
+        elif not a_is_cap and not b_is_cap:
+            shared_position = (vertex_a.co + vertex_b.co) * 0.5
+            vertex_a.co = shared_position
+            vertex_b.co = shared_position
+        # If both are armhole-attached cap vertices, keep both fixed. The final
+        # seam-gap check reports any upstream bodice-junction disagreement.
+
+
 def _write_json(path: Path, document: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -612,7 +650,16 @@ def main() -> None:
             continue
         vertices_a = _edge_vertices(panels, seam["edge_a"])
         vertices_b = _edge_vertices(panels, seam["edge_b"])
-        align_sleeve_underarm_seam(vertices_a, vertices_b)
+        sleeve_name = seam["edge_a"]["piece"]
+        if pieces[sleeve_name]["kind"] != "sleeve":
+            raise ValueError(
+                f"Underarm seam {seam['name']} does not belong to a sleeve panel."
+            )
+        _align_sleeve_underarm_preserving_cap(
+            panels[sleeve_name],
+            vertices_a,
+            vertices_b,
+        )
 
     sewing_edge_count = 0
     seam_gap_report = []
