@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "garment_id": "replace-with-unique-garment-id",
+  "garment_id": "my-grey-crew-neck-shirt",
   "profile_name": "short_sleeve_shirt",
   "images": {
     "front": {
-      "path": "./front-flat-lay.jpg",
+      "path": "../image/shirt.jpeg",
       "source_type": "flat_lay",
       "capture": {
         "garment_laid_flat": true,
@@ -13,7 +13,8 @@
         "whole_garment_visible": true,
         "camera_perpendicular": true,
         "no_overlap_or_occlusion": true
-      }
+      },
+      "notes": "Existing front image in backend/image/shirt.jpeg. Confirm that it satisfies the flat-lay capture requirements."
     },
     "back": {
       "path": "./back-flat-lay.jpg",
@@ -25,7 +26,8 @@
         "whole_garment_visible": true,
         "camera_perpendicular": true,
         "no_overlap_or_occlusion": true
-      }
+      },
+      "notes": "Required matching back flat-lay photograph of this exact shirt; not present yet."
     }
   },
   "measurements": {
