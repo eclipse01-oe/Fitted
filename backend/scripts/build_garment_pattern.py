@@ -1,4 +1,4 @@
-"""Build a 2D garment pattern from a validated flat-lay manifest.
+"""Build a 2D garment pattern from a validated image-guided manifest.
 
 The old build_image_guided_pattern.py command remains available for
 diagnostic/product-image experiments. This command is the garment reconstruction entry point.
@@ -7,8 +7,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.config.settings import root_path
 from app.garment.landmark.landmark_service import GarmentLandmarkService
