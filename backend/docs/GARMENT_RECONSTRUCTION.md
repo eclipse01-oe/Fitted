@@ -93,7 +93,7 @@ With `--input`, the runner first executes `scripts/build_garment_pattern.py`, th
 
 Without `--input`, the runner retains its existing test behavior and uses `PATTERN_PATH` or `image/test/pattern_geometry/calibrated_pattern_geometry.json`. That fixture is for regression/Blender validation only; it is not a reconstruction of the garment in `my-shirt-input.json`.
 
-The current `my-shirt-input.json` is intentionally a draft: its front path points to the existing front-only catalog image `../image/shirt.jpeg`, which is not accepted as a flat-lay reconstruction input, and the matching back photograph has not been supplied. Replace both paths with front/back flat-lay photographs of the same measured shirt and attest to the capture properties before running the manifest-driven command. Do not substitute the worn Printstar images or unrelated example-shirt images.
+The current `my-shirt-input.json` is intentionally incomplete: its front path points to the existing front image `../image/shirt.jpeg`, but the matching back photograph has not been supplied. Confirm that the front image satisfies the flat-lay capture requirements, then add a back flat-lay photograph of the same measured shirt and update the manifest before running the manifest-driven command. Do not substitute the worn Printstar images or unrelated example-shirt images.
 
 ## Reconstruction, hidden geometry and provenance
 
