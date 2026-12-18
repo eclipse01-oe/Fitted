@@ -539,7 +539,7 @@ def normalize_garment_manifest(
         )
     if images["back"]["source_type"] == "synthetic_estimated":
         warnings.append(
-            "The back input is an AI-generated estimate, not a photograph of the physical garment. "
+            "The back input is a synthetic procedural estimate, not a photograph of the physical garment. "
             "Back-view geometry requires visual review and must not be treated as observed evidence."
         )
     scale_sources = {

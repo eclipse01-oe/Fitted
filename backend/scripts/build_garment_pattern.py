@@ -106,7 +106,7 @@ def main() -> None:
                 "is_photographic_observation": False,
                 "review_required": True,
                 "limitation": (
-                    "This back view was AI-generated as a geometric proxy. It is not a "
+                    "This back view was procedurally rendered as a geometric proxy. It is not a "
                     "photograph of the physical shirt and cannot establish its exact back shape."
                 ),
             }
@@ -128,7 +128,7 @@ def main() -> None:
         "can_start_3d_fitting": False,
         "reasons": [
             (
-                "The back-view geometry comes from an AI-generated estimate, not a photograph "
+                "The back-view geometry comes from a synthetic procedural estimate, not a photograph "
                 "of the physical garment; inspect and correct it before approval."
                 if synthetic_back_view
                 else (
