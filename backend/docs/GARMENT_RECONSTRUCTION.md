@@ -79,6 +79,22 @@ Build the garment pattern:
 
 Run both commands from backend/. The default landmark model remains models/garmentiq/hrnet.pth.
 
+### Manifest-driven 3D assembly
+
+The Blender runner can now build from the same manifest instead of silently using the checked-in test geometry:
+
+```bash
+bash scripts/run_image_guided_garment.sh \
+  --input references/my-shirt-input.json \
+  --no-simulate
+```
+
+With `--input`, the runner first executes `scripts/build_garment_pattern.py`, then passes that generated physical-pattern JSON to `assemble_image_guided_garment.py`. Input validation and 2D pattern generation happen before mannequin export or removal of existing 3D output files. A missing image, invalid capture declaration, incomplete measurement reference, or missing GarmentIQ model stops the run; it does not fall back to the calibrated test fixture.
+
+Without `--input`, the runner retains its existing test behavior and uses `PATTERN_PATH` or `image/test/pattern_geometry/calibrated_pattern_geometry.json`. That fixture is for regression/Blender validation only; it is not a reconstruction of the garment in `my-shirt-input.json`.
+
+The current `my-shirt-input.json` is intentionally a draft: its front path points to the existing front-only catalog image `../image/shirt.jpeg`, which is not accepted as a flat-lay reconstruction input, and the matching back photograph has not been supplied. Replace both paths with front/back flat-lay photographs of the same measured shirt and attest to the capture properties before running the manifest-driven command. Do not substitute the worn Printstar images or unrelated example-shirt images.
+
 ## Reconstruction, hidden geometry and provenance
 
 The supported garment profile defines which pattern pieces and sewing relationships exist. The image supplies observed silhouette/landmark paths. The construction rules may infer constrained hidden geometry (for example a standard armhole curve or a shallow back neckline) when enough endpoints and garment context are available.
@@ -126,9 +142,9 @@ The stable integration point is the versioned JSON manifest and image asset cont
 
 ## Preparing the input images
 
-The example JSON is a template; it does not include photographs. Image paths are resolved relative to the directory containing the manifest file. For example, when the manifest is saved as `references/my-shirt-input.json`, a path of `./front-flat-lay.jpg` means `references/front-flat-lay.jpg`.
+Image paths are resolved relative to the directory containing the manifest file. For example, when the manifest is saved as `references/my-shirt-input.json`, `../image/shirt.jpeg` resolves to `backend/image/shirt.jpeg`, while `./back-flat-lay.jpg` resolves to `backend/references/back-flat-lay.jpg`.
 
-Either place the front and back photographs beside the manifest using the example filenames, or edit `images.front.path` and `images.back.path` to point to their actual locations. Absolute paths are also accepted for local development. Both paths must point to different valid image files.
+Both images must show the exact same garment, laid flat, from directly above. A catalog/product image or a model-worn photo is not a substitute for a qualifying flat-lay view in this workflow. Absolute paths are accepted for local development, but repository-relative paths are preferred for reproducibility. Both paths must point to different, valid image files.
 
 
 
