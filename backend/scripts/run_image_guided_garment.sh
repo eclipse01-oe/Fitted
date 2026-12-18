@@ -5,7 +5,8 @@ BACKEND_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$BACKEND_DIR"
 
 UUID="${MANNEQUIN_UUID:-bfe753a7-b5a4-438f-8517-48309030677c}"
-PATTERN_PATH="${PATTERN_PATH:-image/test/pattern_geometry/calibrated_pattern_geometry.json}"
+GARMENT_INPUT="${GARMENT_INPUT:-}"
+PATTERN_PATH="${PATTERN_PATH:-}"
 GARMENT_OUTPUT="${GARMENT_OUTPUT:-image/garments/fitted/image_guided_garment.obj}"
 BLEND_OUTPUT="${GARMENT_BLEND_OUTPUT:-image/garments/fitted/image_guided_garment.blend}"
 REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garment_assembly.json}"
@@ -13,21 +14,90 @@ FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
 GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.2}"
 SIMULATE=0
 
-if [[ "${1:-}" == "--simulate" ]]; then
-    SIMULATE=1
-elif [[ "${1:-}" == "--no-simulate" || $# -eq 0 ]]; then
-    SIMULATE=0
+usage() {
+    cat <<'USAGE'
+Usage:
+  bash scripts/run_image_guided_garment.sh [--input MANIFEST.json] [--simulate|--no-simulate]
+
+Modes:
+  --input MANIFEST.json  Build the 2D pattern from the supplied front/back garment
+                         images and measurements, then assemble that generated pattern.
+  (no --input)           Use PATTERN_PATH, or the checked-in calibrated test fixture.
+
+Environment:
+  GARMENT_INPUT             Alternative to --input.
+  GARMENT_PATTERN_OUTPUT    Generated 2D pattern JSON destination.
+  GARMENT_DEBUG_OUTPUT_DIR  Image reconstruction debug-output directory.
+  PATTERN_PATH              Prebuilt pattern path (only when --input is not used).
+USAGE
+}
+
+while (($#)); do
+    case "$1" in
+        --input)
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                echo "Error: --input requires a manifest JSON path." >&2
+                usage >&2
+                exit 2
+            fi
+            GARMENT_INPUT="$2"
+            shift 2
+            ;;
+        --simulate)
+            SIMULATE=1
+            shift
+            ;;
+        --no-simulate)
+            SIMULATE=0
+            shift
+            ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        *)
+            echo "Unknown argument: $1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
+
+if [[ -n "$GARMENT_INPUT" ]]; then
+    if [[ -n "$PATTERN_PATH" ]]; then
+        echo "Error: --input/GARMENT_INPUT cannot be combined with PATTERN_PATH." >&2
+        echo "The manifest must be the source of the pattern in input mode." >&2
+        exit 2
+    fi
+    if [[ ! -s "$GARMENT_INPUT" ]]; then
+        echo "Garment input manifest was not found or is empty: $GARMENT_INPUT" >&2
+        exit 1
+    fi
+
+    INPUT_NAME="$(basename "${GARMENT_INPUT%.*}")"
+    GENERATED_PATTERN_PATH="${GARMENT_PATTERN_OUTPUT:-image/test/garment_reconstruction/${INPUT_NAME}-pattern.json}"
+    DEBUG_OUTPUT_DIR="${GARMENT_DEBUG_OUTPUT_DIR:-image/test/garment_reconstruction/${INPUT_NAME}-debug}"
+    mkdir -p "$(dirname "$GENERATED_PATTERN_PATH")"
+
+    echo "==> Building the physical 2D pattern from garment input: $GARMENT_INPUT"
+    echo "    Front/back photos and finished-garment measurements are validated before Blender assembly."
+    python scripts/build_garment_pattern.py \
+        --input "$GARMENT_INPUT" \
+        --output "$GENERATED_PATTERN_PATH" \
+        --debug-output-dir "$DEBUG_OUTPUT_DIR"
+    PATTERN_PATH="$GENERATED_PATTERN_PATH"
 else
-    echo "Usage: bash scripts/run_image_guided_garment.sh [--simulate|--no-simulate]" >&2
-    exit 2
+    PATTERN_PATH="${PATTERN_PATH:-image/test/pattern_geometry/calibrated_pattern_geometry.json}"
+    echo "==> Using prebuilt pattern geometry: $PATTERN_PATH"
+fi
+
+if [[ ! -s "$PATTERN_PATH" ]]; then
+    echo "Image-guided pattern JSON was not found or is empty: $PATTERN_PATH" >&2
+    exit 1
 fi
 
 if ! command -v blender >/dev/null 2>&1; then
     echo "Blender was not found on PATH. Run this inside the FITTED development container." >&2
-    exit 1
-fi
-if [[ ! -s "$PATTERN_PATH" ]]; then
-    echo "Image-guided pattern JSON was not found: $PATTERN_PATH" >&2
     exit 1
 fi
 
