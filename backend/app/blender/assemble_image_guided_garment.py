@@ -340,6 +340,44 @@ def _role_edges(
     )
 
 
+def _place_image_guided_shoulder_seam(
+    front_edge: list[bmesh.types.BMVert],
+    back_edge: list[bmesh.types.BMVert],
+    *,
+    neck_anchor: Vector,
+    shoulder_anchor: Vector,
+) -> None:
+    """Place front/back image edges onto one shared neck-to-shoulder seam.
+
+    Front and back photographs have independent pixel coordinates, so an X
+    coordinate measured in one view must never position the other view.
+    Correspondence is established by endpoint orientation and normalized
+    arc-length sampling, then both edges are assigned identical 3D points.
+    """
+    if len(front_edge) != len(back_edge) or len(front_edge) < 2:
+        raise ValueError(
+            "Front and back shoulder seams must have equal sample counts of at least two."
+        )
+
+    front_ordered = (
+        front_edge
+        if (front_edge[0].co - neck_anchor).length
+        <= (front_edge[-1].co - neck_anchor).length
+        else list(reversed(front_edge))
+    )
+    back_ordered = orient_edge_pair(front_ordered, back_edge)
+    if len(back_ordered) != len(front_ordered):
+        raise ValueError("Front and back shoulder seam sample counts do not match.")
+
+    denominator = len(front_ordered) - 1
+    for index, (front_vertex, back_vertex) in enumerate(
+        zip(front_ordered, back_ordered)
+    ):
+        target = neck_anchor.lerp(shoulder_anchor, index / denominator)
+        front_vertex.co = target
+        back_vertex.co = target
+
+
 def _map_image_guided_sleeve(
     bm: bmesh.types.BMesh,
     panel: dict[str, Any],
@@ -600,10 +638,9 @@ def main() -> None:
         back_vertices = _edge_vertices(panels, back_ref)
         front_name = front_ref["name"]
         body_side = "right" if "_left_" in front_name else "left"
-        place_shoulder_seam(
+        _place_image_guided_shoulder_seam(
             front_vertices,
             back_vertices,
-            xy_layer=xy_layer,
             neck_anchor=body_surface.neck_side_points[body_side],
             shoulder_anchor=body_surface.shoulder_surface_points[body_side],
         )
