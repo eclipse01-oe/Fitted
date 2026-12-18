@@ -247,6 +247,9 @@ def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
     draw.line((232, 808, 568, 808), fill=(120, 122, 124, 255), width=5)
     draw.line((238, 816, 562, 816), fill=(224, 225, 226, 255), width=2)
 
+    # Preserve the silhouette alpha exactly; decorative stitching must never
+    # create extra mask components outside the garment boundary.
+    canvas.putalpha(mask)
     canvas.save(output, format="PNG", optimize=True)
     return output
 
