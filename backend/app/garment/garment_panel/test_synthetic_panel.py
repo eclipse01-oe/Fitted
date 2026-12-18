@@ -46,7 +46,7 @@ class SyntheticPanelTests(unittest.TestCase):
         self.assertEqual(boundary.coordinate_scale, (1.0, 1.0))
         self.assertTrue(detection["is_synthetic_estimate"])
         self.assertEqual(detection["device"], "procedural_template")
-        self.assertEqual(detection["landmark_count"], len(self.profile.landmark_names))
+        self.assertEqual(detection["landmark_count"], len(self.profile.panels[0].landmark_names))
         self.assertEqual(len(result["landmarks_in_boundary_space"]), detection["landmark_count"])
         self.assertAlmostEqual(
             self.profile_landmark(result, "shoulder_l")["x"],
