@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "garment_id": "replace-with-unique-garment-id",
+  "profile_name": "short_sleeve_shirt",
+  "images": {
+    "front": {
+      "path": "./front-flat-lay.jpg",
+      "source_type": "flat_lay",
+      "capture": {
+        "garment_laid_flat": true,
+        "not_stretched": true,
+        "no_major_folds": true,
+        "whole_garment_visible": true,
+        "camera_perpendicular": true,
+        "no_overlap_or_occlusion": true
+      }
+    },
+    "back": {
+      "path": "./back-flat-lay.jpg",
+      "source_type": "flat_lay",
+      "capture": {
+        "garment_laid_flat": true,
+        "not_stretched": true,
+        "no_major_folds": true,
+        "whole_garment_visible": true,
+        "camera_perpendicular": true,
+        "no_overlap_or_occlusion": true
+      }
+    }
+  },
+  "measurements": {
+    "body": [
+      {
+        "name": "chest_circumference",
+        "value": 100,
+        "unit": "cm",
+        "source": "tape_measure"
+      },
+      {
+        "name": "waist_circumference",
+        "value": 84,
+        "unit": "cm",
+        "source": "tape_measure"
+      }
+    ],
+    "finished_garment": [
+      {
+        "name": "flat_chest_width",
+        "value": 55,
+        "unit": "cm",
+        "source": "tape_measure"
+      },
+      {
+        "name": "body_length",
+        "value": 72,
+        "unit": "cm",
+        "source": "tape_measure"
+      },
+      {
+        "name": "shoulder_width",
+        "value": 48,
+        "unit": "cm",
+        "source": "tape_measure"
+      },
+      {
+        "name": "sleeve_length",
+        "value": 22,
+        "unit": "cm",
+        "source": "tape_measure"
+      }
+    ],
+    "pattern": []
+  },
+  "scale_references": [
+    {
+      "view": "front",
+      "start_landmark": "shoulder_l",
+      "end_landmark": "shoulder_r",
+      "measurement_name": "shoulder_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment shoulder width"
+    },
+    {
+      "view": "front",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment underarm flat width"
+    },
+    {
+      "view": "front",
+      "start_landmark": "collar_center_outer",
+      "end_landmark": "hem_center",
+      "measurement_name": "body_length",
+      "physical_axis": "vertical",
+      "label": "Measured finished-garment body length"
+    },
+    {
+      "view": "back",
+      "start_landmark": "shoulder_l",
+      "end_landmark": "shoulder_r",
+      "measurement_name": "shoulder_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment shoulder width"
+    },
+    {
+      "view": "back",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Measured finished-garment underarm flat width"
+    },
+    {
+      "view": "back",
+      "start_landmark": "collar_center_outer",
+      "end_landmark": "hem_center",
+      "measurement_name": "body_length",
+      "physical_axis": "vertical",
+      "label": "Measured finished-garment body length"
+    }
+  ]
+}
