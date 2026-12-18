@@ -16,7 +16,10 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
-from app.garment.pattern.garment_input import normalize_garment_manifest
+from app.garment.pattern.garment_input import (
+    GarmentInputValidationError,
+    normalize_garment_manifest,
+)
 
 
 DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -43,7 +46,10 @@ def main() -> None:
     parser.add_argument("--debug-output-dir", type=Path)
     args = parser.parse_args()
 
-    normalized = normalize_garment_manifest(args.input)
+    try:
+        normalized = normalize_garment_manifest(args.input)
+    except GarmentInputValidationError as exc:
+        parser.exit(2, f"{exc}\n")
     if args.max_width <= 0:
         raise ValueError("--max-width must be positive.")
     if not args.model.expanduser().is_file():
