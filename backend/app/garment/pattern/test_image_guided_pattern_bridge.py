@@ -6,9 +6,15 @@ from types import SimpleNamespace
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
 )
-from app.garment.pattern.coordinate_calibration import ViewScaleReference
+from app.garment.pattern.coordinate_calibration import (
+    FrontBackCoordinateCalibrator,
+    ViewScaleReference,
+)
 from app.garment.pattern.image_guided_pattern_bridge import (
     ImageGuidedPatternBridge,
+)
+from app.garment.pattern.panel_geometry_reconstruction import (
+    PatternPanelGeometryReconstructor,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
@@ -173,8 +179,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         diagnostics = self.document["view_alignment_diagnostics"]
         self.assertEqual(
             diagnostics["method"],
-            "six_point_least_squares_affine",
+            "six_point_rigid_calibrated_mm",
         )
+        self.assertEqual(diagnostics["fit_space"], "per_view_calibrated_mm")
         self.assertEqual(diagnostics["residual_units"], "front_image_pixels")
         self.assertEqual(len(diagnostics["sleeves"]), 2)
 
@@ -203,6 +210,51 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                     ),
                     1.0,
                 )
+
+    def test_back_sleeve_edge_keeps_its_calibrated_physical_length(self):
+        calibration = FrontBackCoordinateCalibrator().calibrate(
+            self.reconstruction,
+            self.references,
+        )
+        edge_definitions = {
+            edge.name: edge
+            for edge in self.construction.edges
+        }
+        raw_back_path = PatternPanelGeometryReconstructor()._edge_points(
+            "left_sleeve_back_underarm",
+            edge_definitions,
+            self.reconstruction,
+        )
+        back_matrix = calibration.views["back"].pixel_to_mm_matrix
+        self.assertIsNotNone(back_matrix)
+
+        mapped_back_path = [
+            (
+                back_matrix[0][0] * x + back_matrix[0][1] * y,
+                back_matrix[1][0] * x + back_matrix[1][1] * y,
+            )
+            for x, y in raw_back_path
+        ]
+        source_physical_length = sum(
+            ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+            for a, b in zip(mapped_back_path, mapped_back_path[1:])
+        )
+
+        sleeve_edges = {
+            edge["name"]: edge
+            for edge in self.pieces["left_sleeve"]["edges"]
+        }
+        exported_back_path = sleeve_edges["left_sleeve_back_underarm"]["points"]
+        exported_physical_length = sum(
+            ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+            for a, b in zip(exported_back_path, exported_back_path[1:])
+        )
+
+        self.assertAlmostEqual(
+            exported_physical_length,
+            source_physical_length,
+            places=6,
+        )
 
     def test_requires_affine_transforms_for_both_views(self):
         with self.assertRaisesRegex(ValueError, "requires usable horizontal/vertical affine transforms"):
