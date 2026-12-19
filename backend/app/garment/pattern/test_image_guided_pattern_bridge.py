@@ -179,9 +179,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         diagnostics = self.document["view_alignment_diagnostics"]
         self.assertEqual(
             diagnostics["method"],
-            "six_point_rigid_calibrated_mm",
+            "six_point_rigid_per_view_mm",
         )
-        self.assertEqual(diagnostics["fit_space"], "per_view_calibrated_mm")
+        self.assertEqual(diagnostics["fit_space"], "per_view_mm_from_references")
         self.assertEqual(diagnostics["residual_units"], "front_image_pixels")
         self.assertEqual(len(diagnostics["sleeves"]), 2)
 
