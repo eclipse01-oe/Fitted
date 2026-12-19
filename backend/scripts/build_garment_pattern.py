@@ -101,6 +101,10 @@ def main() -> None:
         construction,
         references,
         measurements_mm=finished_measurements,
+        source_types_by_view={
+            view: normalized.images[view]["source_type"]
+            for view in ("front", "back")
+        },
     )
     document["garment_input"] = normalized.to_document()
     catalog_front_view = normalized.images["front"]["source_type"] == "catalog_product_image"
