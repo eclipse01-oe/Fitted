@@ -1,6 +1,8 @@
 """Tests for the calibrated image-to-physical-pattern bridge."""
 
 import unittest
+from dataclasses import replace
+from math import hypot
 from types import SimpleNamespace
 
 from app.garment.garment_config.garment_profiles import (
@@ -116,6 +118,13 @@ def _make_reconstruction():
             "front": _make_view("front", 1.0, (0.0, 0.0)),
             "back": _make_view("back", 1.05, (4.0, 3.0)),
         },
+    )
+
+
+def _polyline_length(points):
+    return sum(
+        hypot(b[0] - a[0], b[1] - a[1])
+        for a, b in zip(points, points[1:])
     )
 
 
@@ -255,6 +264,35 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             source_physical_length,
             places=6,
         )
+
+    def test_back_view_local_shape_difference_survives_rigid_alignment(self):
+        back = self.reconstruction.views["back"]
+        landmarks = dict(back.landmarks)
+        x, y = landmarks["sleeve_l_inner_edge"]
+        landmarks["sleeve_l_inner_edge"] = (x + 4.0, y + 2.0)
+        changed_back = replace(back, landmarks=landmarks)
+        changed_reconstruction = replace(
+            self.reconstruction,
+            views={
+                **self.reconstruction.views,
+                "back": changed_back,
+            },
+        )
+
+        document = ImageGuidedPatternBridge().build_document(
+            changed_reconstruction,
+            self.construction,
+            self.references,
+        )
+        sleeve = next(
+            piece for piece in document["pieces"]
+            if piece["name"] == "left_sleeve"
+        )
+        edges = {edge["name"]: edge["points"] for edge in sleeve["edges"]}
+        front_length = _polyline_length(edges["left_sleeve_front_underarm"])
+        back_length = _polyline_length(edges["left_sleeve_back_underarm"])
+
+        self.assertGreater(abs(front_length - back_length), 5.0)
 
     def test_requires_affine_transforms_for_both_views(self):
         with self.assertRaisesRegex(ValueError, "requires usable horizontal/vertical affine transforms"):
