@@ -211,11 +211,22 @@ def main() -> None:
             f"  {check['name']}: {check['status']} "
             f"(measured={check['measured_mm']:.1f} mm, "
             f"image={check['observed_mm']:.1f} mm, "
-            f"difference={check['relative_difference']:.1%})"
+            f"difference={check['relative_difference']:.1%}"
+            + (
+                f", diagnostic={check['diagnostic_status']}"
+                if check.get("status") == "provisional"
+                else ""
+            )
+            + ")"
         )
     print(
         "Seam length compatibility:",
         "PASS" if sewing_validation["length_compatibility_passed"] else "REVIEW REQUIRED",
+    )
+    print(
+        "Seam diagnostics:",
+        f"{sewing_validation.get('provisional_seam_count', 0)} provisional;",
+        f"{sewing_validation.get('diagnostic_mismatch_count', 0)} numerical mismatch(es)",
     )
     print("Sewing readiness: NOT VERIFIED")
     print("3D fitting: BLOCKED until the 2D pattern is reviewed and approved.")
