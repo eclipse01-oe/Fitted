@@ -62,7 +62,15 @@ The common normalization layer:
 - preserves the body, finished-garment and pattern groups independently;
 - returns a single normalized document and a readiness report.
 
-Missing required information is a blocker. Invalid images, unsupported profiles, missing measurements, non-flat-lay sources, and invalid or missing scale references stop the pattern build. The normalizer never fabricates a missing value. It does not distort geometry to hide measurement mismatches.
+Missing required information is a blocker. Invalid images, unsupported profiles,
+missing required measurements, and invalid or missing scale references stop the
+pattern build. The input contract also accepts explicitly labelled
+`catalog_product_image` and `synthetic_estimated` sources for diagnostic
+fixtures; these are not treated as verified flat-lay observations. Their
+cross-view seam and measurement comparisons remain provisional, and they cannot
+be used to approve a physically verified pattern. The normalizer never
+fabricates a missing value. It does not distort geometry to hide measurement
+mismatches.
 
 Run input validation:
 
@@ -96,7 +104,7 @@ With `--input`, the runner first executes `scripts/build_garment_pattern.py`, th
 
 Without `--input`, the runner retains its existing test behavior and uses `PATTERN_PATH` or `image/test/pattern_geometry/calibrated_pattern_geometry.json`. That fixture is for regression/Blender validation only; it is not a reconstruction of the garment in `my-shirt-input.json`.
 
-The current `my-shirt-input.json` is intentionally incomplete: its front path points to the existing front image `../image/shirt.jpeg`, but the matching back photograph has not been supplied. Confirm that the front image satisfies the flat-lay capture requirements, then add a back flat-lay photograph of the same measured shirt and update the manifest before running the manifest-driven command. Do not substitute the worn Printstar images or unrelated example-shirt images.
+The current `my-shirt-input.json` is a diagnostic fixture, not a physically verified paired input. Its front path points to the catalog-style image `../image/shirt.jpeg`, and its back view is a procedurally generated synthetic proxy rather than a photograph. It is useful for exercising the reconstruction pipeline, but its cross-view seam differences and non-flat-lay measurement comparisons are provisional. Do not approve its pattern for 3D fitting as though both views came from the same measured garment. For a physical reconstruction, replace these sources with front and back flat-lay photographs of the exact measured shirt. Do not substitute the worn Printstar images or unrelated example-shirt images.
 
 ## Reconstruction, hidden geometry and provenance
 
@@ -120,8 +128,8 @@ The exported JSON distinguishes several independent checks:
 
 1. **Input readiness:** whether required files, flat-lay attestations, measurements and scale references are present and valid.
 2. **Physical scale:** shoulder width and underarm flat-chest width provide independent horizontal references, while body length provides the vertical reference. The horizontal scales must agree within tolerance. The current workflow reports `affine_estimated` because the vertical axis has not yet been independently validated. Independent calibration requires at least two consistent references on each axis.
-3. **Measurement validation:** compares image-derived dimensions with finished-garment measurements. Flat chest width uses the detected underarm span; sleeve length uses the shoulder-to-cuff straight-line chord. These are profile-level approximations and a mismatch requires review, not automatic geometry distortion.
-4. **Seam length compatibility:** compares paired sewing-edge lengths within the configured tolerance. This is necessary, not sufficient.
+3. **Measurement validation:** compares image-derived dimensions with finished-garment measurements. Flat chest width uses the detected underarm span; body length uses the derived high-point-shoulder centre to hem; sleeve length currently uses a shoulder-to-cuff-centre straight-line chord. Checks from catalog/synthetic sources are provisional, and the sleeve comparison remains provisional until its measurement path is declared. A numerical mismatch requires review, not automatic geometry distortion.
+4. **Seam length compatibility:** reports both a numerical diagnostic and an evidence status. Cross-view comparisons are provisional unless both views are verified flat-lay photographs and both physical scales are independently calibrated. Provisional comparisons retain their lengths and numerical differences but are not reported as physical passes or failures. This check is necessary, not sufficient.
 5. **Sewing readiness:** always not_verified in this image-guided reconstruction workflow. Length agreement does not prove seam curvature, seam allowance, fabric behavior, piece orientation or a completed sewn 3D assembly.
 6. **3D fitting:** blocked until a person reviews and signs off the 2D outlines and seam paths. The current workflow does not claim that its inferred panels are ready to sew onto a mannequin.
 
