@@ -136,8 +136,10 @@ class PatternPanelGeometryReconstructor:
 
     The result is deliberately approximate. Visible edges follow the image
     silhouette where available; hidden armhole curves use a small, inward
-    quadratic bend between their detected endpoints. Sleeve front/back paths
-    are aligned and averaged so each sleeve produces one usable 2D outline.
+    quadratic bend between their detected endpoints. Sleeve views are aligned
+    into a shared coordinate space. Averages may close the constructed sleeve
+    outline, but named source-view edges remain independent for sewing and
+    validation.
     """
 
     _ARMHOLE_SAMPLES = 17
@@ -512,16 +514,16 @@ class PatternPanelGeometryReconstructor:
             self._MAX_JOIN_GAP_PX,
             piece_name,
         )
+        # Named edges are the independently reconstructed source-view paths.
+        # Averaging is permitted only for the closed preview/cutting outline
+        # above; it must never replace the paths used for sewing or diagnostics.
         named_edges = (
             (edge_names["front_cap"], front_paths["front_cap"]),
             (edge_names["back_cap"], back_paths["back_cap"]),
-            (edge_names["front_outline"], outline_edge),
-            (edge_names["back_outline"], outline_edge),
-            (edge_names["front_cuff"], cuff),
-            (edge_names["back_cuff"], tuple(reversed(cuff))),
-            # Keep the front/back observations independent for seam-length
-            # validation. The averaged underarm above closes the preview
-            # outline, but must not be reused as both mating sewing edges.
+            (edge_names["front_outline"], front_paths["front_outline"]),
+            (edge_names["back_outline"], back_paths["back_outline"]),
+            (edge_names["front_cuff"], front_paths["front_cuff"]),
+            (edge_names["back_cuff"], tuple(reversed(back_paths["back_cuff"]))),
             (edge_names["front_underarm"], front_paths["front_underarm"]),
             (
                 edge_names["back_underarm"],
