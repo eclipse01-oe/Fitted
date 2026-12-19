@@ -73,6 +73,12 @@ while (($#)); do
     esac
 done
 
+if [[ -n "$GARMENT_INPUT" && "$CONFIRM_PATTERN_REVIEW" -eq 1 ]]; then
+    echo "Do not approve a pattern in the same run that generates it." >&2
+    echo "Generate it first, inspect the JSON/debug images, then rerun with PATTERN_PATH and --confirm-pattern-review." >&2
+    exit 2
+fi
+
 if [[ -n "$GARMENT_INPUT" ]]; then
     if [[ -n "$PATTERN_PATH" ]]; then
         echo "Error: --input/GARMENT_INPUT cannot be combined with PATTERN_PATH." >&2
