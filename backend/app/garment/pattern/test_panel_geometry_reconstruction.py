@@ -169,7 +169,7 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
 
         # The endpoints should remain close enough to sew, but the observed
         # paths must remain independent rather than being copied from an
-        # averaged curve. The synthetic affine fit permits small endpoint drift.
+        # averaged curve. Alignment may leave small endpoint drift.
         for front_point, back_point in (
             (front_underarm[0], back_underarm_reversed[0]),
             (front_underarm[-1], back_underarm_reversed[-1]),
@@ -179,9 +179,16 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
                 front_point[1] - back_point[1],
             ), 2.0)
         self.assertNotEqual(front_underarm, back_underarm_reversed)
-        self.assertEqual(
-            sleeve_edges["left_sleeve_back_cuff"],
-            tuple(reversed(sleeve_edges["left_sleeve_front_cuff"])),
+
+        # The closed sleeve outline may use adjusted/averaged paths, but its
+        # named source-view edges must retain their own reconstructed shapes.
+        self.assertNotEqual(
+            sleeve_edges["left_sleeve_front_outline"],
+            sleeve_edges["left_sleeve_back_outline"],
+        )
+        self.assertNotEqual(
+            sleeve_edges["left_sleeve_front_cuff"],
+            tuple(reversed(sleeve_edges["left_sleeve_back_cuff"])),
         )
 
     def test_low_confidence_back_neckline_uses_a_smooth_inferred_curve(self) -> None:
