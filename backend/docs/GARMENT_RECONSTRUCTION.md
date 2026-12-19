@@ -102,6 +102,8 @@ The current `my-shirt-input.json` is intentionally incomplete: its front path po
 
 The supported garment profile defines which pattern pieces and sewing relationships exist. The image supplies observed silhouette/landmark paths. The construction rules may infer constrained hidden geometry (for example a standard armhole curve or a shallow back neckline) when enough endpoints and garment context are available.
 
+Front/back sleeve registration applies each view's own physical calibration first, then uses a six-landmark rigid transform (rotation and translation only) to place both observations in a shared coordinate frame. Registration does not add a second scale or shear. The closed sleeve outline may average paths where needed for construction, but named sewing edges retain their independent source-view geometry. Any remaining differences are preserved for physical seam-length checks and review.
+
 Inference is intentionally limited:
 - it may fill a standard, profile-defined geometric gap;
 - it must not invent a design-specific feature that cannot be observed or constrained;
