@@ -90,6 +90,8 @@ bash scripts/run_image_guided_garment.sh \
 
 Cloth sewing and draping simulation is enabled by default. Use `--no-simulate` only when inspecting the placed sewing geometry without cloth relaxation. The default simulation uses 24 frames and a gravity multiplier of 0.2; both can be overridden with `GARMENT_SIMULATION_FRAMES` and `GARMENT_GRAVITY_SCALE`. These are initial runner settings, not a claim that every fabric or garment has been physically calibrated.
 
+3D fitting is deliberately gated by a separate human review step. First generate the pattern without `--confirm-pattern-review`, then inspect the saved pattern JSON and debug images. For a generated pattern, rerun with `PATTERN_PATH` set to that saved JSON (omit `--input`) and add `--confirm-pattern-review`. The confirmation is an operator acknowledgement; it does not change failed measurement checks, inferred-edge provenance or the pattern readiness fields. Direct Blender invocation also requires `--confirm-pattern-review`.
+
 With `--input`, the runner first executes `scripts/build_garment_pattern.py`, then passes that generated physical-pattern JSON to `assemble_image_guided_garment.py`. Input validation and 2D pattern generation happen before mannequin export or removal of existing 3D output files. A missing image, invalid capture declaration, incomplete measurement reference, or missing GarmentIQ model stops the run; it does not fall back to the calibrated test fixture.
 
 Without `--input`, the runner retains its existing test behavior and uses `PATTERN_PATH` or `image/test/pattern_geometry/calibrated_pattern_geometry.json`. That fixture is for regression/Blender validation only; it is not a reconstruction of the garment in `my-shirt-input.json`.
