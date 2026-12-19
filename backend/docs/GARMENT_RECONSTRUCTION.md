@@ -85,9 +85,10 @@ The Blender runner can now build from the same manifest instead of silently usin
 
 ```bash
 bash scripts/run_image_guided_garment.sh \
-  --input references/my-shirt-input.json \
-  --no-simulate
+  --input references/my-shirt-input.json
 ```
+
+Cloth sewing and draping simulation is enabled by default. Use `--no-simulate` only when inspecting the placed sewing geometry without cloth relaxation. The default simulation uses 24 frames and a gravity multiplier of 0.2; both can be overridden with `GARMENT_SIMULATION_FRAMES` and `GARMENT_GRAVITY_SCALE`. These are initial runner settings, not a claim that every fabric or garment has been physically calibrated.
 
 With `--input`, the runner first executes `scripts/build_garment_pattern.py`, then passes that generated physical-pattern JSON to `assemble_image_guided_garment.py`. Input validation and 2D pattern generation happen before mannequin export or removal of existing 3D output files. A missing image, invalid capture declaration, incomplete measurement reference, or missing GarmentIQ model stops the run; it does not fall back to the calibrated test fixture.
 
