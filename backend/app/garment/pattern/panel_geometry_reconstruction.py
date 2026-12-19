@@ -12,6 +12,7 @@ from ..garment_config.garment_types import (
     GarmentConstruction,
     PatternEdgeDefinition,
 )
+from .coordinate_calibration import CoordinateCalibrationReport
 from .edge_geometry_reconstruction import PatternEdgeGeometryReconstructor
 from .reconstruction_types import (
     GarmentReconstruction,
@@ -48,17 +49,20 @@ class LandmarkAlignmentResidual:
 
 @dataclass(frozen=True)
 class SleeveAlignmentDiagnostics:
-    """In-sample residuals from the six-landmark back-to-front affine fit."""
+    """In-sample residuals from rigid six-landmark view registration."""
 
     side: str
     landmarks: tuple[LandmarkAlignmentResidual, ...]
     rms_residual_px: float
     max_residual_px: float
     largest_residual_landmark: str
+    method: str = "six_point_rigid_pixels"
+    fit_space: str = "front_image_pixels"
 
     def to_document(self) -> dict[str, object]:
         return {
-            "method": "six_point_least_squares_affine",
+            "method": self.method,
+            "fit_space": self.fit_space,
             "source_view": "back",
             "target_view": "front",
             "residual_units": "front_image_pixels",
@@ -71,9 +75,11 @@ class SleeveAlignmentDiagnostics:
                 landmark.to_document() for landmark in self.landmarks
             ],
             "interpretation": (
-                "These are in-sample residuals for the same six landmarks used to "
-                "fit the affine transform. They identify correspondence disagreement "
-                "but are not independent geometric or physical validation."
+                "A proper rigid transform registers the back view without applying "
+                "additional scale or shear. When calibration is supplied, fitting is "
+                "performed in per-view physical millimetres; otherwise it uses image "
+                "pixels for a geometry-only preview. Residuals are in-sample values "
+                "for the same six correspondences and are not independent validation."
             ),
         }
 
@@ -153,6 +159,8 @@ class PatternPanelGeometryReconstructor:
         self,
         reconstruction: GarmentReconstruction,
         construction: GarmentConstruction,
+        *,
+        calibration: CoordinateCalibrationReport | None = None,
     ) -> tuple[PatternPieceGeometry, ...]:
         """Return one closed 2D geometry for every configured physical piece."""
         edge_definitions = {edge.name: edge for edge in construction.edges}
@@ -180,6 +188,7 @@ class PatternPanelGeometryReconstructor:
                         side,
                         edge_definitions,
                         reconstruction,
+                        calibration,
                     )
                 )
             else:
@@ -423,10 +432,16 @@ class PatternPanelGeometryReconstructor:
         side: str,
         edge_definitions: dict[str, PatternEdgeDefinition],
         reconstruction: GarmentReconstruction,
+        calibration: CoordinateCalibrationReport | None,
     ) -> PatternPieceGeometry:
         front = reconstruction.views["front"]
         back = reconstruction.views["back"]
-        transform, alignment_diagnostics = self._fit_back_to_front(side, front, back)
+        transform, alignment_diagnostics = self._fit_back_to_front(
+            side,
+            front,
+            back,
+            calibration=calibration,
+        )
 
         edge_names = {
             "front_cap": f"{piece_name}_front_cap",
@@ -550,8 +565,16 @@ class PatternPanelGeometryReconstructor:
         side: str,
         front: GarmentViewReconstruction,
         back: GarmentViewReconstruction,
+        *,
+        calibration: CoordinateCalibrationReport | None = None,
     ) -> tuple[np.ndarray, SleeveAlignmentDiagnostics]:
-        """Fit the affine transform and report residuals for all six correspondences."""
+        """Register the back view with a rigid transform, never scale or shear it.
+
+        With calibration, each view is first mapped into its own physical
+        millimetre coordinate system. A proper rigid transform then establishes
+        the shared frame. The returned matrix maps back-image pixels into
+        front-image pixels so the sleeve outline remains in one coordinate space.
+        """
         names = (
             f"shoulder_{side}",
             f"armpit_{side}",
@@ -561,11 +584,11 @@ class PatternPanelGeometryReconstructor:
             f"cuff_{side}_inner",
         )
         try:
-            source = np.asarray(
+            source_pixels = np.asarray(
                 [back.geometry_landmarks[name] for name in names],
                 dtype=np.float64,
             )
-            target = np.asarray(
+            target_pixels = np.asarray(
                 [front.geometry_landmarks[name] for name in names],
                 dtype=np.float64,
             )
@@ -574,24 +597,101 @@ class PatternPanelGeometryReconstructor:
                 f"Cannot align the {side} sleeve views: missing landmark '{exc.args[0]}'."
             ) from exc
 
-        if not np.isfinite(source).all() or not np.isfinite(target).all():
+        if (
+            not np.isfinite(source_pixels).all()
+            or not np.isfinite(target_pixels).all()
+        ):
             raise ValueError(
                 f"Cannot align the {side} sleeve views: landmark coordinates must be finite."
             )
 
-        design = np.column_stack((source, np.ones(len(source))))
-        if np.linalg.matrix_rank(design) < 3:
+        method = "six_point_rigid_pixels"
+        fit_space = "front_image_pixels"
+        source_fit = source_pixels
+        target_fit = target_pixels
+        transform_back_to_front = None
+
+        if calibration is not None:
+            back_matrix = calibration.views["back"].pixel_to_mm_matrix
+            front_matrix = calibration.views["front"].pixel_to_mm_matrix
+            if back_matrix is None or front_matrix is None:
+                raise ValueError(
+                    "Calibrated sleeve alignment requires usable physical transforms "
+                    "for both front and back views."
+                )
+
+            back_matrix_array = np.asarray(back_matrix, dtype=np.float64)
+            front_matrix_array = np.asarray(front_matrix, dtype=np.float64)
+            for view_name, matrix in (
+                ("back", back_matrix_array),
+                ("front", front_matrix_array),
+            ):
+                if matrix.shape != (2, 2) or not np.isfinite(matrix).all():
+                    raise ValueError(
+                        f"Cannot align sleeve views: the {view_name} pixel-to-mm "
+                        "matrix must be finite and 2x2."
+                    )
+                if abs(float(np.linalg.det(matrix))) <= 1e-12:
+                    raise ValueError(
+                        f"Cannot align sleeve views: the {view_name} pixel-to-mm "
+                        "matrix is singular."
+                    )
+
+            source_fit = source_pixels @ back_matrix_array.T
+            target_fit = target_pixels @ front_matrix_array.T
+            method = "six_point_rigid_calibrated_mm"
+            fit_space = "per_view_calibrated_mm"
+            transform_back_to_front = (
+                back_matrix_array,
+                front_matrix_array,
+            )
+
+        source_center = np.mean(source_fit, axis=0)
+        target_center = np.mean(target_fit, axis=0)
+        source_centered = source_fit - source_center
+        target_centered = target_fit - target_center
+
+        if (
+            np.linalg.matrix_rank(source_centered) < 2
+            or np.linalg.matrix_rank(target_centered) < 2
+        ):
             raise ValueError(
                 f"Cannot align the {side} sleeve views from collinear landmarks."
             )
-        transform, _, _, _ = np.linalg.lstsq(design, target, rcond=None)
+
+        # Row-vector Kabsch fit: source @ rotation + translation ~= target.
+        left_vectors, _, right_vectors = np.linalg.svd(
+            source_centered.T @ target_centered,
+            full_matrices=False,
+        )
+        rotation = left_vectors @ right_vectors
+        if np.linalg.det(rotation) < 0:
+            right_vectors[-1, :] *= -1
+            rotation = left_vectors @ right_vectors
+        translation = target_center - source_center @ rotation
+
+        if transform_back_to_front is None:
+            transform = np.vstack((rotation, translation))
+        else:
+            back_matrix_array, front_matrix_array = transform_back_to_front
+            front_inverse_transpose = np.linalg.inv(front_matrix_array.T)
+            pixel_linear = (
+                back_matrix_array.T
+                @ rotation
+                @ front_inverse_transpose
+            )
+            pixel_translation = translation @ front_inverse_transpose
+            transform = np.vstack((pixel_linear, pixel_translation))
+
         if not np.isfinite(transform).all():
             raise ValueError(
-                f"Cannot align the {side} sleeve views: affine fit produced non-finite values."
+                f"Cannot align the {side} sleeve views: rigid registration "
+                "produced a non-finite transform."
             )
 
-        aligned = design @ transform
-        residual_vectors = aligned - target
+        design = np.column_stack((source_pixels, np.ones(len(source_pixels))))
+        aligned_front_pixels = design @ transform
+        residual_vectors = aligned_front_pixels - target_pixels
         residual_lengths = np.linalg.norm(residual_vectors, axis=1)
         if not np.isfinite(residual_lengths).all():
             raise ValueError(
@@ -607,16 +707,16 @@ class PatternPanelGeometryReconstructor:
                 LandmarkAlignmentResidual(
                     landmark_name=name,
                     back_source_px=(
-                        float(source[index, 0]),
-                        float(source[index, 1]),
+                        float(source_pixels[index, 0]),
+                        float(source_pixels[index, 1]),
                     ),
                     front_target_px=(
-                        float(target[index, 0]),
-                        float(target[index, 1]),
+                        float(target_pixels[index, 0]),
+                        float(target_pixels[index, 1]),
                     ),
                     aligned_front_px=(
-                        float(aligned[index, 0]),
-                        float(aligned[index, 1]),
+                        float(aligned_front_pixels[index, 0]),
+                        float(aligned_front_pixels[index, 1]),
                     ),
                     residual_vector_px=(
                         float(residual_vector[0]),
@@ -640,9 +740,10 @@ class PatternPanelGeometryReconstructor:
             rms_residual_px=float(sqrt(float(np.mean(squared_errors)))),
             max_residual_px=float(residual_lengths[worst_index]),
             largest_residual_landmark=names[worst_index],
+            method=method,
+            fit_space=fit_space,
         )
         return transform, diagnostics
-
 
 def _transform_path(
     points: tuple[Point2D, ...],
