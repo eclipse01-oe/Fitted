@@ -519,10 +519,39 @@ class ImageGuidedPatternBridge:
                 )
             mean_length = (length_a + length_b) / 2.0
             relative_difference = abs(length_a - length_b) / mean_length
-            status = (
+            diagnostic_status = (
                 "within_tolerance"
                 if relative_difference <= self.seam_length_tolerance
                 else "mismatch"
+            )
+            source_view_a = edge_a.source_view
+            source_view_b = edge_b.source_view
+            comparison_basis = (
+                "same_view_geometry"
+                if source_view_a == source_view_b
+                else "cross_view_physical_estimate"
+            )
+            review_reasons: list[str] = []
+
+            if source_view_a != source_view_b:
+                if source_types_by_view is not None:
+                    for view_name in (source_view_a, source_view_b):
+                        source_type = source_types_by_view[view_name]
+                        if source_type != "flat_lay":
+                            review_reasons.append(
+                                f"The {view_name} source is '{source_type}', not a "
+                                "verified flat-lay photograph."
+                            )
+                if not calibration.is_calibrated:
+                    review_reasons.append(
+                        "Front/back physical scales are affine estimates, not "
+                        "independently validated calibrations."
+                    )
+
+            status = (
+                "provisional"
+                if review_reasons
+                else diagnostic_status
             )
 
             seam_documents.append(
@@ -548,11 +577,34 @@ class ImageGuidedPatternBridge:
                     "length_b_mm": length_b,
                     "relative_difference": relative_difference,
                     "status": status,
+                    "diagnostic_status": diagnostic_status,
+                    "comparison_basis": comparison_basis,
+                    "review_reasons": review_reasons,
+                    "source_views": [source_view_a, source_view_b],
+                    "source_types": {
+                        source_view_a: (
+                            source_types_by_view[source_view_a]
+                            if source_types_by_view is not None
+                            else None
+                        ),
+                        source_view_b: (
+                            source_types_by_view[source_view_b]
+                            if source_types_by_view is not None
+                            else None
+                        ),
+                    },
                 }
             )
 
         all_seams_compatible = all(
             item["status"] == "within_tolerance"
+            for item in seam_checks
+        )
+        provisional_seam_count = sum(
+            item["status"] == "provisional" for item in seam_checks
+        )
+        diagnostic_mismatch_count = sum(
+            item["diagnostic_status"] == "mismatch"
             for item in seam_checks
         )
         inferred_edge_count = sum(
@@ -566,21 +618,49 @@ class ImageGuidedPatternBridge:
             measurement_name: str,
             observed_mm: float,
             feature_name: str,
+            source_view_name: str,
         ) -> None:
             expected_mm = _measurement_value_mm(measurements_mm, measurement_name)
             if expected_mm is None:
                 return
             relative_difference = abs(observed_mm - expected_mm) / expected_mm
+            diagnostic_status = (
+                "within_tolerance"
+                if relative_difference <= self.measurement_tolerance
+                else "mismatch"
+            )
+            source_type = (
+                source_types_by_view.get(source_view_name)
+                if source_types_by_view is not None
+                else None
+            )
+            review_reasons: list[str] = []
+            if source_type is not None and source_type != "flat_lay":
+                review_reasons.append(
+                    f"The {source_view_name} source is '{source_type}', not a "
+                    "verified flat-lay photograph of the measured garment."
+                )
+            if measurement_name == "sleeve_length":
+                review_reasons.append(
+                    "The manifest does not specify whether sleeve_length was "
+                    "measured as a straight shoulder-to-cuff chord or along a "
+                    "seam/centreline; the current comparison uses the straight chord."
+                )
             measurement_checks.append({
                 "name": feature_name,
                 "measurement_name": measurement_name,
                 "measured_mm": expected_mm,
                 "observed_mm": observed_mm,
                 "relative_difference": relative_difference,
-                "status": (
-                    "within_tolerance"
-                    if relative_difference <= self.measurement_tolerance
-                    else "mismatch"
+                "status": "provisional" if review_reasons else diagnostic_status,
+                "diagnostic_status": diagnostic_status,
+                "source_view": source_view_name,
+                "source_type": source_type,
+                "review_reasons": review_reasons,
+                "comparison_definition": (
+                    "straight_line_shoulder_to_cuff_center_chord"
+                    if measurement_name == "sleeve_length"
+                    else "landmark_to_landmark_straight_line"
                 ),
             })
 
@@ -597,6 +677,7 @@ class ImageGuidedPatternBridge:
                     "shoulder_width",
                     _distance(points["shoulder_l"], points["shoulder_r"]),
                     f"{view_name}_shoulder_width",
+                    view_name,
                 )
             collar_name = (
                 "collar_center_outer"
@@ -613,12 +694,14 @@ class ImageGuidedPatternBridge:
                     "body_length",
                     _distance(points[length_origin], points["hem_center"]),
                     f"{view_name}_body_length",
+                    view_name,
                 )
             if "armpit_l" in points and "armpit_r" in points:
                 add_measurement_check(
                     "flat_chest_width",
                     _distance(points["armpit_l"], points["armpit_r"]),
                     f"{view_name}_underarm_width",
+                    view_name,
                 )
 
         for side, piece_name in (
@@ -640,6 +723,7 @@ class ImageGuidedPatternBridge:
                     "sleeve_length",
                     _distance(points[shoulder_name], cuff_center),
                     f"{side}_shoulder_to_cuff_chord",
+                    "front",
                 )
 
         required_measurement_names = {"flat_chest_width", "body_length"}
@@ -685,6 +769,14 @@ class ImageGuidedPatternBridge:
         measurement_validation = {
             "tolerance": self.measurement_tolerance,
             "status": measurement_status,
+            "provisional_check_count": sum(
+                item["status"] == "provisional"
+                for item in measurement_checks
+            ),
+            "diagnostic_mismatch_count": sum(
+                item["diagnostic_status"] == "mismatch"
+                for item in measurement_checks
+            ),
             "all_checked_dimensions_compatible": (
                 measurement_status == "passed"
             ),
@@ -696,8 +788,9 @@ class ImageGuidedPatternBridge:
                 "Flat chest width is checked against the detected underarm span; "
                 "body length is measured from the derived high-point-shoulder centre "
                 "to the hem; sleeve length is checked as the shoulder-to-cuff straight-line "
-                "chord. These are image/profile checks, not a substitute for a verified "
-                "pattern measurement."
+                "chord. Non-flat-lay image comparisons are provisional. The sleeve "
+                "measurement remains provisional until its measurement path is declared. "
+                "These checks are not a substitute for a verified pattern measurement."
             ),
         }
 
@@ -782,6 +875,8 @@ class ImageGuidedPatternBridge:
             "sewing_validation": {
                 "tolerance": self.seam_length_tolerance,
                 "all_seams_compatible": all_seams_compatible,
+                "provisional_seam_count": provisional_seam_count,
+                "diagnostic_mismatch_count": diagnostic_mismatch_count,
                 "length_compatibility_passed": all_seams_compatible,
                 "sewing_ready": False,
                 "readiness_status": "not_verified",
