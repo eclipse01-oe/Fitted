@@ -379,21 +379,41 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertAlmostEqual(shoulder[1], 30.0, places=6)
         self.assertGreater(cuff_center_y, 30.0)
 
-    def test_every_configured_seam_has_a_length_compatibility_check(self):
+    def test_every_configured_seam_has_a_provenance_aware_length_check(self):
         checks = self.document["sewing_validation"]["checks"]
         self.assertEqual(len(checks), len(self.construction.seams))
-        self.assertTrue(self.document["sewing_validation"]["all_seams_compatible"])
-        self.assertTrue(self.document["sewing_validation"]["length_compatibility_passed"])
+        self.assertFalse(self.document["sewing_validation"]["all_seams_compatible"])
+        self.assertFalse(self.document["sewing_validation"]["length_compatibility_passed"])
         self.assertFalse(self.document["sewing_validation"]["sewing_ready"])
         self.assertEqual(
             self.document["sewing_validation"]["readiness_status"],
             "not_verified",
         )
+        same_view_seams = {
+            "left_front_armhole",
+            "left_back_armhole",
+            "right_front_armhole",
+            "right_back_armhole",
+        }
         for check in checks:
             self.assertGreater(check["length_a_mm"], 0.0)
             self.assertGreater(check["length_b_mm"], 0.0)
             self.assertGreaterEqual(check["relative_difference"], 0.0)
-            self.assertEqual(check["status"], "within_tolerance")
+            self.assertIn(
+                check["diagnostic_status"],
+                ("within_tolerance", "mismatch"),
+            )
+            if check["name"] in same_view_seams:
+                self.assertEqual(check["status"], "within_tolerance")
+                self.assertEqual(check["comparison_basis"], "same_view_geometry")
+            else:
+                self.assertEqual(check["status"], "provisional")
+                self.assertTrue(check["review_reasons"])
+
+        self.assertEqual(
+            self.document["sewing_validation"]["provisional_seam_count"],
+            6,
+        )
 
     def test_measurement_constraints_are_checked_against_image_geometry(self):
         measurements = {
@@ -410,9 +430,25 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.construction,
             self.references,
             measurements_mm=measurements,
+            source_types_by_view={
+                "front": "catalog_product_image",
+                "back": "synthetic_estimated",
+            },
         )
         self.assertEqual(document["measurement_validation"]["status"], "review_required")
         self.assertGreaterEqual(len(document["measurement_validation"]["checks"]), 4)
+        self.assertTrue(
+            all(
+                item["status"] == "provisional"
+                for item in document["measurement_validation"]["checks"]
+            )
+        )
+        self.assertTrue(
+            all(
+                item["diagnostic_status"] in ("within_tolerance", "mismatch")
+                for item in document["measurement_validation"]["checks"]
+            )
+        )
         self.assertTrue(
             any(
                 item["status"] == "mismatch"
@@ -493,6 +529,19 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertEqual(
             source_counts["synthetic_estimated_edge_count"],
             back_non_inferred,
+        )
+
+        seam_checks = {
+            item["name"]: item
+            for item in document["sewing_validation"]["checks"]
+        }
+        right_underarm = seam_checks["right_sleeve_underarm"]
+        self.assertEqual(right_underarm["status"], "provisional")
+        self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
+        self.assertGreater(right_underarm["relative_difference"], 0.15)
+        self.assertEqual(
+            document["sewing_validation"]["diagnostic_mismatch_count"],
+            1,
         )
 
     def test_inferred_geometry_is_disclosed(self):
