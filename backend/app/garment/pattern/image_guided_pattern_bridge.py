@@ -139,8 +139,10 @@ def _sleeve_transform(
     reconstruction: GarmentReconstruction,
     calibration: CoordinateCalibrationReport,
 ) -> tuple[PointTransform, dict[str, Any]]:
-    # PatternPanelGeometryReconstructor aligns both sleeve views into front
-    # image coordinates, so one front-view scale applies to the entire piece.
+    # Sleeve registration first maps each view with its own physical
+    # calibration, then uses a rigid transform into front-image coordinates.
+    # Applying the front matrix here therefore preserves both views' calibrated
+    # physical dimensions without a second scale or shear.
     view_name = "front"
     landmarks = reconstruction.views[view_name].geometry_landmarks
     side = "l" if geometry.piece_name == "left_sleeve" else "r"
@@ -327,6 +329,7 @@ class ImageGuidedPatternBridge:
         geometries = self.panel_reconstructor.reconstruct(
             reconstruction,
             construction,
+            calibration=calibration,
         )
         geometry_by_piece = {
             geometry.piece_name: geometry
@@ -648,6 +651,8 @@ class ImageGuidedPatternBridge:
             {
                 "piece_name": geometry.piece_name,
                 "side": geometry.alignment_diagnostics.side,
+                "method": geometry.alignment_diagnostics.method,
+                "fit_space": geometry.alignment_diagnostics.fit_space,
                 "rms_residual_px": geometry.alignment_diagnostics.rms_residual_px,
                 "max_residual_px": geometry.alignment_diagnostics.max_residual_px,
                 "largest_residual_landmark": (
@@ -706,14 +711,16 @@ class ImageGuidedPatternBridge:
             },
             "pieces": piece_documents,
             "view_alignment_diagnostics": {
-                "method": "six_point_least_squares_affine",
+                "method": "six_point_rigid_calibrated_mm",
+                "fit_space": "per_view_calibrated_mm",
                 "source_view": "back",
                 "target_view": "front",
                 "residual_units": "front_image_pixels",
                 "fit_residual_caveat": (
-                    "Residuals are measured on the same six landmarks used to fit each "
-                    "affine transform. They highlight correspondence disagreement but "
-                    "are not independent geometric or physical validation."
+                    "Each view is mapped through its own physical calibration before "
+                    "a proper rigid registration. Registration cannot add scale or shear. "
+                    "Residuals are measured on the same six correspondences used to fit "
+                    "the rigid transform, so they are not independent validation."
                 ),
                 "sleeves": alignment_summaries,
             },
