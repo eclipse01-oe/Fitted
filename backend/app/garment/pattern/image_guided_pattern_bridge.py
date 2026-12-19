@@ -300,13 +300,35 @@ class ImageGuidedPatternBridge:
         references: tuple[ViewScaleReference, ...],
         *,
         measurements_mm: dict[str, Any] | None = None,
+        source_types_by_view: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Build a physical-scale document and report every sewing-edge pair.
 
         Each view requires at least one horizontal and one vertical physical
         reference. This defines a two-axis affine transform. Repeated references
         on each axis independently validate that transform.
+
+        Source types keep photographed, catalog-reference and synthetic geometry
+        distinct in the exported edge provenance.
         """
+
+        if source_types_by_view is not None:
+            if set(source_types_by_view) != {"front", "back"}:
+                raise ValueError(
+                    "source_types_by_view must declare exactly front and back."
+                )
+            allowed_source_types = {
+                "flat_lay", "catalog_product_image", "synthetic_estimated"
+            }
+            unsupported = {
+                value for value in source_types_by_view.values()
+                if value not in allowed_source_types
+            }
+            if unsupported:
+                raise ValueError(
+                    "Unsupported image source type(s): "
+                    + ", ".join(sorted(unsupported))
+                )
 
         calibration = self.calibrator.calibrate(reconstruction, references)
         if not calibration.has_transform:
@@ -397,6 +419,36 @@ class ImageGuidedPatternBridge:
                     for name in definition.landmark_path
                     if name in landmark_confidences
                 ]
+                source_type = (
+                    source_types_by_view.get(definition.source_view)
+                    if source_types_by_view is not None
+                    else None
+                )
+                provenance_type = (
+                    "inferred"
+                    if is_inferred
+                    else (
+                        "synthetic_estimated"
+                        if source_type == "synthetic_estimated"
+                        else (
+                            "catalog_reference"
+                            if source_type == "catalog_product_image"
+                            else "observed"
+                        )
+                    )
+                )
+                confidence_is_unscored = (
+                    is_inferred or source_type == "synthetic_estimated"
+                )
+                confidence_note = (
+                    "Synthetic template coordinates are estimates, not detector "
+                    "outputs; no detector confidence is available."
+                    if source_type == "synthetic_estimated"
+                    else (
+                        "Endpoint detector confidence is not a calibrated "
+                        "probability that the complete edge geometry is correct."
+                    )
+                )
                 edge_documents.append(
                     {
                         "name": edge_name,
@@ -404,24 +456,26 @@ class ImageGuidedPatternBridge:
                         "points": [list(point) for point in physical_points],
                         "inferred": is_inferred,
                         "provenance": {
-                            "type": "inferred" if is_inferred else "observed",
+                            "type": provenance_type,
+                            "source_type": source_type,
                             "declared_geometry_source": definition.geometry_source,
                             "source_view": definition.source_view,
                             "confidence": {
                                 "score": (
                                     min(endpoint_scores)
-                                    if endpoint_scores and not is_inferred
+                                    if endpoint_scores and not confidence_is_unscored
                                     else None
                                 ),
                                 "status": (
-                                    "endpoint_landmark_confidence"
-                                    if endpoint_scores and not is_inferred
-                                    else "unscored"
+                                    "synthetic_estimate_unscored"
+                                    if source_type == "synthetic_estimated"
+                                    else (
+                                        "endpoint_landmark_confidence"
+                                        if endpoint_scores and not confidence_is_unscored
+                                        else "unscored"
+                                    )
                                 ),
-                                "note": (
-                                    "Endpoint detector confidence is not a calibrated "
-                                    "probability that the complete edge geometry is correct."
-                                ),
+                                "note": confidence_note,
                             },
                         },
                     }
@@ -740,8 +794,42 @@ class ImageGuidedPatternBridge:
             "measurement_validation": measurement_validation,
             "geometry_provenance": {
                 "observed_edge_count": sum(
-                    len(geometry.edges) - len(geometry.inferred_edges)
+                    1
                     for geometry in geometries
+                    for edge_name, _ in geometry.edges
+                    if (
+                        edge_name not in geometry.inferred_edges
+                        and (
+                            source_types_by_view is None
+                            or source_types_by_view.get(
+                                edge_definitions[edge_name].source_view
+                            ) in (None, "flat_lay")
+                        )
+                    )
+                ),
+                "catalog_reference_edge_count": sum(
+                    1
+                    for geometry in geometries
+                    for edge_name, _ in geometry.edges
+                    if (
+                        edge_name not in geometry.inferred_edges
+                        and source_types_by_view is not None
+                        and source_types_by_view.get(
+                            edge_definitions[edge_name].source_view
+                        ) == "catalog_product_image"
+                    )
+                ),
+                "synthetic_estimated_edge_count": sum(
+                    1
+                    for geometry in geometries
+                    for edge_name, _ in geometry.edges
+                    if (
+                        edge_name not in geometry.inferred_edges
+                        and source_types_by_view is not None
+                        and source_types_by_view.get(
+                            edge_definitions[edge_name].source_view
+                        ) == "synthetic_estimated"
+                    )
                 ),
                 "inferred_edge_count": inferred_edge_count,
                 "confidence_policy": (
