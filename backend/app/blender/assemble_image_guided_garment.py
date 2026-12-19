@@ -78,6 +78,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seam-length-tolerance", type=float, default=0.15)
     parser.add_argument("--subdivision-cuts", type=int, default=2)
     parser.add_argument("--no-simulate", action="store_true")
+    parser.add_argument(
+        "--confirm-pattern-review",
+        action="store_true",
+        help="Confirm that the 2D panel outlines and sewing paths were visually reviewed.",
+    )
     args = parser.parse_args(argv)
 
     if args.frames < 1:
@@ -553,6 +558,12 @@ def main() -> None:
     )
 
     pattern = read_json(pattern_path)
+    if not args.confirm_pattern_review:
+        raise ValueError(
+            "3D fitting is blocked until the 2D pattern has been visually reviewed. "
+            "Re-run with --confirm-pattern-review only after inspecting the panel "
+            "outlines and sewing paths."
+        )
     metadata = read_json(metadata_path)
     segmentation = read_json(segments_path)
     if pattern.get("schema_version") != 1 or pattern.get("units") != "mm":
@@ -805,6 +816,7 @@ def main() -> None:
     garment["pattern_geometry_review_required"] = bool(
         pattern.get("requires_visual_review", True)
     )
+    garment["pattern_review_signoff"] = "operator_confirmed"
 
     anchors = garment.vertex_groups.new(name="Shoulder_Anchors")
     if pin_indices:
@@ -880,6 +892,7 @@ def main() -> None:
         "units": "metres",
         "physical_scale_status": scale_status,
         "pattern_visual_review_required": bool(pattern.get("requires_visual_review", True)),
+        "pattern_review_signoff": "operator_confirmed",
         "body_height_cm": height_cm,
         "panel_count": len(pieces),
         "seam_count": len(seams),

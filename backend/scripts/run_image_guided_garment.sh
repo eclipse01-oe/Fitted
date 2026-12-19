@@ -12,23 +12,29 @@ BLEND_OUTPUT="${GARMENT_BLEND_OUTPUT:-image/garments/fitted/image_guided_garment
 REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garment_assembly.json}"
 FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
 GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.2}"
-SIMULATE=0
+SIMULATE=1
+CONFIRM_PATTERN_REVIEW=0
 
 usage() {
     cat <<'USAGE'
 Usage:
-  bash scripts/run_image_guided_garment.sh [--input MANIFEST.json] [--simulate|--no-simulate]
+  bash scripts/run_image_guided_garment.sh [--input MANIFEST.json] [--confirm-pattern-review] [--no-simulate]
 
 Modes:
   --input MANIFEST.json  Build the 2D pattern from the supplied front/back garment
-                         images and measurements, then assemble that generated pattern.
+                         images and measurements, then assemble and simulate it.
   (no --input)           Use PATTERN_PATH, or the checked-in calibrated test fixture.
+  --confirm-pattern-review Confirm that the prebuilt 2D pattern was visually reviewed.
+  --no-simulate           Build the placed, sewn garment without cloth relaxation.
+                         Cloth sewing and draping simulation is enabled by default.
 
 Environment:
   GARMENT_INPUT             Alternative to --input.
   GARMENT_PATTERN_OUTPUT    Generated 2D pattern JSON destination.
   GARMENT_DEBUG_OUTPUT_DIR  Image reconstruction debug-output directory.
   PATTERN_PATH              Prebuilt pattern path (only when --input is not used).
+  GARMENT_SIMULATION_FRAMES Number of cloth simulation frames (default: 24).
+  GARMENT_GRAVITY_SCALE     Gravity multiplier (default: 0.2).
 USAGE
 }
 
@@ -51,6 +57,10 @@ while (($#)); do
             SIMULATE=0
             shift
             ;;
+        --confirm-pattern-review)
+            CONFIRM_PATTERN_REVIEW=1
+            shift
+            ;;
         --help|-h)
             usage
             exit 0
@@ -62,6 +72,12 @@ while (($#)); do
             ;;
     esac
 done
+
+if [[ -n "$GARMENT_INPUT" && "$CONFIRM_PATTERN_REVIEW" -eq 1 ]]; then
+    echo "Do not approve a pattern in the same run that generates it." >&2
+    echo "Generate it first, inspect the JSON/debug images, then rerun with PATTERN_PATH and --confirm-pattern-review." >&2
+    exit 2
+fi
 
 if [[ -n "$GARMENT_INPUT" ]]; then
     if [[ -n "$PATTERN_PATH" ]]; then
@@ -96,6 +112,13 @@ if [[ ! -s "$PATTERN_PATH" ]]; then
     exit 1
 fi
 
+if [[ "$CONFIRM_PATTERN_REVIEW" -ne 1 ]]; then
+    echo "3D fitting is blocked until the generated/prebuilt 2D pattern has been visually reviewed." >&2
+    echo "Inspect the pattern JSON and debug images, then rerun with --confirm-pattern-review." >&2
+    echo "For a generated pattern, set PATTERN_PATH to the saved pattern JSON and omit --input on the review-confirmed run." >&2
+    exit 2
+fi
+
 if ! command -v blender >/dev/null 2>&1; then
     echo "Blender was not found on PATH. Run this inside the FITTED development container." >&2
     exit 1
@@ -117,13 +140,14 @@ BLENDER_ARGS=(
     --report-output "$REPORT_OUTPUT"
     --frames "$FRAMES"
     --gravity-scale "$GRAVITY_SCALE"
+    --confirm-pattern-review
 )
 
 if [[ "$SIMULATE" -eq 0 ]]; then
-    echo "==> Building the connected sewn garment without cloth relaxation"
+    echo "==> Building the placed, sewn garment without cloth relaxation"
     BLENDER_ARGS+=(--no-simulate)
 else
-    echo "==> Running experimental cloth relaxation on the connected garment ($FRAMES frames, gravity scale $GRAVITY_SCALE)"
+    echo "==> Running Blender cloth sewing and draping simulation ($FRAMES frames, gravity scale $GRAVITY_SCALE)"
 fi
 
 rm -f -- "$GARMENT_OUTPUT" "$BLEND_OUTPUT" "$REPORT_OUTPUT"
