@@ -433,6 +433,68 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertIsNone(inferred["provenance"]["confidence"]["score"])
         self.assertEqual(inferred["provenance"]["confidence"]["status"], "unscored")
 
+    def test_image_source_provenance_distinguishes_synthetic_back_edges(self):
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            source_types_by_view={
+                "front": "catalog_product_image",
+                "back": "synthetic_estimated",
+            },
+        )
+        edges = {
+            edge["name"]: edge
+            for piece in document["pieces"]
+            for edge in piece["edges"]
+        }
+
+        front_edge = edges["left_sleeve_front_underarm"]
+        self.assertEqual(
+            front_edge["provenance"]["type"],
+            "catalog_reference",
+        )
+        self.assertEqual(
+            front_edge["provenance"]["source_type"],
+            "catalog_product_image",
+        )
+
+        back_edge = edges["left_sleeve_back_underarm"]
+        self.assertEqual(
+            back_edge["provenance"]["type"],
+            "synthetic_estimated",
+        )
+        self.assertEqual(
+            back_edge["provenance"]["source_type"],
+            "synthetic_estimated",
+        )
+        self.assertIsNone(back_edge["provenance"]["confidence"]["score"])
+        self.assertEqual(
+            back_edge["provenance"]["confidence"]["status"],
+            "synthetic_estimate_unscored",
+        )
+
+        source_counts = document["geometry_provenance"]
+        front_non_inferred = sum(
+            1 for edge in edges.values()
+            if not edge["inferred"]
+            and edge["provenance"]["source_view"] == "front"
+        )
+        back_non_inferred = sum(
+            1 for edge in edges.values()
+            if not edge["inferred"]
+            and edge["provenance"]["source_view"] == "back"
+        )
+        self.assertEqual(source_counts["observed_edge_count"], 0)
+        self.assertEqual(
+            source_counts["catalog_reference_edge_count"],
+            front_non_inferred,
+        )
+        self.assertEqual(
+            source_counts["synthetic_estimated_edge_count"],
+            back_non_inferred,
+        )
+
     def test_inferred_geometry_is_disclosed(self):
         self.assertGreater(self.document["inferred_edge_count"], 0)
         self.assertTrue(self.document["requires_visual_review"])
