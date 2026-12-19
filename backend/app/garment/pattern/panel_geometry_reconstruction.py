@@ -25,7 +25,7 @@ PatternPieceKind = Literal["bodice", "sleeve"]
 
 @dataclass(frozen=True)
 class LandmarkAlignmentResidual:
-    """Residual for one back-view landmark after affine mapping into the front view."""
+    """Residual for one back-view landmark after rigid registration into the front view."""
 
     landmark_name: str
     back_source_px: Point2D
