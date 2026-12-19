@@ -711,8 +711,8 @@ class ImageGuidedPatternBridge:
             },
             "pieces": piece_documents,
             "view_alignment_diagnostics": {
-                "method": "six_point_rigid_calibrated_mm",
-                "fit_space": "per_view_calibrated_mm",
+                "method": "six_point_rigid_per_view_mm",
+                "fit_space": "per_view_mm_from_references",
                 "source_view": "back",
                 "target_view": "front",
                 "residual_units": "front_image_pixels",
