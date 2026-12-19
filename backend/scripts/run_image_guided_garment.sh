@@ -13,16 +13,18 @@ REPORT_OUTPUT="${GARMENT_REPORT_OUTPUT:-image/garments/fitted/image_guided_garme
 FRAMES="${GARMENT_SIMULATION_FRAMES:-24}"
 GRAVITY_SCALE="${GARMENT_GRAVITY_SCALE:-0.2}"
 SIMULATE=1
+CONFIRM_PATTERN_REVIEW=0
 
 usage() {
     cat <<'USAGE'
 Usage:
-  bash scripts/run_image_guided_garment.sh [--input MANIFEST.json] [--no-simulate]
+  bash scripts/run_image_guided_garment.sh [--input MANIFEST.json] [--confirm-pattern-review] [--no-simulate]
 
 Modes:
   --input MANIFEST.json  Build the 2D pattern from the supplied front/back garment
                          images and measurements, then assemble and simulate it.
   (no --input)           Use PATTERN_PATH, or the checked-in calibrated test fixture.
+  --confirm-pattern-review Confirm that the prebuilt 2D pattern was visually reviewed.
   --no-simulate           Build the placed, sewn garment without cloth relaxation.
                          Cloth sewing and draping simulation is enabled by default.
 
@@ -53,6 +55,10 @@ while (($#)); do
             ;;
         --no-simulate)
             SIMULATE=0
+            shift
+            ;;
+        --confirm-pattern-review)
+            CONFIRM_PATTERN_REVIEW=1
             shift
             ;;
         --help|-h)
@@ -100,6 +106,13 @@ if [[ ! -s "$PATTERN_PATH" ]]; then
     exit 1
 fi
 
+if [[ "$CONFIRM_PATTERN_REVIEW" -ne 1 ]]; then
+    echo "3D fitting is blocked until the generated/prebuilt 2D pattern has been visually reviewed." >&2
+    echo "Inspect the pattern JSON and debug images, then rerun with --confirm-pattern-review." >&2
+    echo "For a generated pattern, set PATTERN_PATH to the saved pattern JSON and omit --input on the review-confirmed run." >&2
+    exit 2
+fi
+
 if ! command -v blender >/dev/null 2>&1; then
     echo "Blender was not found on PATH. Run this inside the FITTED development container." >&2
     exit 1
@@ -121,6 +134,7 @@ BLENDER_ARGS=(
     --report-output "$REPORT_OUTPUT"
     --frames "$FRAMES"
     --gravity-scale "$GRAVITY_SCALE"
+    --confirm-pattern-review
 )
 
 if [[ "$SIMULATE" -eq 0 ]]; then
