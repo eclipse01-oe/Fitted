@@ -415,6 +415,60 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             6,
         )
 
+    def test_verified_flat_lay_views_and_validated_scales_allow_cross_view_checks(self):
+        references = (
+            *self.references,
+            ViewScaleReference(
+                "front", "side_seam_l_upper", "side_seam_r_upper",
+                360.0, "mm", "front second horizontal reference",
+                physical_axis="horizontal",
+            ),
+            ViewScaleReference(
+                "front", "side_seam_l_upper", "side_seam_l_mid",
+                170.0, "mm", "front second vertical reference",
+                physical_axis="vertical",
+            ),
+            ViewScaleReference(
+                "back", "side_seam_l_upper", "side_seam_r_upper",
+                360.0, "mm", "back second horizontal reference",
+                physical_axis="horizontal",
+            ),
+            ViewScaleReference(
+                "back", "side_seam_l_upper", "side_seam_l_mid",
+                170.0, "mm", "back second vertical reference",
+                physical_axis="vertical",
+            ),
+        )
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            references,
+            source_types_by_view={
+                "front": "flat_lay",
+                "back": "flat_lay",
+            },
+        )
+        self.assertEqual(document["physical_scale"]["status"], "calibrated")
+        cross_view_checks = [
+            item for item in document["sewing_validation"]["checks"]
+            if item["comparison_basis"] == "cross_view_physical_estimate"
+        ]
+        self.assertEqual(len(cross_view_checks), 6)
+        self.assertTrue(
+            all(item["status"] in ("within_tolerance", "mismatch")
+                for item in cross_view_checks)
+        )
+        self.assertFalse(
+            any(item["status"] == "provisional" for item in cross_view_checks)
+        )
+        self.assertEqual(
+            next(
+                item for item in cross_view_checks
+                if item["name"] == "right_sleeve_underarm"
+            )["status"],
+            "mismatch",
+        )
+
     def test_measurement_constraints_are_checked_against_image_geometry(self):
         measurements = {
             name: {"value_mm": 1000.0}
@@ -451,7 +505,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         )
         self.assertTrue(
             any(
-                item["status"] == "mismatch"
+                item["diagnostic_status"] == "mismatch"
                 for item in document["measurement_validation"]["checks"]
             )
         )
