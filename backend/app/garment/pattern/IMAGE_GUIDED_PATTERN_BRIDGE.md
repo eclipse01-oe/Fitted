@@ -106,11 +106,25 @@ independently validated physical pattern.
 ## Sewing checks and limitations
 
 The export reports physical lengths for every configured sewing-edge pair.
-A pair passes when its relative length difference is within the configured
-15% tolerance. The export records this as length compatibility only and never
-sets sewing readiness to true. It does not prove that an inferred curve has
-the correct shape or that 3D placement or cloth simulation is ready. Inferred
-edges remain identified and visual review is required.
+It retains the numerical comparison as `diagnostic_status` (within tolerance
+or mismatch), while `status` describes whether the comparison is admissible
+as evidence. Cross-view comparisons are provisional unless both inputs are
+verified `flat_lay` photographs and each view has independently validated
+physical calibration. A provisional comparison still reports its two lengths
+and numerical difference, but it is not promoted to a physical pass or failure.
+Same-view edge comparisons remain useful for checking geometry constructed
+within one image coordinate system.
+
+Measurement checks from catalog or synthetic inputs are also provisional.
+Sleeve length is compared using a straight shoulder-to-cuff-centre chord and
+remains provisional until the manifest declares that the supplied sleeve
+measurement uses the same path. The export never changes the source geometry
+to force these diagnostics to pass.
+
+Length compatibility alone never sets sewing readiness to true. It does not
+prove that an inferred curve has the correct shape or that 3D placement or
+cloth simulation is ready. Inferred edges remain identified and visual review
+is required.
 
 The current image-guided document is a 2D pattern representation. It is not
 yet an input to the separate simulated men's XL assembler, and it does not
