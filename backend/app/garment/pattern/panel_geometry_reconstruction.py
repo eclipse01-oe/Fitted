@@ -639,8 +639,8 @@ class PatternPanelGeometryReconstructor:
 
             source_fit = source_pixels @ back_matrix_array.T
             target_fit = target_pixels @ front_matrix_array.T
-            method = "six_point_rigid_calibrated_mm"
-            fit_space = "per_view_calibrated_mm"
+            method = "six_point_rigid_per_view_mm"
+            fit_space = "per_view_mm_from_references"
             transform_back_to_front = (
                 back_matrix_array,
                 front_matrix_array,
