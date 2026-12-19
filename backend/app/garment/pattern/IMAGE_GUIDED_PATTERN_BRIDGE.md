@@ -7,7 +7,14 @@ remains diagnostic-only.
 
 The image-guided bridge reconstructs four shirt panels from front/back views,
 then maps their image geometry into millimetres using a per-view 2D affine
-transform.
+calibration. Sleeve views are registered only after both views have been
+calibrated: a six-landmark rigid transform supplies rotation and translation,
+without adding another scale or shear. The back sleeve therefore retains its
+own calibrated physical dimensions when placed in the shared front-view frame.
+
+The closed sleeve outline may average front/back paths to obtain a constructible
+boundary. Named sewing edges remain independently reconstructed from their
+source views, so local front/back differences remain visible to seam validation.
 
 ## Why calibration is affine
 
