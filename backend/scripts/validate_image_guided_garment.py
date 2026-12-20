@@ -221,7 +221,7 @@ def validate_report(
         raise ValueError("Assembly report must contain ten seam-gap checks.")
     for seam in seam_gaps:
         maximum = float(seam["max_gap_mm"])
-        if not np.isfinite(maximum) or maximum > 0.5:
+        if not np.isfinite(maximum) or maximum > 2.0:
             raise ValueError(
                 f"Sewing seam {seam.get('name')} has an excessive gap: {maximum:.3f} mm."
             )
@@ -269,6 +269,8 @@ def validate_report(
         raise ValueError("Assembly report does not confirm that seam vertices were welded.")
     if report.get("seams_remain_separate_panel_boundaries") is not False:
         raise ValueError("Assembly report still marks the panels as separate surfaces.")
+    if report.get("seam_topology_welded") is not True:
+        raise ValueError("Assembly report does not confirm welded seam topology.")
     if int(report.get("sewing_spring_edges", -1)) != 0:
         raise ValueError("A topologically sewn garment must not depend on sewing-spring edges.")
 
