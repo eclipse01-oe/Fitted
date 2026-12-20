@@ -693,6 +693,12 @@ def normalize_measurement_geometry(
         "maximum_automatic_adjustment_ratio": _MAX_NORMALIZATION_RATIO,
         "adjustments": adjustments,
         "skipped_constraints": skipped,
+        "inference_policy": {
+            "existing_profile_inferred_edges_are_adjusted_at_their_anchors": True,
+            "unmeasured_hidden_edge_shapes_remain_profile_construction_estimates": True,
+            "missing_required_landmarks_are_not_fabricated": True,
+            "missing_required_landmarks_block_reconstruction": True,
+        },
         "notes": [
             "flat_chest_width and body_length are applied by per-view affine calibration before local geometry normalization.",
             "shoulder_width is enforced symmetrically about the detected shoulder midpoint while the underarm span remains fixed.",
