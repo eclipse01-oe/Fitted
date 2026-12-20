@@ -12,7 +12,6 @@ from typing import Any
 Point = tuple[float, float]
 _ZERO: Point = (0.0, 0.0)
 _MAX_NORMALIZATION_RATIO = 0.35
-_SLEEVE_OUTLINE_SAMPLES = 24
 
 
 def _point(value: Any) -> Point:
@@ -59,13 +58,6 @@ def _measurement(
     if not isfinite(value) or value <= 0:
         raise ValueError(f"Measurement '{name}' must be positive and finite.")
     return value, source, confidence
-
-
-def _polyline_length(points: tuple[Point, ...] | list[Point]) -> float:
-    return sum(
-        _distance(start, end)
-        for start, end in zip(points, points[1:])
-    )
 
 
 def _warp_path_endpoints(
@@ -134,61 +126,6 @@ def _warp_closed_outline(
     return [_warp_point(point, anchors) for point in points]
 
 
-def _resample_path(points: list[Point], sample_count: int) -> list[Point]:
-    if len(points) < 2:
-        raise ValueError("Cannot resample a path with fewer than two points.")
-    lengths = [
-        _distance(start, end)
-        for start, end in zip(points, points[1:])
-    ]
-    total = sum(lengths)
-    if total <= 1e-9:
-        raise ValueError("Cannot resample a zero-length path.")
-    cumulative = [0.0]
-    for length in lengths:
-        cumulative.append(cumulative[-1] + length)
-
-    result: list[Point] = []
-    for sample_index in range(sample_count):
-        target = total * sample_index / (sample_count - 1)
-        segment_index = min(
-            next(
-                (index for index, end in enumerate(cumulative[1:])
-                 if end >= target),
-                len(lengths) - 1,
-            ),
-            len(lengths) - 1,
-        )
-        segment_length = lengths[segment_index]
-        ratio = (
-            0.0 if segment_length <= 1e-9
-            else (target - cumulative[segment_index]) / segment_length
-        )
-        start, end = points[segment_index], points[segment_index + 1]
-        result.append((
-            start[0] + ratio * (end[0] - start[0]),
-            start[1] + ratio * (end[1] - start[1]),
-        ))
-    return result
-
-
-def _average_paths(
-    first: list[Point],
-    second: list[Point],
-    start: Point,
-    end: Point,
-) -> list[Point]:
-    a = _resample_path(first, _SLEEVE_OUTLINE_SAMPLES)
-    b = _resample_path(second, _SLEEVE_OUTLINE_SAMPLES)
-    averaged = [
-        ((p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0)
-        for p, q in zip(a, b)
-    ]
-    averaged[0] = start
-    averaged[-1] = end
-    return averaged
-
-
 def _edge_points(
     piece: dict[str, Any],
     edge_name: str,
@@ -251,68 +188,111 @@ def _record_adjustment(
     })
 
 
-def _rebuild_sleeve_outline(
+def _deform_sleeve_outline(
     piece: dict[str, Any],
-    transformed_edges: dict[str, tuple[Point, ...]],
     piece_name: str,
 ) -> None:
-    def get(view: str, part: str) -> list[Point]:
-        name = f"{piece_name}_{view}_{part}"
-        if name not in transformed_edges:
-            raise ValueError(f"Cannot rebuild '{piece_name}': missing edge '{name}'.")
-        return list(transformed_edges[name])
+    """Move the existing preview boundary with averaged source-view anchor deltas.
 
-    front_cap = get("front", "cap")
-    back_cap = get("back", "cap")
-    front_outline = get("front", "outline")
-    back_outline = get("back", "outline")
-    front_cuff = get("front", "cuff")
-    back_cuff = list(reversed(get("back", "cuff")))
-    front_underarm = get("front", "underarm")
-    back_underarm = list(reversed(get("back", "underarm")))
+    Keeping the original polygon vertices and applying a continuous local field
+    preserves its topology. Rebuilding from separately sampled front/back
+    curves can introduce crossings when the two source outlines disagree.
+    """
+    observed_edges = piece["observed_geometry"]["edges"]
+    current_edges = {
+        edge["name"]: [_point(point) for point in edge["points"]]
+        for edge in piece["edges"]
+    }
 
-    armpit_start = (
-        (front_cap[0][0] + back_cap[0][0]) / 2.0,
-        (front_cap[0][1] + back_cap[0][1]) / 2.0,
+    def oriented(
+        edge_map: dict[str, Any],
+        view_name: str,
+        edge_part: str,
+    ) -> list[Point]:
+        name = f"{piece_name}_{view_name}_{edge_part}"
+        values = edge_map.get(name)
+        if values is None:
+            raise ValueError(
+                f"Cannot deform '{piece_name}' preview: missing edge '{name}'."
+            )
+        points = [_point(point) for point in values]
+        if view_name == "back" and edge_part in {"cuff", "underarm"}:
+            points.reverse()
+        return points
+
+    original_front_cap = oriented(observed_edges, "front", "cap")
+    original_back_cap = oriented(observed_edges, "back", "cap")
+    current_front_cap = oriented(current_edges, "front", "cap")
+    current_back_cap = oriented(current_edges, "back", "cap")
+
+    original_front_cuff = oriented(observed_edges, "front", "cuff")
+    original_back_cuff = oriented(observed_edges, "back", "cuff")
+    current_front_cuff = oriented(current_edges, "front", "cuff")
+    current_back_cuff = oriented(current_edges, "back", "cuff")
+
+    original_shoulder = (
+        (original_front_cap[-1][0] + original_back_cap[-1][0]) / 2.0,
+        (original_front_cap[-1][1] + original_back_cap[-1][1]) / 2.0,
     )
-    shoulder = (
-        (front_cap[-1][0] + back_cap[-1][0]) / 2.0,
-        (front_cap[-1][1] + back_cap[-1][1]) / 2.0,
+    current_shoulder = (
+        (current_front_cap[-1][0] + current_back_cap[-1][0]) / 2.0,
+        (current_front_cap[-1][1] + current_back_cap[-1][1]) / 2.0,
     )
-    cuff_front = (
-        (front_cuff[0][0] + front_cuff[-1][0]) / 2.0,
-        (front_cuff[0][1] + front_cuff[-1][1]) / 2.0,
+    original_cuff_outer = (
+        (original_front_cuff[0][0] + original_back_cuff[0][0]) / 2.0,
+        (original_front_cuff[0][1] + original_back_cuff[0][1]) / 2.0,
     )
-    cuff_back = (
-        (back_cuff[0][0] + back_cuff[-1][0]) / 2.0,
-        (back_cuff[0][1] + back_cuff[-1][1]) / 2.0,
+    current_cuff_outer = (
+        (current_front_cuff[0][0] + current_back_cuff[0][0]) / 2.0,
+        (current_front_cuff[0][1] + current_back_cuff[0][1]) / 2.0,
     )
-    cuff = (
-        (cuff_front[0] + cuff_back[0]) / 2.0,
-        (cuff_front[1] + cuff_back[1]) / 2.0,
+    original_cuff_inner = (
+        (original_front_cuff[-1][0] + original_back_cuff[-1][0]) / 2.0,
+        (original_front_cuff[-1][1] + original_back_cuff[-1][1]) / 2.0,
     )
-    inner_front = front_cuff[-1]
-    inner_back = back_cuff[-1]
-    cuff_inner = (
-        (inner_front[0] + inner_back[0]) / 2.0,
-        (inner_front[1] + inner_back[1]) / 2.0,
+    current_cuff_inner = (
+        (current_front_cuff[-1][0] + current_back_cuff[-1][0]) / 2.0,
+        (current_front_cuff[-1][1] + current_back_cuff[-1][1]) / 2.0,
     )
 
-    cap = _average_paths(front_cap, back_cap, armpit_start, shoulder)
-    outer = _average_paths(front_outline, back_outline, shoulder, cuff)
-    cuff_path = _average_paths(front_cuff, back_cuff, cuff, cuff_inner)
-    underarm = _average_paths(
-        front_underarm,
-        back_underarm,
-        armpit_start,
-        cuff_inner,
+    anchors = [
+        (
+            original_shoulder,
+            _subtract(current_shoulder, original_shoulder),
+        ),
+        (
+            original_cuff_outer,
+            _subtract(current_cuff_outer, original_cuff_outer),
+        ),
+        (
+            original_cuff_inner,
+            _subtract(current_cuff_inner, original_cuff_inner),
+        ),
+    ]
+    if all(_distance(delta, _ZERO) <= 1e-7 for _, delta in anchors):
+        return
+
+    cuff_midpoint = (
+        (original_cuff_outer[0] + original_cuff_inner[0]) / 2.0,
+        (original_cuff_outer[1] + original_cuff_inner[1]) / 2.0,
     )
-
-    joined = cap + outer[1:] + cuff_path[1:] + list(reversed(underarm))[1:]
-    if len(joined) > 1 and _distance(joined[-1], joined[0]) <= 1e-5:
-        joined.pop()
-    piece["outline"] = [list(point) for point in joined]
-
+    sleeve_length = _distance(original_shoulder, cuff_midpoint)
+    if sleeve_length <= 1e-6:
+        raise ValueError(
+            f"Cannot deform '{piece_name}' preview: shoulder and cuff are coincident."
+        )
+    support_radius = sleeve_length * 0.35
+    weighted_anchors = [
+        (origin, displacement, support_radius)
+        for origin, displacement in anchors
+    ]
+    observed_outline = [
+        _point(point) for point in piece["observed_geometry"]["outline"]
+    ]
+    piece["outline"] = [
+        list(point)
+        for point in _warp_closed_outline(observed_outline, weighted_anchors)
+    ]
 
 def normalize_measurement_geometry(
     *,
@@ -658,29 +638,12 @@ def normalize_measurement_geometry(
                         name: list(point) for name, point in landmarks.items()
                     }
 
-            # The sleeve preview outline is rebuilt from the normalized front
-            # and back edge paths so the cutting outline cannot remain stale.
-            if (
-                f"{piece_name}_front_cap" in transformed_edges
-                and f"{piece_name}_back_cap" in transformed_edges
-            ):
-                _rebuild_sleeve_outline(
-                    sleeve_piece,
-                    transformed_edges,
-                    piece_name,
-                )
-
-    # A shoulder-only correction also changes the sleeve cap/outline endpoints.
-    # Rebuild the preview in that case even when sleeve_length was not supplied.
-    if shoulder_deltas_by_view and sleeve_measurement is None:
-        for piece_name in ("left_sleeve", "right_sleeve"):
-            sleeve_piece = piece_by_name.get(piece_name)
-            if sleeve_piece is not None:
-                _rebuild_sleeve_outline(
-                    sleeve_piece,
-                    transformed_edges,
-                    piece_name,
-                )
+    # Deform the existing preview boundary only when its source-view anchors
+    # actually moved. This retains the original polygon topology.
+    for piece_name in ("left_sleeve", "right_sleeve"):
+        sleeve_piece = piece_by_name.get(piece_name)
+        if sleeve_piece is not None:
+            _deform_sleeve_outline(sleeve_piece, piece_name)
 
     return {
         "method": "measurement_constrained_local_geometry_v1",
