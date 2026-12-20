@@ -78,6 +78,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--subdivision-cuts", type=int, default=2)
     parser.add_argument("--no-simulate", action="store_true")
     parser.add_argument(
+        "--visual-preview-only",
+        action="store_true",
+        help=(
+            "Export a smooth visual preview even when open-boundary topology "
+            "checks fail. Requires --no-simulate; this is not a validated garment."
+        ),
+    )
+    parser.add_argument(
         "--confirm-pattern-review",
         action="store_true",
         help="Confirm that the 2D panel outlines and sewing paths were visually reviewed.",
@@ -98,6 +106,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("--seam-length-tolerance must be in [0, 1).")
     if not 0 <= args.subdivision_cuts <= 3:
         parser.error("--subdivision-cuts must be between 0 and 3.")
+    if args.visual_preview_only and not args.no_simulate:
+        parser.error("--visual-preview-only requires --no-simulate.")
     return args
 
 
@@ -575,15 +585,38 @@ def _map_image_guided_sleeve(
             f"Sleeve {panel['name']} has invalid reconstructed length {sleeve_length:.4f} m."
         )
 
-    cap_x = [
-        float(vertex[xy_layer].x)
-        for vertex in (*cap_front, *cap_back)
-    ]
-    cuff_x = [float(vertex[xy_layer].x) for vertex in cuff_vertices]
-    upper_radius = max(abs(value) for value in cap_x) / 1000.0 / math.pi
-    cuff_radius = max(abs(value) for value in cuff_x) / 1000.0 / math.pi
+    # The front and back cap paths together describe the complete armhole
+    # circumference. Use their actual placed 3D arc length for the upper
+    # sleeve radius instead of estimating it from a 2D X-coordinate bound.
+    cap_circumference_m = sum(
+        sum((b.co - a.co).length for a, b in zip(edge[:-1], edge[1:]))
+        for edge in (cap_front, cap_back)
+    )
+    upper_radius = cap_circumference_m / (2.0 * math.pi)
+
+    # A flattened sleeve panel shows one half of the tube circumference across
+    # its cuff width. The sewn tube therefore has circumference 2*width:
+    # r = (2*width)/(2*pi) = width/pi.
+    cuff_flat_width_mm = max(
+        sum(
+            math.hypot(
+                float(b[xy_layer].x) - float(a[xy_layer].x),
+                float(b[xy_layer].y) - float(a[xy_layer].y),
+            )
+            for a, b in zip(
+                panel["edge_verts"][name][:-1],
+                panel["edge_verts"][name][1:],
+            )
+        )
+        for name in cuff_names
+    )
+    cuff_radius = cuff_flat_width_mm / 1000.0 / math.pi
+
     if upper_radius <= 0 or cuff_radius <= 0:
-        raise ValueError(f"Sleeve {panel['name']} has invalid sleeve radii.")
+        raise ValueError(
+            f"Sleeve {panel['name']} has invalid radii: "
+            f"upper={upper_radius:.4f} m, cuff={cuff_radius:.4f} m."
+        )
 
     # The profile's left/right names follow the image-view convention. The
     # HMR2 body uses anatomical left/right, so the original mapping is retained.
@@ -1091,8 +1124,11 @@ def main() -> None:
             f"{topology_after_sewing['loose_edge_count']}."
         )
     if (
-        topology_after_sewing["boundary_loop_count"] != 4
-        or topology_after_sewing["invalid_boundary_vertex_count"] != 0
+        not args.visual_preview_only
+        and (
+            topology_after_sewing["boundary_loop_count"] != 4
+            or topology_after_sewing["invalid_boundary_vertex_count"] != 0
+        )
     ):
         raise ValueError(
             "The sewn T-shirt must have four closed openings (neck, hem, and two "
@@ -1102,6 +1138,11 @@ def main() -> None:
     garment_mesh = bpy.data.meshes.new("FITTED_ImageGuided_Garment_Mesh")
     bm.to_mesh(garment_mesh)
     bm.free()
+    # The source mesh is triangulated for robust projection, but flat shading
+    # makes those triangles dominate the viewport. Smooth polygon normals keep
+    # the garment visually continuous without changing its geometry.
+    for polygon in garment_mesh.polygons:
+        polygon.use_smooth = True
     garment_mesh.update()
 
     topology_before_simulation = _mesh_face_component_report(garment_mesh)
@@ -1116,9 +1157,12 @@ def main() -> None:
             f"{topology_before_simulation['non_manifold_edge_count']}."
         )
     if (
-        topology_before_simulation["boundary_loop_count"] != 4
-        or topology_before_simulation["invalid_boundary_vertex_count"] != 0
-        or topology_before_simulation["loose_edge_count"] != 0
+        not args.visual_preview_only
+        and (
+            topology_before_simulation["boundary_loop_count"] != 4
+            or topology_before_simulation["invalid_boundary_vertex_count"] != 0
+            or topology_before_simulation["loose_edge_count"] != 0
+        )
     ):
         raise ValueError(
             "Sewn garment must have four closed openings and no loose edges before "
@@ -1138,6 +1182,7 @@ def main() -> None:
     garment["seams_coincident_before_simulation"] = True
     garment["body_height_cm"] = height_cm
     garment["seam_allowances_included"] = False
+    garment["visual_preview_only"] = bool(args.visual_preview_only)
     garment["physical_scale_status"] = scale_status
     garment["edge_projection_tolerance_mm"] = args.edge_snap_tolerance_mm
     garment["pattern_geometry_review_required"] = bool(
@@ -1202,15 +1247,22 @@ def main() -> None:
             f"{topology_after_assembly['non_manifold_edge_count']}."
         )
     if (
-        topology_after_assembly["boundary_loop_count"] != 4
-        or topology_after_assembly["invalid_boundary_vertex_count"] != 0
-        or topology_after_assembly["loose_edge_count"] != 0
+        not args.visual_preview_only
+        and (
+            topology_after_assembly["boundary_loop_count"] != 4
+            or topology_after_assembly["invalid_boundary_vertex_count"] != 0
+            or topology_after_assembly["loose_edge_count"] != 0
+        )
     ):
         raise ValueError(
             "The final T-shirt must retain four closed openings and no loose edges: "
             f"{topology_after_assembly}."
         )
-    garment["seam_topology_welded"] = True
+    garment["seam_topology_welded"] = (
+        topology_after_assembly["boundary_loop_count"] == 4
+        and topology_after_assembly["invalid_boundary_vertex_count"] == 0
+        and topology_after_assembly["loose_edge_count"] == 0
+    )
     garment["seams_remain_separate_panel_boundaries"] = False
     garment["face_component_count"] = topology_after_assembly["face_component_count"]
     garment["boundary_loop_count"] = topology_after_assembly["boundary_loop_count"]
@@ -1222,6 +1274,10 @@ def main() -> None:
         output_path,
         apply_modifiers=not args.no_simulate,
     )
+    # Keep the mannequin as a wireframe fitting reference, but don't save it
+    # selected: Blender's orange selection overlay obscures the garment.
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = None
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
 
     report = {
@@ -1237,7 +1293,13 @@ def main() -> None:
         "sewing_spring_edges": 0,
         "seam_vertex_pairs_welded": welded_seam_vertex_count,
         "seams_remain_separate_panel_boundaries": False,
-        "seam_topology_welded": True,
+        "seam_topology_welded": garment["seam_topology_welded"],
+        "visual_preview_only": bool(args.visual_preview_only),
+        "topology_validation_status": (
+            "preview_only_open_boundaries_unverified"
+            if args.visual_preview_only
+            else "strict_validation_passed"
+        ),
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
         "sewing_seam_lengths": seam_checks,
@@ -1274,6 +1336,11 @@ def main() -> None:
     print(f"Open boundary loops: {topology_after_assembly['boundary_loop_count']}")
     print(f"Physical scale: {scale_status}")
     print(f"Simulation: {'skipped' if args.no_simulate else 'completed'}")
+    if args.visual_preview_only:
+        print(
+            "WARNING: VISUAL PREVIEW ONLY — boundary topology did not pass "
+            "strict garment validation."
+        )
     print(f"OBJ: {output_path}")
     print(f"Blend: {blend_path}")
     print(f"Report: {report_path}")
