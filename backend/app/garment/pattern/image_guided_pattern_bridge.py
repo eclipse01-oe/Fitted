@@ -9,6 +9,7 @@ and reported before the document is marked ready for downstream assembly.
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from math import hypot, isfinite
 from pathlib import Path
 from typing import Any, Callable
@@ -23,6 +24,7 @@ from .panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternPieceGeometry,
 )
+from .measurement_geometry_normalization import normalize_measurement_geometry
 from .reconstruction_types import GarmentReconstruction, Point2D
 
 
@@ -491,12 +493,38 @@ class ImageGuidedPatternBridge:
                 "inferred_edges": list(geometry.inferred_edges),
                 "scale_source_view": normalization["source_view"],
                 "normalization": normalization,
+                "landmarks_mm": {
+                    name: list(point)
+                    for name, point in transformed_landmarks_by_piece[geometry.piece_name].items()
+                },
             }
             if geometry.alignment_diagnostics is not None:
                 piece_document["view_alignment"] = (
                     geometry.alignment_diagnostics.to_document()
                 )
             piece_documents.append(piece_document)
+
+        observed_landmarks_by_piece = deepcopy(transformed_landmarks_by_piece)
+        measurement_normalization = normalize_measurement_geometry(
+            piece_documents=piece_documents,
+            transformed_edges=transformed_edges,
+            transformed_landmarks_by_piece=transformed_landmarks_by_piece,
+            edge_definitions=edge_definitions,
+            measurements_mm=measurements_mm,
+        )
+        unit_to_mm = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
+        measurement_normalization["scale_reference_constraints"] = [
+            {
+                "view": reference.view,
+                "axis": reference.physical_axis,
+                "label": reference.label,
+                "physical_length_mm": (
+                    reference.physical_length * unit_to_mm[reference.unit]
+                ),
+                "application": "per_view_affine_scale",
+            }
+            for reference in references
+        ]
 
         seam_documents = []
         seam_checks = []
@@ -641,14 +669,25 @@ class ImageGuidedPatternBridge:
             observed_mm: float,
             feature_name: str,
             source_view_name: str,
+            *,
+            raw_observed_mm: float | None = None,
         ) -> None:
             expected_mm = _measurement_value_mm(measurements_mm, measurement_name)
             if expected_mm is None:
                 return
-            relative_difference = abs(observed_mm - expected_mm) / expected_mm
+            raw_value = observed_mm if raw_observed_mm is None else raw_observed_mm
+            relative_difference = abs(raw_value - expected_mm) / expected_mm
+            normalized_relative_difference = (
+                abs(observed_mm - expected_mm) / expected_mm
+            )
             diagnostic_status = (
                 "within_tolerance"
                 if relative_difference <= self.measurement_tolerance
+                else "mismatch"
+            )
+            normalized_diagnostic_status = (
+                "within_tolerance"
+                if normalized_relative_difference <= self.measurement_tolerance
                 else "mismatch"
             )
             source_type = (
@@ -666,16 +705,26 @@ class ImageGuidedPatternBridge:
                 review_reasons.append(
                     "The manifest does not specify whether sleeve_length was "
                     "measured as a straight shoulder-to-cuff chord or along a "
-                    "seam/centreline; the current comparison uses the straight chord."
+                    "seam/centreline; normalization uses the existing straight-chord definition."
+                )
+            if abs(observed_mm - raw_value) > 1e-6:
+                review_reasons.append(
+                    "The image-derived geometry was locally adjusted to satisfy this "
+                    "measurement. Review the normalized panel and adjoining seam paths."
                 )
             measurement_checks.append({
                 "name": feature_name,
                 "measurement_name": measurement_name,
                 "measured_mm": expected_mm,
-                "observed_mm": observed_mm,
+                "observed_mm": raw_value,
+                "normalized_mm": observed_mm,
+                "adjustment_mm": observed_mm - raw_value,
                 "relative_difference": relative_difference,
+                "normalized_relative_difference": normalized_relative_difference,
                 "status": "provisional" if review_reasons else diagnostic_status,
                 "diagnostic_status": diagnostic_status,
+                "normalized_diagnostic_status": normalized_diagnostic_status,
+                "normalization_applied": abs(observed_mm - raw_value) > 1e-6,
                 "source_view": source_view_name,
                 "source_type": source_type,
                 "review_reasons": review_reasons,
@@ -695,11 +744,17 @@ class ImageGuidedPatternBridge:
         ):
             points = transformed_landmarks_by_piece.get(piece_name, {})
             if "shoulder_l" in points and "shoulder_r" in points:
+                raw_points = observed_landmarks_by_piece.get(piece_name, {})
                 add_measurement_check(
                     "shoulder_width",
                     _distance(points["shoulder_l"], points["shoulder_r"]),
                     f"{view_name}_shoulder_width",
                     view_name,
+                    raw_observed_mm=(
+                        _distance(raw_points["shoulder_l"], raw_points["shoulder_r"])
+                        if "shoulder_l" in raw_points and "shoulder_r" in raw_points
+                        else None
+                    ),
                 )
             collar_name = (
                 "collar_center_outer"
@@ -712,18 +767,35 @@ class ImageGuidedPatternBridge:
                 else collar_name
             )
             if length_origin in points and "hem_center" in points:
+                raw_points = observed_landmarks_by_piece.get(piece_name, {})
+                raw_origin = (
+                    "high_point_shoulder_center"
+                    if "high_point_shoulder_center" in raw_points
+                    else collar_name
+                )
                 add_measurement_check(
                     "body_length",
                     _distance(points[length_origin], points["hem_center"]),
                     f"{view_name}_body_length",
                     view_name,
+                    raw_observed_mm=(
+                        _distance(raw_points[raw_origin], raw_points["hem_center"])
+                        if raw_origin in raw_points and "hem_center" in raw_points
+                        else None
+                    ),
                 )
             if "armpit_l" in points and "armpit_r" in points:
+                raw_points = observed_landmarks_by_piece.get(piece_name, {})
                 add_measurement_check(
                     "flat_chest_width",
                     _distance(points["armpit_l"], points["armpit_r"]),
                     f"{view_name}_underarm_width",
                     view_name,
+                    raw_observed_mm=(
+                        _distance(raw_points["armpit_l"], raw_points["armpit_r"])
+                        if "armpit_l" in raw_points and "armpit_r" in raw_points
+                        else None
+                    ),
                 )
 
         for side, piece_name in (
@@ -741,11 +813,25 @@ class ImageGuidedPatternBridge:
                     (points[cuff_name][0] + points[cuff_inner_name][0]) / 2.0,
                     (points[cuff_name][1] + points[cuff_inner_name][1]) / 2.0,
                 )
+                raw_points = observed_landmarks_by_piece.get(piece_name, {})
+                raw_cuff_center = (
+                    (
+                        raw_points[cuff_name][0] + raw_points[cuff_inner_name][0]
+                    ) / 2.0,
+                    (
+                        raw_points[cuff_name][1] + raw_points[cuff_inner_name][1]
+                    ) / 2.0,
+                ) if cuff_name in raw_points and cuff_inner_name in raw_points else None
                 add_measurement_check(
                     "sleeve_length",
                     _distance(points[shoulder_name], cuff_center),
                     f"{side}_shoulder_to_cuff_chord",
                     "front",
+                    raw_observed_mm=(
+                        _distance(raw_points[shoulder_name], raw_cuff_center)
+                        if shoulder_name in raw_points and raw_cuff_center is not None
+                        else None
+                    ),
                 )
 
         required_measurement_names = {"flat_chest_width", "body_length"}
@@ -799,6 +885,14 @@ class ImageGuidedPatternBridge:
                 item["diagnostic_status"] == "mismatch"
                 for item in measurement_checks
             ),
+            "normalized_diagnostic_mismatch_count": sum(
+                item["normalized_diagnostic_status"] == "mismatch"
+                for item in measurement_checks
+            ),
+            "normalization_adjustment_count": sum(
+                item["normalization_applied"]
+                for item in measurement_checks
+            ),
             "all_checked_dimensions_compatible": (
                 measurement_status == "passed"
             ),
@@ -807,12 +901,12 @@ class ImageGuidedPatternBridge:
             "geometry_check_counts": check_counts,
             "checks": measurement_checks,
             "note": (
-                "Flat chest width is checked against the detected underarm span; "
-                "body length is measured from the derived high-point-shoulder centre "
-                "to the hem; sleeve length is checked as the shoulder-to-cuff straight-line "
-                "chord. Non-flat-lay image comparisons are provisional. The sleeve "
-                "measurement remains provisional until its measurement path is declared. "
-                "These checks are not a substitute for a verified pattern measurement."
+                "Flat chest width and body length establish each view's affine scale. "
+                "Shoulder width and sleeve length drive bounded local geometry normalization. "
+                "Each check retains the pre-adjustment observed value, normalized value and "
+                "remaining difference. Sleeve length currently uses a straight shoulder-to-cuff "
+                "centre chord because the input contract does not yet declare a measurement path. "
+                "Non-flat-lay comparisons and any adjusted geometry remain provisional."
             ),
         }
 
@@ -910,6 +1004,7 @@ class ImageGuidedPatternBridge:
                 "checks": seam_checks,
             },
             "measurement_validation": measurement_validation,
+            "measurement_normalization": measurement_normalization,
             "geometry_provenance": {
                 "observed_edge_count": sum(
                     1
@@ -962,6 +1057,8 @@ class ImageGuidedPatternBridge:
                 or not all_seams_compatible
                 or not calibration.is_calibrated
                 or measurement_status != "passed"
+                or bool(measurement_normalization["adjustments"])
+                or bool(measurement_normalization["skipped_constraints"])
             ),
         }
 
