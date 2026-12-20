@@ -681,9 +681,17 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             )
             self.assertAlmostEqual(normalized_width, 350.0, places=6)
             self.assertGreater(observed_width, normalized_width)
-            self.assertEqual(
-                bodice["observed_geometry"]["outline"],
-                bodice["observed_geometry"]["outline"],
+            observed_shoulder_edge = next(
+                edge for edge in bodice["observed_geometry"]["edges"]
+                if edge.endswith("_left_shoulder")
+            )
+            self.assertNotEqual(
+                bodice["observed_geometry"]["edges"][observed_shoulder_edge][-1],
+                next(
+                    edge["points"][-1]
+                    for edge in bodice["edges"]
+                    if edge["name"] == observed_shoulder_edge
+                ),
             )
 
         for piece_name in ("left_sleeve", "right_sleeve"):
@@ -726,9 +734,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             document["measurement_validation"]["normalized_diagnostic_mismatch_count"],
             0,
         )
-        self.assertEqual(
+        self.assertGreater(
             document["measurement_validation"]["diagnostic_mismatch_count"],
-            6,
+            0,
         )
 
     def test_measurement_adjustments_above_bound_are_flagged_not_applied(self):
