@@ -350,8 +350,17 @@ def _build_projected_panel(
             if edge.get("role") == "underarm_seam"
             and edge["name"].endswith("_back_underarm")
         )
-        front_path = projected.edge_points[front_underarm["name"]]
-        back_path = projected.edge_points[back_underarm["name"]]
+        shared_count = max(
+            24,
+            len(projected.edge_points[front_underarm["name"]]),
+            len(projected.edge_points[back_underarm["name"]]),
+        )
+        front_path = resample_polyline(
+            projected.edge_points[front_underarm["name"]], shared_count
+        )
+        back_path = resample_polyline(
+            projected.edge_points[back_underarm["name"]], shared_count
+        )
         direct_max = max(
             math.hypot(a[0] - b[0], a[1] - b[1])
             for a, b in zip(front_path, back_path)
