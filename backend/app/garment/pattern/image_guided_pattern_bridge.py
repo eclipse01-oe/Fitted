@@ -697,7 +697,28 @@ class ImageGuidedPatternBridge:
                 if source_types_by_view is not None
                 else None
             )
+            measurement_item = (measurements_mm or {}).get(measurement_name)
+            measurement_source = (
+                measurement_item.get("source")
+                if isinstance(measurement_item, dict)
+                else None
+            )
+            measurement_confidence = (
+                measurement_item.get("confidence")
+                if isinstance(measurement_item, dict)
+                else None
+            )
             review_reasons: list[str] = []
+            if measurement_source is not None and measurement_source != "tape_measure":
+                review_reasons.append(
+                    f"The measurement source is '{measurement_source}', not a direct "
+                    "tape measurement of the exact garment."
+                )
+            if measurement_confidence is not None and measurement_confidence < 1.0:
+                review_reasons.append(
+                    f"The declared measurement confidence is {measurement_confidence:.2f}; "
+                    "treat this constraint as an estimate."
+                )
             if source_type is not None and source_type != "flat_lay":
                 review_reasons.append(
                     f"The {source_view_name} source is '{source_type}', not a "
@@ -729,6 +750,8 @@ class ImageGuidedPatternBridge:
                 "normalization_applied": abs(observed_mm - raw_value) > 1e-6,
                 "source_view": source_view_name,
                 "source_type": source_type,
+                "measurement_source": measurement_source,
+                "measurement_confidence": measurement_confidence,
                 "review_reasons": review_reasons,
                 "comparison_definition": (
                     "straight_line_shoulder_to_cuff_center_chord"
