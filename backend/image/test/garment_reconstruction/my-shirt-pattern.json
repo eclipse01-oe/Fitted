@@ -3531,7 +3531,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -3617,6 +3618,7 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "construction_inference",
             "source_view": "front",
             "confidence": {
@@ -3649,7 +3651,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -6950,7 +6953,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "silhouette",
             "source_view": "front",
             "confidence": {
@@ -6983,7 +6987,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -7069,6 +7074,7 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "construction_inference",
             "source_view": "front",
             "confidence": {
@@ -7093,7 +7099,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -7130,7 +7137,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -8852,13 +8860,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -8938,12 +8947,13 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "construction_inference",
             "source_view": "back",
             "confidence": {
               "score": null,
-              "status": "unscored",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -8970,13 +8980,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -10351,13 +10362,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "silhouette",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -10384,13 +10396,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -10470,12 +10483,13 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "construction_inference",
             "source_view": "back",
             "confidence": {
               "score": null,
-              "status": "unscored",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -10494,13 +10508,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -10644,12 +10659,13 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
               "score": null,
-              "status": "unscored",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         }
@@ -11148,6 +11164,7 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "construction_inference",
             "source_view": "front",
             "confidence": {
@@ -11233,12 +11250,13 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "construction_inference",
             "source_view": "back",
             "confidence": {
               "score": null,
-              "status": "unscored",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -13117,7 +13135,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "silhouette",
             "source_view": "front",
             "confidence": {
@@ -13946,13 +13965,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "silhouette",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -15491,7 +15511,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "silhouette",
             "source_view": "front",
             "confidence": {
@@ -15800,13 +15821,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "silhouette",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -15829,7 +15851,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -15858,13 +15881,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         }
@@ -16510,6 +16534,7 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "construction_inference",
             "source_view": "front",
             "confidence": {
@@ -16595,12 +16620,13 @@
           "inferred": true,
           "provenance": {
             "type": "inferred",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "construction_inference",
             "source_view": "back",
             "confidence": {
               "score": null,
-              "status": "unscored",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -18623,7 +18649,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "silhouette",
             "source_view": "front",
             "confidence": {
@@ -19452,13 +19479,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "silhouette",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -20889,7 +20917,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "silhouette",
             "source_view": "front",
             "confidence": {
@@ -21198,13 +21227,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "silhouette",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         },
@@ -21227,7 +21257,8 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "catalog_reference",
+            "source_type": "catalog_product_image",
             "declared_geometry_source": "landmark_path",
             "source_view": "front",
             "confidence": {
@@ -21256,13 +21287,14 @@
           ],
           "inferred": false,
           "provenance": {
-            "type": "observed",
+            "type": "synthetic_estimated",
+            "source_type": "synthetic_estimated",
             "declared_geometry_source": "landmark_path",
             "source_view": "back",
             "confidence": {
-              "score": 0.1,
-              "status": "endpoint_landmark_confidence",
-              "note": "Endpoint detector confidence is not a calibrated probability that the complete edge geometry is correct."
+              "score": null,
+              "status": "synthetic_estimate_unscored",
+              "note": "Synthetic template coordinates are estimates, not detector outputs; no detector confidence is available."
             }
           }
         }
@@ -21787,7 +21819,9 @@
     "note": "Flat chest width is checked against the detected underarm span; body length is measured from the derived high-point-shoulder centre to the hem; sleeve length is checked as the shoulder-to-cuff straight-line chord. These are image/profile checks, not a substitute for a verified pattern measurement."
   },
   "geometry_provenance": {
-    "observed_edge_count": 23,
+    "observed_edge_count": 0,
+    "catalog_reference_edge_count": 12,
+    "synthetic_estimated_edge_count": 11,
     "inferred_edge_count": 9,
     "confidence_policy": "Raw detector confidence is reported only for observed edge endpoints. It is not a calibrated probability of complete edge accuracy. Construction-inferred curves remain unscored and explicitly identified."
   },

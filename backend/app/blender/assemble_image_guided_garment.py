@@ -10,6 +10,7 @@ import argparse
 import importlib.util
 import json
 import math
+from math import hypot
 import sys
 from pathlib import Path
 from typing import Any
@@ -240,13 +241,168 @@ def _build_projected_panel(
     panel_layer: Any,
     snap_tolerance_mm: float,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    piece_edges = piece.get("edges", [])
+
+    # Outer sleeve observations already contribute to the averaged closed
+    # outline. They are not independent sewing guides.
     source_edges = {
         edge["name"]: resample_polyline(
             edge["points"],
             edge_counts[(piece["name"], edge["name"])],
         )
-        for edge in piece.get("edges", [])
+        for edge in piece_edges
+        if edge.get("role") not in {"outer_sleeve_outline", "cuff"}
     }
+
+    # A sleeve has one physical cuff boundary reconstructed from the
+    # averaged front/back observations. Both named cuff references must
+    # resolve to that same boundary for Blender's sleeve-placement logic.
+    if piece.get("kind") == "sleeve":
+        cuff_edges = [
+            edge for edge in piece_edges
+            if edge.get("role") == "cuff"
+        ]
+        front_cuff = next(
+            (edge for edge in cuff_edges
+             if edge["name"].endswith("_front_cuff")),
+            None,
+        )
+        back_cuff = next(
+            (edge for edge in cuff_edges
+             if edge["name"].endswith("_back_cuff")),
+            None,
+        )
+
+        if front_cuff is None or back_cuff is None:
+            raise ValueError(
+                f"Sleeve '{piece['name']}' requires front and back cuff edges."
+            )
+
+        front_count = edge_counts[(piece["name"], front_cuff["name"])]
+        back_count = edge_counts[(piece["name"], back_cuff["name"])]
+        shared_count = max(24, front_count, back_count)
+
+        front_path = resample_polyline(
+            front_cuff["points"], shared_count
+        )
+        back_path = resample_polyline(
+            back_cuff["points"], shared_count
+        )
+
+        direct_cost = (
+            math.hypot(
+                front_path[0][0] - back_path[0][0],
+                front_path[0][1] - back_path[0][1],
+            )
+            + math.hypot(
+                front_path[-1][0] - back_path[-1][0],
+                front_path[-1][1] - back_path[-1][1],
+            )
+        )
+        reverse_back = list(reversed(back_path))
+        reverse_cost = (
+            math.hypot(
+                front_path[0][0] - reverse_back[0][0],
+                front_path[0][1] - reverse_back[0][1],
+            )
+            + math.hypot(
+                front_path[-1][0] - reverse_back[-1][0],
+                front_path[-1][1] - reverse_back[-1][1],
+            )
+        )
+
+        back_aligned = (
+            reverse_back if reverse_cost < direct_cost else back_path
+        )
+
+        averaged_cuff = [
+            (
+                (front[0] + back[0]) / 2.0,
+                (front[1] + back[1]) / 2.0,
+            )
+            for front, back in zip(front_path, back_aligned)
+        ]
+
+        source_edges[front_cuff["name"]] = resample_polyline(
+            averaged_cuff, front_count
+        )
+        source_edges[back_cuff["name"]] = resample_polyline(
+            list(reversed(averaged_cuff))
+            if reverse_cost < direct_cost
+            else averaged_cuff,
+            back_count,
+        )
+
+        # The front and back underarm observations describe opposite sides
+        # of the same reconstructed sleeve seam. Use their shared averaged
+        # path for panel-boundary projection, retaining both edge identities.
+        front_underarm = next(
+            (edge for edge in piece_edges
+             if edge["role"] == "underarm_seam"
+             and edge["name"].endswith("_front_underarm")),
+            None,
+        )
+        back_underarm = next(
+            (edge for edge in piece_edges
+             if edge["role"] == "underarm_seam"
+             and edge["name"].endswith("_back_underarm")),
+            None,
+        )
+
+        if front_underarm is None or back_underarm is None:
+            raise ValueError(
+                f"Sleeve '{piece['name']}' requires front and back underarm edges."
+            )
+
+        front_count = edge_counts[(piece["name"], front_underarm["name"])]
+        back_count = edge_counts[(piece["name"], back_underarm["name"])]
+        shared_count = max(24, front_count, back_count)
+
+        front_path = resample_polyline(
+            front_underarm["points"], shared_count
+        )
+        back_path = resample_polyline(
+            back_underarm["points"], shared_count
+        )
+
+        direct_cost = (
+            hypot(front_path[0][0] - back_path[0][0],
+                  front_path[0][1] - back_path[0][1])
+            + hypot(front_path[-1][0] - back_path[-1][0],
+                    front_path[-1][1] - back_path[-1][1])
+        )
+
+        reversed_back = list(reversed(back_path))
+
+        reverse_cost = (
+            hypot(front_path[0][0] - reversed_back[0][0],
+                  front_path[0][1] - reversed_back[0][1])
+            + hypot(front_path[-1][0] - reversed_back[-1][0],
+                    front_path[-1][1] - reversed_back[-1][1])
+        )
+
+        back_aligned = (
+            reversed_back if reverse_cost < direct_cost else back_path
+        )
+
+        averaged_underarm = [
+            (
+                (front[0] + back[0]) / 2.0,
+                (front[1] + back[1]) / 2.0,
+            )
+            for front, back in zip(front_path, back_aligned)
+        ]
+
+        source_edges[front_underarm["name"]] = resample_polyline(
+            averaged_underarm, front_count
+        )
+
+        source_edges[back_underarm["name"]] = resample_polyline(
+            list(reversed(averaged_underarm))
+            if reverse_cost < direct_cost
+            else averaged_underarm,
+            back_count,
+        )
     projected = project_edges_to_outline(
         piece["outline"],
         source_edges,
