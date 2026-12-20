@@ -138,9 +138,10 @@ adjustment limit.
 
 All local corrections are treated as one transaction. Before accepting them,
 the bridge compares every configured mating-seam length relationship with the
-original geometry. If any relative seam-length difference worsens by more than
-0.5 percentage points, the entire local normalization transaction is rolled
-back and the affected constraints are reported as skipped.
+original geometry. The transaction is rolled back if a seam that was within the
+configured 15% length tolerance crosses outside it, or if a seam already
+outside tolerance becomes worse by more than 0.5 percentage points. The
+affected constraints are reported as skipped.
 
 Flat-chest width and body length remain the per-view affine scale references.
 Body length uses the derived high-point-shoulder centre as its origin so

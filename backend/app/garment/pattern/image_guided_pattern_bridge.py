@@ -536,7 +536,17 @@ class ImageGuidedPatternBridge:
                 continue
             before_difference = abs(before_lengths[0] - before_lengths[1]) / before_mean
             after_difference = abs(after_lengths[0] - after_lengths[1]) / after_mean
-            if after_difference > before_difference + 0.005:
+            materially_worsened = after_difference > before_difference + 0.005
+            crossed_tolerance = (
+                before_difference <= self.seam_length_tolerance
+                and after_difference > self.seam_length_tolerance
+            )
+            worsened_outside_tolerance = (
+                before_difference > self.seam_length_tolerance
+                and materially_worsened
+                and after_difference > self.seam_length_tolerance
+            )
+            if crossed_tolerance or worsened_outside_tolerance:
                 seam_regressions.append({
                     "seam": seam.name,
                     "before_relative_difference": before_difference,
@@ -569,9 +579,9 @@ class ImageGuidedPatternBridge:
                 "measurement_name": None,
                 "status": "not_applied",
                 "reason": (
-                    "The proposed local adjustments worsened configured seam compatibility "
-                    "by more than 0.5 percentage points. The complete adjustment transaction "
-                    "was rolled back. Regressions: "
+                    "The proposed local adjustments pushed a seam beyond the configured "
+                    "length tolerance or materially worsened a seam already outside tolerance. "
+                    "The complete adjustment transaction was rolled back. Regressions: "
                     + "; ".join(
                         f"{item['seam']} {item['before_relative_difference']:.1%} "
                         f"-> {item['after_relative_difference']:.1%}"
@@ -581,13 +591,15 @@ class ImageGuidedPatternBridge:
             })
             measurement_normalization["seam_safety_guard"] = {
                 "status": "rolled_back",
-                "maximum_allowed_relative_difference_increase": 0.005,
+                "seam_length_tolerance": self.seam_length_tolerance,
+                "material_worsening_threshold": 0.005,
                 "regressions": seam_regressions,
             }
         else:
             measurement_normalization["seam_safety_guard"] = {
                 "status": "passed" if measurement_normalization["adjustments"] else "not_needed",
-                "maximum_allowed_relative_difference_increase": 0.005,
+                "seam_length_tolerance": self.seam_length_tolerance,
+                "material_worsening_threshold": 0.005,
                 "regressions": [],
             }
 
