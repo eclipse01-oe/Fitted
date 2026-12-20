@@ -731,6 +731,43 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             0,
         )
 
+    def test_non_tape_measurements_remain_provisional(self):
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm={
+                "shoulder_width": {
+                    "value_mm": 400.0,
+                    "source": "size_chart",
+                    "confidence": 0.8,
+                }
+            },
+            source_types_by_view={
+                "front": "flat_lay",
+                "back": "flat_lay",
+            },
+        )
+        shoulder_checks = [
+            item for item in document["measurement_validation"]["checks"]
+            if item["measurement_name"] == "shoulder_width"
+        ]
+        self.assertEqual(len(shoulder_checks), 2)
+        self.assertTrue(all(item["status"] == "provisional" for item in shoulder_checks))
+        self.assertTrue(
+            all(item["measurement_source"] == "size_chart" for item in shoulder_checks)
+        )
+        self.assertTrue(
+            all(item["measurement_confidence"] == 0.8 for item in shoulder_checks)
+        )
+        self.assertTrue(
+            all(
+                any("not a direct tape measurement" in reason
+                    for reason in item["review_reasons"])
+                for item in shoulder_checks
+            )
+        )
+
     def test_measurement_adjustments_above_bound_are_flagged_not_applied(self):
         measurements = {
             "shoulder_width": {"value_mm": 1000.0},
