@@ -331,51 +331,75 @@ def _build_projected_panel(
             back_count,
         )
 
-        # Keep the front and back underarm sewing paths independent in 2D.
-        # The sleeve mapper brings them together in 3D, where the seam is welded.
+        # Preserve independent source observations in the pattern document,
+        # but use their shared reconstructed contour as the physical sleeve
+        # cutting edge. This matches the closed 2D sleeve outline.
+        front_underarm = next(
+            (edge for edge in piece_edges
+             if edge["role"] == "underarm_seam"
+             and edge["name"].endswith("_front_underarm")),
+            None,
+        )
+        back_underarm = next(
+            (edge for edge in piece_edges
+             if edge["role"] == "underarm_seam"
+             and edge["name"].endswith("_back_underarm")),
+            None,
+        )
+        if front_underarm is None or back_underarm is None:
+            raise ValueError(
+                f"Sleeve '{piece['name']}' requires front and back underarm edges."
+            )
+
+        front_count = edge_counts[(piece["name"], front_underarm["name"])]
+        back_count = edge_counts[(piece["name"], back_underarm["name"])]
+        shared_count = max(24, front_count, back_count)
+        front_path = resample_polyline(front_underarm["points"], shared_count)
+        back_path = resample_polyline(back_underarm["points"], shared_count)
+
+        direct_cost = (
+            math.hypot(
+                front_path[0][0] - back_path[0][0],
+                front_path[0][1] - back_path[0][1],
+            )
+            + math.hypot(
+                front_path[-1][0] - back_path[-1][0],
+                front_path[-1][1] - back_path[-1][1],
+            )
+        )
+        reversed_back = list(reversed(back_path))
+        reverse_cost = (
+            math.hypot(
+                front_path[0][0] - reversed_back[0][0],
+                front_path[0][1] - reversed_back[0][1],
+            )
+            + math.hypot(
+                front_path[-1][0] - reversed_back[-1][0],
+                front_path[-1][1] - reversed_back[-1][1],
+            )
+        )
+        back_aligned = reversed_back if reverse_cost < direct_cost else back_path
+        averaged_underarm = [
+            (
+                (front[0] + back[0]) / 2.0,
+                (front[1] + back[1]) / 2.0,
+            )
+            for front, back in zip(front_path, back_aligned)
+        ]
+        source_edges[front_underarm["name"]] = resample_polyline(
+            averaged_underarm, front_count
+        )
+        source_edges[back_underarm["name"]] = resample_polyline(
+            list(reversed(averaged_underarm))
+            if reverse_cost < direct_cost
+            else averaged_underarm,
+            back_count,
+        )
     projected = project_edges_to_outline(
         piece["outline"],
         source_edges,
         max_distance_mm=snap_tolerance_mm,
     )
-
-    if piece.get("kind") == "sleeve":
-        front_underarm = next(
-            edge for edge in piece_edges
-            if edge.get("role") == "underarm_seam"
-            and edge["name"].endswith("_front_underarm")
-        )
-        back_underarm = next(
-            edge for edge in piece_edges
-            if edge.get("role") == "underarm_seam"
-            and edge["name"].endswith("_back_underarm")
-        )
-        shared_count = max(
-            24,
-            len(projected.edge_points[front_underarm["name"]]),
-            len(projected.edge_points[back_underarm["name"]]),
-        )
-        front_path = resample_polyline(
-            projected.edge_points[front_underarm["name"]], shared_count
-        )
-        back_path = resample_polyline(
-            projected.edge_points[back_underarm["name"]], shared_count
-        )
-        direct_max = max(
-            math.hypot(a[0] - b[0], a[1] - b[1])
-            for a, b in zip(front_path, back_path)
-        )
-        reverse_max = max(
-            math.hypot(a[0] - b[0], a[1] - b[1])
-            for a, b in zip(front_path, reversed(back_path))
-        )
-        if min(direct_max, reverse_max) <= 0.05:
-            raise ValueError(
-                f"Sleeve '{piece['name']}' front/back underarm sewing edges "
-                "collapsed onto the same 2D boundary during projection. Keep "
-                "the source-view seam paths independent; do not average them "
-                "into one projected edge."
-            )
 
     polygon = list(projected.outline)
     edge_xy = {
