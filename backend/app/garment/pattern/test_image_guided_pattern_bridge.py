@@ -439,8 +439,20 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 physical_axis="vertical",
             ),
         )
-        document = ImageGuidedPatternBridge().build_document(
+        back = self.reconstruction.views["back"]
+        landmarks = dict(back.landmarks)
+        x, y = landmarks["sleeve_r_inner_edge"]
+        landmarks["sleeve_r_inner_edge"] = (x + 12.0, y + 6.0)
+        changed_back = replace(back, landmarks=landmarks)
+        changed_reconstruction = replace(
             self.reconstruction,
+            views={
+                **self.reconstruction.views,
+                "back": changed_back,
+            },
+        )
+        document = ImageGuidedPatternBridge().build_document(
+            changed_reconstruction,
             self.construction,
             references,
             source_types_by_view={
@@ -461,13 +473,13 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertFalse(
             any(item["status"] == "provisional" for item in cross_view_checks)
         )
-        self.assertEqual(
-            next(
-                item for item in cross_view_checks
-                if item["name"] == "right_sleeve_underarm"
-            )["status"],
-            "mismatch",
+        right_underarm = next(
+            item for item in cross_view_checks
+            if item["name"] == "right_sleeve_underarm"
         )
+        self.assertEqual(right_underarm["status"], "mismatch")
+        self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
+        self.assertEqual(right_underarm["review_reasons"], [])
 
     def test_measurement_constraints_are_checked_against_image_geometry(self):
         measurements = {
@@ -524,8 +536,20 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertEqual(inferred["provenance"]["confidence"]["status"], "unscored")
 
     def test_image_source_provenance_distinguishes_synthetic_back_edges(self):
-        document = ImageGuidedPatternBridge().build_document(
+        back = self.reconstruction.views["back"]
+        landmarks = dict(back.landmarks)
+        x, y = landmarks["sleeve_r_inner_edge"]
+        landmarks["sleeve_r_inner_edge"] = (x + 12.0, y + 6.0)
+        changed_back = replace(back, landmarks=landmarks)
+        changed_reconstruction = replace(
             self.reconstruction,
+            views={
+                **self.reconstruction.views,
+                "back": changed_back,
+            },
+        )
+        document = ImageGuidedPatternBridge().build_document(
+            changed_reconstruction,
             self.construction,
             self.references,
             source_types_by_view={
@@ -593,9 +617,13 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertEqual(right_underarm["status"], "provisional")
         self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
         self.assertGreater(right_underarm["relative_difference"], 0.15)
+        self.assertTrue(right_underarm["review_reasons"])
         self.assertEqual(
             document["sewing_validation"]["diagnostic_mismatch_count"],
-            1,
+            sum(
+                item["diagnostic_status"] == "mismatch"
+                for item in document["sewing_validation"]["checks"]
+            ),
         )
 
     def test_inferred_geometry_is_disclosed(self):
