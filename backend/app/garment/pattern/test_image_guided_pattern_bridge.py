@@ -389,7 +389,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.document["sewing_validation"]["readiness_status"],
             "not_verified",
         )
-        same_view_seams = {
+        shared_inference_seams = {
             "left_front_armhole",
             "left_back_armhole",
             "right_front_armhole",
@@ -403,16 +403,24 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 check["diagnostic_status"],
                 ("within_tolerance", "mismatch"),
             )
-            if check["name"] in same_view_seams:
-                self.assertEqual(check["status"], "within_tolerance")
-                self.assertEqual(check["comparison_basis"], "same_view_geometry")
+            self.assertEqual(check["status"], "provisional")
+            self.assertTrue(check["review_reasons"])
+            if check["name"] in shared_inference_seams:
+                self.assertEqual(check["comparison_basis"], "shared_inference")
+                self.assertAlmostEqual(check["relative_difference"], 0.0)
             else:
-                self.assertEqual(check["status"], "provisional")
-                self.assertTrue(check["review_reasons"])
+                self.assertEqual(
+                    check["comparison_basis"],
+                    "cross_view_physical_estimate",
+                )
 
         self.assertEqual(
             self.document["sewing_validation"]["provisional_seam_count"],
-            6,
+            10,
+        )
+        self.assertEqual(
+            self.document["sewing_validation"]["shared_inference_seam_count"],
+            4,
         )
 
     def test_verified_flat_lay_views_and_validated_scales_allow_cross_view_checks(self):
@@ -466,6 +474,14 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             if item["comparison_basis"] == "cross_view_physical_estimate"
         ]
         self.assertEqual(len(cross_view_checks), 6)
+        self.assertEqual(
+            document["sewing_validation"]["shared_inference_seam_count"],
+            4,
+        )
+        self.assertEqual(
+            document["sewing_validation"]["provisional_seam_count"],
+            4,
+        )
         self.assertTrue(
             all(item["status"] in ("within_tolerance", "mismatch")
                 for item in cross_view_checks)
