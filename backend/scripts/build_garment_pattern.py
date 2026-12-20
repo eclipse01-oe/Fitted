@@ -132,6 +132,7 @@ def main() -> None:
                 ),
             }
     measurement_validation = document.get("measurement_validation", {})
+    measurement_normalization = document.get("measurement_normalization", {})
     sewing_validation = document["sewing_validation"]
     document["pipeline_readiness"] = {
         "input": "ready",
@@ -160,6 +161,18 @@ def main() -> None:
             (
                 "The image-guided geometry contains inferred edges or unverified physical calibration."
                 if document["requires_visual_review"] and not (catalog_front_view or synthetic_back_view)
+                else ""
+            ),
+            (
+                "Measurement constraints changed image-derived geometry; inspect each "
+                "recorded observed-to-normalized adjustment and its adjoining seams."
+                if measurement_normalization.get("adjustments")
+                else ""
+            ),
+            (
+                "Some measurement constraints exceeded the automatic adjustment bound "
+                "and were left unchanged for review."
+                if measurement_normalization.get("skipped_constraints")
                 else ""
             ),
             "A human must approve the 2D panel outlines and seam paths before 3D fitting.",
@@ -206,15 +219,32 @@ def main() -> None:
         "Measurement constraints:",
         measurement_validation.get("status", "not_evaluated"),
     )
+    print(
+        "Measurement normalization:",
+        f"{len(measurement_normalization.get('adjustments', []))} adjustment(s),",
+        f"{len(measurement_normalization.get('skipped_constraints', []))} skipped constraint(s)",
+    )
+    for adjustment in measurement_normalization.get("adjustments", []):
+        print(
+            f"  {adjustment['feature']}: "
+            f"{adjustment['observed_mm']:.1f} -> {adjustment['normalized_mm']:.1f} mm "
+            f"(target={adjustment['measured_mm']:.1f} mm)"
+        )
+    for skipped in measurement_normalization.get("skipped_constraints", []):
+        print(
+            f"  NOT APPLIED {skipped['feature']}: {skipped['reason']}"
+        )
     for check in measurement_validation.get("checks", []):
         print(
             f"  {check['name']}: {check['status']} "
             f"(measured={check['measured_mm']:.1f} mm, "
-            f"image={check['observed_mm']:.1f} mm, "
-            f"difference={check['relative_difference']:.1%}"
+            f"observed={check['observed_mm']:.1f} mm, "
+            f"normalized={check.get('normalized_mm', check['observed_mm']):.1f} mm, "
+            f"before={check['relative_difference']:.1%}, "
+            f"after={check.get('normalized_relative_difference', check['relative_difference']):.1%}"
             + (
                 f", diagnostic={check['diagnostic_status']}"
-                if check.get("status") == "provisional"
+                if check.get("diagnostic_status") == "mismatch"
                 else ""
             )
             + ")"
