@@ -63,7 +63,11 @@ def main() -> None:
     references = tuple(
         ViewScaleReference(
             view=item["view"],
-            start_landmark=item["start_landmark"],
+            start_landmark=(
+                "high_point_shoulder_center"
+                if item.get("measurement_name") == "body_length"
+                else item["start_landmark"]
+            ),
             end_landmark=item["end_landmark"],
             physical_length=item["physical_length_mm"],
             unit="mm",
