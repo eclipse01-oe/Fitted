@@ -400,11 +400,6 @@ def normalize_measurement_geometry(
             target_right = _add(center, _scale(axis, target_mm / 2.0))
             delta_left = _subtract(target_left, left)
             delta_right = _subtract(target_right, right)
-            deltas = {
-                "shoulder_l": delta_left,
-                "shoulder_r": delta_right,
-            }
-
             body_piece = piece_by_name.get(piece_name)
             if body_piece is None:
                 raise ValueError(f"Missing required pattern piece '{piece_name}'.")
