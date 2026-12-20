@@ -642,6 +642,116 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             ),
         )
 
+    def test_real_measurements_normalize_local_geometry_and_preserve_observations(self):
+        measurements = {
+            "shoulder_width": {
+                "value_mm": 350.0,
+                "source": "tape_measure",
+                "confidence": 1.0,
+            },
+            "sleeve_length": {
+                "value_mm": 220.0,
+                "source": "tape_measure",
+                "confidence": 1.0,
+            },
+        }
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm=measurements,
+            source_types_by_view={
+                "front": "flat_lay",
+                "back": "flat_lay",
+            },
+        )
+        pieces = {piece["name"]: piece for piece in document["pieces"]}
+
+        for view_name in ("front", "back"):
+            bodice = pieces[f"{view_name}_bodice"]
+            landmarks = bodice["landmarks_mm"]
+            normalized_width = hypot(
+                landmarks["shoulder_r"][0] - landmarks["shoulder_l"][0],
+                landmarks["shoulder_r"][1] - landmarks["shoulder_l"][1],
+            )
+            observed_landmarks = bodice["observed_geometry"]["landmarks_mm"]
+            observed_width = hypot(
+                observed_landmarks["shoulder_r"][0] - observed_landmarks["shoulder_l"][0],
+                observed_landmarks["shoulder_r"][1] - observed_landmarks["shoulder_l"][1],
+            )
+            self.assertAlmostEqual(normalized_width, 350.0, places=6)
+            self.assertGreater(observed_width, normalized_width)
+            self.assertEqual(
+                bodice["observed_geometry"]["outline"],
+                bodice["observed_geometry"]["outline"],
+            )
+
+        for piece_name in ("left_sleeve", "right_sleeve"):
+            sleeve = pieces[piece_name]
+            edges = {edge["name"]: edge for edge in sleeve["edges"]}
+            for view_name in ("front", "back"):
+                cap = edges[f"{piece_name}_{view_name}_cap"]["points"]
+                cuff = edges[f"{piece_name}_{view_name}_cuff"]["points"]
+                cuff_center = (
+                    (cuff[0][0] + cuff[-1][0]) / 2.0,
+                    (cuff[0][1] + cuff[-1][1]) / 2.0,
+                )
+                chord = hypot(
+                    cuff_center[0] - cap[-1][0],
+                    cuff_center[1] - cap[-1][1],
+                )
+                self.assertAlmostEqual(chord, 220.0, places=6)
+
+            observed_front_cap = sleeve["observed_geometry"]["edges"][
+                f"{piece_name}_front_cap"
+            ]
+            observed_front_cuff = sleeve["observed_geometry"]["edges"][
+                f"{piece_name}_front_cuff"
+            ]
+            observed_center = (
+                (observed_front_cuff[0][0] + observed_front_cuff[-1][0]) / 2.0,
+                (observed_front_cuff[0][1] + observed_front_cuff[-1][1]) / 2.0,
+            )
+            observed_chord = hypot(
+                observed_center[0] - observed_front_cap[-1][0],
+                observed_center[1] - observed_front_cap[-1][1],
+            )
+            self.assertGreater(observed_chord, 220.0)
+
+        report = document["measurement_normalization"]
+        self.assertTrue(report["preserved_observed_geometry"])
+        self.assertEqual(len(report["adjustments"]), 6)
+        self.assertFalse(report["skipped_constraints"])
+        self.assertEqual(
+            document["measurement_validation"]["normalized_diagnostic_mismatch_count"],
+            0,
+        )
+        self.assertEqual(
+            document["measurement_validation"]["diagnostic_mismatch_count"],
+            6,
+        )
+
+    def test_measurement_adjustments_above_bound_are_flagged_not_applied(self):
+        measurements = {
+            "shoulder_width": {"value_mm": 1000.0},
+            "sleeve_length": {"value_mm": 1000.0},
+        }
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm=measurements,
+        )
+        report = document["measurement_normalization"]
+        self.assertFalse(report["adjustments"])
+        self.assertEqual(len(report["skipped_constraints"]), 6)
+        self.assertTrue(
+            all(
+                item["status"] == "not_applied"
+                for item in report["skipped_constraints"]
+            )
+        )
+
     def test_inferred_geometry_is_disclosed(self):
         self.assertGreater(self.document["inferred_edge_count"], 0)
         self.assertTrue(self.document["requires_visual_review"])
