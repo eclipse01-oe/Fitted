@@ -339,6 +339,35 @@ def _build_projected_panel(
         max_distance_mm=snap_tolerance_mm,
     )
 
+    if piece.get("kind") == "sleeve":
+        front_underarm = next(
+            edge for edge in piece_edges
+            if edge.get("role") == "underarm_seam"
+            and edge["name"].endswith("_front_underarm")
+        )
+        back_underarm = next(
+            edge for edge in piece_edges
+            if edge.get("role") == "underarm_seam"
+            and edge["name"].endswith("_back_underarm")
+        )
+        front_path = projected.edge_points[front_underarm["name"]]
+        back_path = projected.edge_points[back_underarm["name"]]
+        direct_max = max(
+            math.hypot(a[0] - b[0], a[1] - b[1])
+            for a, b in zip(front_path, back_path)
+        )
+        reverse_max = max(
+            math.hypot(a[0] - b[0], a[1] - b[1])
+            for a, b in zip(front_path, reversed(back_path))
+        )
+        if min(direct_max, reverse_max) <= 0.05:
+            raise ValueError(
+                f"Sleeve '{piece['name']}' front/back underarm sewing edges "
+                "collapsed onto the same 2D boundary during projection. Keep "
+                "the source-view seam paths independent; do not average them "
+                "into one projected edge."
+            )
+
     polygon = list(projected.outline)
     edge_xy = {
         name: list(points)
