@@ -52,15 +52,21 @@ The current workflow does not require a fixed camera-to-garment distance. Fixed 
 
 ## Normalization and validation
 
-The common normalization layer:
+The reconstruction and normalization pipeline:
 - validates the schema version and supported garment profile;
 - validates the front/back image files and capture declarations;
-- checks the required finished-garment scale measurements and retains their source;
-- converts mm, cm, m and in to millimetres;
-- canonicalizes a small set of unambiguous measurement aliases;
-- checks that each image view has one horizontal underarm-width reference plus a vertical high-point-shoulder-to-hem reference;
-- preserves the body, finished-garment and pattern groups independently;
-- returns a single normalized document and a readiness report.
+- converts mm, cm, m and in to millimetres while retaining each measurement's source and confidence;
+- calibrates each view from its measured underarm width and high-point-shoulder-to-hem length;
+- enforces measured shoulder width through a symmetric, local shoulder-anchor correction that tapers into the upper bodice;
+- enforces measured sleeve length by moving the cuff while preserving cuff width and the shoulder/cap joint;
+- rebuilds the sleeve preview boundary from the normalized source-view edges before seam checks;
+- keeps the original physical outline, edge paths and landmarks under `observed_geometry`;
+- reports the observed dimension, target, applied adjustment and post-adjustment difference separately;
+- flags non-tape estimates, non-flat-lay sources and corrections beyond the 35% automatic bound for review.
+
+Flat-chest width and body length are applied as per-view physical scale references. The
+body-length reference is the derived high-point-shoulder centre to hem span, ensuring
+that calibration and validation use the same definition.
 
 Missing required information is a blocker. Invalid images, unsupported profiles,
 missing required measurements, and invalid or missing scale references stop the
