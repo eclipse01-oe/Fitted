@@ -190,6 +190,10 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             diagnostics["method"],
             "six_point_rigid_per_view_mm",
         )
+        self.assertEqual(
+            diagnostics["diagnostic_stage"],
+            "pre_measurement_normalization",
+        )
         self.assertEqual(diagnostics["fit_space"], "per_view_mm_from_references")
         self.assertEqual(diagnostics["residual_units"], "front_image_pixels")
         self.assertEqual(len(diagnostics["sleeves"]), 2)
@@ -729,6 +733,88 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertGreater(
             document["measurement_validation"]["diagnostic_mismatch_count"],
             0,
+        )
+
+    def test_front_and_back_shoulder_corrections_propagate_to_their_own_sleeve_caps(self):
+        references = (
+            ViewScaleReference(
+                "front", "armpit_l", "armpit_r", 320.0, "mm",
+                "front underarm width", physical_axis="horizontal",
+            ),
+            ViewScaleReference(
+                "front", "collar_center_inner", "hem_center", 770.0, "mm",
+                "front body length", physical_axis="vertical",
+            ),
+            ViewScaleReference(
+                "back", "armpit_l", "armpit_r", 320.0, "mm",
+                "back underarm width", physical_axis="horizontal",
+            ),
+            ViewScaleReference(
+                "back", "collar_center_inner", "hem_center", 770.0, "mm",
+                "back body length", physical_axis="vertical",
+            ),
+        )
+        back = self.reconstruction.views["back"]
+        back_landmarks = dict(back.landmarks)
+        x, y = back_landmarks["shoulder_r"]
+        back_landmarks["shoulder_r"] = (x + 8.0, y)
+        changed_back = replace(back, landmarks=back_landmarks)
+        reconstruction = replace(
+            self.reconstruction,
+            views={**self.reconstruction.views, "back": changed_back},
+        )
+
+        before = ImageGuidedPatternBridge().build_document(
+            reconstruction, self.construction, references
+        )
+        after = ImageGuidedPatternBridge().build_document(
+            reconstruction,
+            self.construction,
+            references,
+            measurements_mm={"shoulder_width": {"value_mm": 350.0, "source": "tape_measure"}},
+        )
+        before_sleeve = next(
+            piece for piece in before["pieces"] if piece["name"] == "left_sleeve"
+        )
+        after_sleeve = next(
+            piece for piece in after["pieces"] if piece["name"] == "left_sleeve"
+        )
+
+        def edge(piece, name):
+            return next(item for item in piece["edges"] if item["name"] == name)["points"]
+
+        before_back_cap_shoulder = edge(
+            before_sleeve, "left_sleeve_back_cap"
+        )[-1]
+        after_back_cap_shoulder = edge(
+            after_sleeve, "left_sleeve_back_cap"
+        )[-1]
+        back_adjustment = next(
+            item for item in after["measurement_normalization"]["adjustments"]
+            if item["feature"] == "back_shoulder_width"
+        )
+        sleeve_axes = after_sleeve["normalization"]
+        body_delta = back_adjustment["left_anchor_displacement_mm"]
+        expected_local_delta = (
+            body_delta[0] * sleeve_axes["transverse_axis"][0]
+            + body_delta[1] * sleeve_axes["transverse_axis"][1],
+            body_delta[0] * sleeve_axes["longitudinal_axis"][0]
+            + body_delta[1] * sleeve_axes["longitudinal_axis"][1],
+        )
+        actual_local_delta = (
+            after_back_cap_shoulder[0] - before_back_cap_shoulder[0],
+            after_back_cap_shoulder[1] - before_back_cap_shoulder[1],
+        )
+        self.assertAlmostEqual(actual_local_delta[0], expected_local_delta[0], places=6)
+        self.assertAlmostEqual(actual_local_delta[1], expected_local_delta[1], places=6)
+
+        front_adjustment = next(
+            item for item in after["measurement_normalization"]["adjustments"]
+            if item["feature"] == "front_shoulder_width"
+        )
+        self.assertNotEqual(
+            front_adjustment["left_anchor_displacement_mm"],
+            back_adjustment["left_anchor_displacement_mm"],
         )
 
     def test_non_tape_measurements_remain_provisional(self):
