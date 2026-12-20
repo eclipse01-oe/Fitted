@@ -346,7 +346,7 @@ def normalize_measurement_geometry(
             ]
 
     shoulder_measurement = _measurement(measurements_mm, "shoulder_width")
-    shoulder_deltas_by_side: dict[str, Point] = {}
+    shoulder_deltas_by_view: dict[str, dict[str, Point]] = {}
 
     if shoulder_measurement is not None:
         target_mm, source, confidence = shoulder_measurement
@@ -462,36 +462,36 @@ def normalize_measurement_geometry(
                     "preserved_constraints": ["underarm_width", "body_length"],
                 },
             )
-            if view_name == "front":
-                shoulder_deltas_by_side = {
-                    "l": delta_left,
-                    "r": delta_right,
-                }
+            shoulder_deltas_by_view[view_name] = {
+                "l": delta_left,
+                "r": delta_right,
+            }
 
-    # Propagate front-view shoulder movements into the matching sleeve-cap
-    # endpoints in the shared sleeve-local frame. Back edges are already in
-    # that common frame after rigid registration.
-    for side, displacement in shoulder_deltas_by_side.items():
-        piece_name = "left_sleeve" if side == "l" else "right_sleeve"
-        sleeve_piece = piece_by_name.get(piece_name)
-        if sleeve_piece is None:
-            continue
-        normalization = sleeve_piece.get("normalization", {})
-        axis_x = normalization.get("transverse_axis")
-        axis_y = normalization.get("longitudinal_axis")
-        if not axis_x or not axis_y:
-            skipped.append({
-                "feature": f"{piece_name}_shoulder_join",
-                "measurement_name": "shoulder_width",
-                "status": "not_applied",
-                "reason": "Sleeve-local axes are unavailable for shoulder correction propagation.",
-            })
-            continue
-        local_delta = (
-            displacement[0] * float(axis_x[0]) + displacement[1] * float(axis_x[1]),
-            displacement[0] * float(axis_y[0]) + displacement[1] * float(axis_y[1]),
-        )
-        for view_name in ("front", "back"):
+    # Keep each source-view sleeve cap joined to its corresponding bodice
+    # shoulder. Back sleeve paths already share the front sleeve-local frame
+    # after rigid registration, while each view's displacement remains in the
+    # common garment-plane physical axes defined by the per-view references.
+    for view_name, side_deltas in shoulder_deltas_by_view.items():
+        for side, displacement in side_deltas.items():
+            piece_name = "left_sleeve" if side == "l" else "right_sleeve"
+            sleeve_piece = piece_by_name.get(piece_name)
+            if sleeve_piece is None:
+                continue
+            normalization = sleeve_piece.get("normalization", {})
+            axis_x = normalization.get("transverse_axis")
+            axis_y = normalization.get("longitudinal_axis")
+            if not axis_x or not axis_y:
+                skipped.append({
+                    "feature": f"{piece_name}_{view_name}_shoulder_join",
+                    "measurement_name": "shoulder_width",
+                    "status": "not_applied",
+                    "reason": "Sleeve-local axes are unavailable for shoulder correction propagation.",
+                })
+                continue
+            local_delta = (
+                displacement[0] * float(axis_x[0]) + displacement[1] * float(axis_x[1]),
+                displacement[0] * float(axis_y[0]) + displacement[1] * float(axis_y[1]),
+            )
             cap_name = f"{piece_name}_{view_name}_cap"
             outline_name = f"{piece_name}_{view_name}_outline"
             cap = _edge_points(sleeve_piece, cap_name)
@@ -508,23 +508,29 @@ def normalize_measurement_geometry(
                     _warp_path_endpoints(outline, local_delta, _ZERO),
                     transformed_edges,
                 )
-        sleeve_landmarks = transformed_landmarks_by_piece.get(piece_name, {})
-        shoulder_name = f"shoulder_{side}"
-        if shoulder_name in sleeve_landmarks:
-            sleeve_landmarks[shoulder_name] = _add(
-                sleeve_landmarks[shoulder_name],
-                local_delta,
-            )
-        sleeve_piece["landmarks_mm"] = {
-            name: list(point) for name, point in sleeve_landmarks.items()
-        }
-        sleeve_piece["measurement_adjustments"] = {
-            **sleeve_piece.get("measurement_adjustments", {}),
-            "shoulder_width": {
-                "method": "shared_shoulder_endpoint_displacement",
-                "local_displacement_mm": list(local_delta),
-            },
-        }
+            if view_name == "front":
+                sleeve_landmarks = transformed_landmarks_by_piece.get(piece_name, {})
+                shoulder_name = f"shoulder_{side}"
+                if shoulder_name in sleeve_landmarks:
+                    sleeve_landmarks[shoulder_name] = _add(
+                        sleeve_landmarks[shoulder_name],
+                        local_delta,
+                    )
+                sleeve_piece["landmarks_mm"] = {
+                    name: list(point) for name, point in sleeve_landmarks.items()
+                }
+            sleeve_piece["measurement_adjustments"] = {
+                **sleeve_piece.get("measurement_adjustments", {}),
+                "shoulder_width": {
+                    **sleeve_piece.get("measurement_adjustments", {}).get(
+                        "shoulder_width", {}
+                    ),
+                    view_name: {
+                        "method": "view_specific_shoulder_endpoint_displacement",
+                        "local_displacement_mm": list(local_delta),
+                    },
+                },
+            }
 
     sleeve_measurement = _measurement(measurements_mm, "sleeve_length")
     if sleeve_measurement is not None:
@@ -671,7 +677,7 @@ def normalize_measurement_geometry(
 
     # A shoulder-only correction also changes the sleeve cap/outline endpoints.
     # Rebuild the preview in that case even when sleeve_length was not supplied.
-    if shoulder_deltas_by_side and sleeve_measurement is None:
+    if shoulder_deltas_by_view and sleeve_measurement is None:
         for piece_name in ("left_sleeve", "right_sleeve"):
             sleeve_piece = piece_by_name.get(piece_name)
             if sleeve_piece is not None:
