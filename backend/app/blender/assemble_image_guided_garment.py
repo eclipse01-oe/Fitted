@@ -1103,13 +1103,23 @@ def main() -> None:
             f"{topology_before_sewing['non_manifold_edge_count']}."
         )
 
-    welded_seam_vertex_count, pinned_vertices = _weld_seam_vertex_pairs(
-        bm, seam_vertex_pairs, pinned_vertices, seam_position_tolerance_m
-    )
+    if args.visual_preview_only:
+        # For visual review, retain the four aligned panels as separate surface
+        # islands. Their seam samples are coincident, but the unverified weld
+        # is deliberately skipped so it cannot introduce cracks or T-junctions.
+        welded_seam_vertex_count = 0
+        loose_edges_removed = 0
+        isolated_vertices_removed = 0
+    else:
+        welded_seam_vertex_count, pinned_vertices = _weld_seam_vertex_pairs(
+            bm, seam_vertex_pairs, pinned_vertices, seam_position_tolerance_m
+        )
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        loose_edges_removed, isolated_vertices_removed = (
+            _remove_unattached_edges_and_vertices(bm)
+        )
+
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
-    loose_edges_removed, isolated_vertices_removed = (
-        _remove_unattached_edges_and_vertices(bm)
-    )
     bm.normal_update()
     bm.verts.ensure_lookup_table()
     bm.verts.index_update()
@@ -1120,10 +1130,12 @@ def main() -> None:
     topology_after_sewing["isolated_vertices_removed_during_cleanup"] = (
         isolated_vertices_removed
     )
-    if topology_after_sewing["face_component_count"] != 1:
+    expected_after_sewing = expected_panel_components if args.visual_preview_only else 1
+    if topology_after_sewing["face_component_count"] != expected_after_sewing:
         raise ValueError(
-            "Sewing did not produce one continuous garment surface: "
-            f"found {topology_after_sewing['face_component_count']} face components."
+            "Unexpected number of garment surface components after seam processing: "
+            f"found {topology_after_sewing['face_component_count']}, "
+            f"expected {expected_after_sewing}."
         )
     if topology_after_sewing["non_manifold_edge_count"] != 0:
         raise ValueError(
@@ -1158,10 +1170,14 @@ def main() -> None:
     garment_mesh.update()
 
     topology_before_simulation = _mesh_face_component_report(garment_mesh)
-    if topology_before_simulation["face_component_count"] != 1:
+    expected_mesh_components = (
+        expected_panel_components if args.visual_preview_only else 1
+    )
+    if topology_before_simulation["face_component_count"] != expected_mesh_components:
         raise ValueError(
-            "The exported garment must be one continuous sewn surface before simulation; "
-            f"found {topology_before_simulation['face_component_count']} components."
+            "Unexpected garment surface component count before simulation: "
+            f"found {topology_before_simulation['face_component_count']}, "
+            f"expected {expected_mesh_components}."
         )
     if topology_before_simulation["non_manifold_edge_count"] != 0:
         raise ValueError(
@@ -1248,10 +1264,14 @@ def main() -> None:
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
 
     topology_after_assembly = _mesh_face_component_report(garment.data)
-    if topology_after_assembly["face_component_count"] != 1:
+    expected_final_components = (
+        expected_panel_components if args.visual_preview_only else 1
+    )
+    if topology_after_assembly["face_component_count"] != expected_final_components:
         raise ValueError(
-            "The final garment must remain one continuous sewn surface: "
-            f"found {topology_after_assembly['face_component_count']} components."
+            "Unexpected final garment surface component count: "
+            f"found {topology_after_assembly['face_component_count']}, "
+            f"expected {expected_final_components}."
         )
     if topology_after_assembly["non_manifold_edge_count"] != 0:
         raise ValueError(
@@ -1271,11 +1291,13 @@ def main() -> None:
             f"{topology_after_assembly}."
         )
     garment["seam_topology_welded"] = (
-        topology_after_assembly["boundary_loop_count"] == 4
+        not args.visual_preview_only
+        and topology_after_assembly["face_component_count"] == 1
+        and topology_after_assembly["boundary_loop_count"] == 4
         and topology_after_assembly["invalid_boundary_vertex_count"] == 0
         and topology_after_assembly["loose_edge_count"] == 0
     )
-    garment["seams_remain_separate_panel_boundaries"] = False
+    garment["seams_remain_separate_panel_boundaries"] = bool(args.visual_preview_only)
     garment["face_component_count"] = topology_after_assembly["face_component_count"]
     garment["boundary_loop_count"] = topology_after_assembly["boundary_loop_count"]
 
@@ -1304,7 +1326,7 @@ def main() -> None:
         "seam_count": len(seams),
         "sewing_spring_edges": 0,
         "seam_vertex_pairs_welded": welded_seam_vertex_count,
-        "seams_remain_separate_panel_boundaries": False,
+        "seams_remain_separate_panel_boundaries": bool(args.visual_preview_only),
         "seam_topology_welded": garment["seam_topology_welded"],
         "visual_preview_only": bool(args.visual_preview_only),
         "topology_validation_status": (
@@ -1348,7 +1370,10 @@ def main() -> None:
     print(f"Panels: {len(pieces)}")
     print(f"Sewing seams: {len(seams)}")
     print(f"Welded seam vertices: {welded_seam_vertex_count}")
-    print("All ten seams are welded into one continuous fabric surface")
+    if args.visual_preview_only:
+        print("Visual preview: four coincident panels; topology weld intentionally skipped")
+    else:
+        print("All ten seams are welded into one continuous fabric surface")
     print(f"Connected face components: {topology_after_assembly['face_component_count']}")
     print(f"Open boundary loops: {topology_after_assembly['boundary_loop_count']}")
     print(f"Physical scale: {scale_status}")
