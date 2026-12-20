@@ -502,6 +502,9 @@ class ImageGuidedPatternBridge:
                 piece_document["view_alignment"] = (
                     geometry.alignment_diagnostics.to_document()
                 )
+                piece_document["view_alignment"]["diagnostic_stage"] = (
+                    "pre_measurement_normalization"
+                )
             piece_documents.append(piece_document)
 
         observed_landmarks_by_piece = deepcopy(transformed_landmarks_by_piece)
@@ -1004,11 +1007,15 @@ class ImageGuidedPatternBridge:
                 "source_view": "back",
                 "target_view": "front",
                 "residual_units": "front_image_pixels",
+                "diagnostic_stage": "pre_measurement_normalization",
                 "fit_residual_caveat": (
                     "Each view is mapped through its own physical calibration before "
                     "a proper rigid registration. Registration cannot add scale or shear. "
                     "Residuals are measured on the same six correspondences used to fit "
-                    "the rigid transform, so they are not independent validation."
+                    "the rigid transform, so they are not independent validation. "
+                    "They describe the observed geometry before measurement-constrained "
+                    "local normalization; post-normalization edge compatibility is reported "
+                    "separately by sewing_validation."
                 ),
                 "sleeves": alignment_summaries,
             },
