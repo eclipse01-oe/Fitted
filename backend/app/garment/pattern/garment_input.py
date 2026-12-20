@@ -316,6 +316,18 @@ def _normalize_measurement_groups(
                     issues.append(f"{label}.confidence must be between 0 and 1.")
                     continue
 
+            apply_to_geometry = item.get("apply_to_geometry", False)
+            if not isinstance(apply_to_geometry, bool):
+                issues.append(f"{label}.apply_to_geometry must be a boolean when supplied.")
+                continue
+
+            measurement_path = item.get("measurement_path")
+            if measurement_path is not None and (
+                not isinstance(measurement_path, str) or not measurement_path.strip()
+            ):
+                issues.append(f"{label}.measurement_path must be a non-empty string when supplied.")
+                continue
+
             value_mm = float(raw_value) * UNITS_TO_MM[unit]
             group[name] = {
                 "value_mm": value_mm,
@@ -324,6 +336,8 @@ def _normalize_measurement_groups(
                 "source": source,
                 "confidence": None if confidence is None else float(confidence),
                 "notes": str(item.get("notes", "")),
+                "apply_to_geometry": apply_to_geometry,
+                "measurement_path": measurement_path,
             }
         normalized[group_name] = group
 

@@ -652,11 +652,14 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
                 "value_mm": 350.0,
                 "source": "tape_measure",
                 "confidence": 1.0,
+                "apply_to_geometry": True,
             },
             "sleeve_length": {
                 "value_mm": 220.0,
                 "source": "tape_measure",
                 "confidence": 1.0,
+                "apply_to_geometry": True,
+                "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
             },
         }
         document = ImageGuidedPatternBridge().build_document(
@@ -735,6 +738,43 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             0,
         )
 
+    def test_measurements_are_validation_only_without_explicit_geometry_opt_in(self):
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm={
+                "shoulder_width": {"value_mm": 480.0, "source": "tape_measure"},
+                "sleeve_length": {"value_mm": 220.0, "source": "tape_measure"},
+            },
+            source_types_by_view={
+                "front": "catalog_product_image",
+                "back": "synthetic_estimated",
+            },
+        )
+        report = document["measurement_normalization"]
+        self.assertFalse(report["adjustments"])
+        self.assertEqual(
+            {item["measurement_name"] for item in report["skipped_constraints"]},
+            {"shoulder_width", "sleeve_length"},
+        )
+        for piece in document["pieces"]:
+            self.assertEqual(piece["outline"], piece["observed_geometry"]["outline"])
+            for edge in piece["edges"]:
+                self.assertEqual(
+                    edge["points"],
+                    piece["observed_geometry"]["edges"][edge["name"]],
+                )
+        sleeve_check = next(
+            item for item in document["measurement_validation"]["checks"]
+            if item["measurement_name"] == "sleeve_length"
+        )
+        self.assertIn("diagnostic only", " ".join(sleeve_check["review_reasons"]))
+        self.assertEqual(
+            sleeve_check["comparison_definition"],
+            "diagnostic_straight_line_shoulder_to_cuff_center_chord_proxy",
+        )
+
     def test_front_and_back_shoulder_corrections_propagate_to_their_own_sleeve_caps(self):
         references = (
             ViewScaleReference(
@@ -773,7 +813,14 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             reconstruction,
             self.construction,
             references,
-            measurements_mm={"shoulder_width": {"value_mm": 350.0, "source": "tape_measure"}},
+            measurements_mm={
+                "shoulder_width": {
+                    "value_mm": 350.0,
+                    "source": "tape_measure",
+                    "apply_to_geometry": True,
+                }
+            },
+            source_types_by_view={"front": "flat_lay", "back": "flat_lay"},
         )
         before_sleeve = next(
             piece for piece in before["pieces"] if piece["name"] == "left_sleeve"
@@ -858,14 +905,19 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
 
     def test_measurement_adjustments_above_bound_are_flagged_not_applied(self):
         measurements = {
-            "shoulder_width": {"value_mm": 1000.0},
-            "sleeve_length": {"value_mm": 1000.0},
+            "shoulder_width": {"value_mm": 1000.0, "apply_to_geometry": True},
+            "sleeve_length": {
+                "value_mm": 1000.0,
+                "apply_to_geometry": True,
+                "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
+            },
         }
         document = ImageGuidedPatternBridge().build_document(
             self.reconstruction,
             self.construction,
             self.references,
             measurements_mm=measurements,
+            source_types_by_view={"front": "flat_lay", "back": "flat_lay"},
         )
         report = document["measurement_normalization"]
         self.assertFalse(report["adjustments"])

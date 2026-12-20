@@ -39,6 +39,40 @@ def _distance(first: Point, second: Point) -> float:
     return hypot(second[0] - first[0], second[1] - first[1])
 
 
+def _geometry_application_blockers(
+    measurements: dict[str, Any] | None,
+    measurement_name: str,
+    source_types_by_view: dict[str, str] | None,
+) -> list[str]:
+    """Return reasons a measured value must remain diagnostic rather than deform geometry."""
+    item = (measurements or {}).get(measurement_name)
+    blockers: list[str] = []
+    if not isinstance(item, dict) or item.get("apply_to_geometry") is not True:
+        blockers.append(
+            "The measurement is validation-only by default; set apply_to_geometry=true "
+            "only when the value is intended to reshape the pattern."
+        )
+    if (
+        source_types_by_view is None
+        or set(source_types_by_view) != {"front", "back"}
+        or any(source_types_by_view.get(view) != "flat_lay" for view in ("front", "back"))
+    ):
+        source_summary = source_types_by_view if source_types_by_view is not None else "not declared"
+        blockers.append(
+            "Local measurement normalization requires verified front and back flat-lay "
+            f"photographs; received source types: {source_summary}."
+        )
+    if measurement_name == "sleeve_length":
+        measurement_path = item.get("measurement_path") if isinstance(item, dict) else None
+        if measurement_path != "straight_line_shoulder_to_cuff_center_chord":
+            blockers.append(
+                "sleeve_length normalization requires "
+                "measurement_path='straight_line_shoulder_to_cuff_center_chord'. "
+                "The input does not establish that the tape measurement uses this exact path."
+            )
+    return blockers
+
+
 def _measurement(
     measurements: dict[str, Any] | None,
     name: str,
@@ -301,6 +335,7 @@ def normalize_measurement_geometry(
     transformed_landmarks_by_piece: dict[str, dict[str, Point]],
     edge_definitions: dict[str, Any],
     measurements_mm: dict[str, Any] | None,
+    source_types_by_view: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Apply measured shoulder-width and sleeve-length constraints locally.
 
@@ -332,6 +367,19 @@ def normalize_measurement_geometry(
 
     shoulder_measurement = _measurement(measurements_mm, "shoulder_width")
     shoulder_deltas_by_view: dict[str, dict[str, Point]] = {}
+
+    if shoulder_measurement is not None:
+        blockers = _geometry_application_blockers(
+            measurements_mm, "shoulder_width", source_types_by_view
+        )
+        if blockers:
+            skipped.append({
+                "feature": "shoulder_width",
+                "measurement_name": "shoulder_width",
+                "status": "not_applied",
+                "reason": " ".join(blockers),
+            })
+            shoulder_measurement = None
 
     if shoulder_measurement is not None:
         target_mm, source, confidence = shoulder_measurement
@@ -509,6 +557,18 @@ def normalize_measurement_geometry(
 
     sleeve_measurement = _measurement(measurements_mm, "sleeve_length")
     if sleeve_measurement is not None:
+        blockers = _geometry_application_blockers(
+            measurements_mm, "sleeve_length", source_types_by_view
+        )
+        if blockers:
+            skipped.append({
+                "feature": "sleeve_length",
+                "measurement_name": "sleeve_length",
+                "status": "not_applied",
+                "reason": " ".join(blockers),
+            })
+            sleeve_measurement = None
+    if sleeve_measurement is not None:
         target_mm, source, confidence = sleeve_measurement
         for piece_name, side in (
             ("left_sleeve", "l"),
@@ -659,8 +719,9 @@ def normalize_measurement_geometry(
         },
         "notes": [
             "flat_chest_width and body_length are applied by per-view affine calibration before local geometry normalization.",
-            "shoulder_width is enforced symmetrically about the detected shoulder midpoint while the underarm span remains fixed.",
-            "sleeve_length uses the existing straight shoulder-to-cuff-centre chord definition; the manifest does not yet declare an alternate measurement path.",
+            "shoulder_width and sleeve_length remain validation-only unless apply_to_geometry is explicitly true.",
+            "Local geometry normalization requires verified flat-lay front and back views.",
+            "sleeve_length additionally requires an explicit straight_line_shoulder_to_cuff_center_chord measurement_path.",
             "Original physical outlines, edge paths and landmarks are retained under observed_geometry.",
             "Adjustments above the automatic bound are flagged and left unchanged rather than forcing implausible geometry.",
         ],

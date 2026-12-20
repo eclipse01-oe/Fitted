@@ -508,13 +508,89 @@ class ImageGuidedPatternBridge:
             piece_documents.append(piece_document)
 
         observed_landmarks_by_piece = deepcopy(transformed_landmarks_by_piece)
+        observed_transformed_edges = dict(transformed_edges)
         measurement_normalization = normalize_measurement_geometry(
             piece_documents=piece_documents,
             transformed_edges=transformed_edges,
             transformed_landmarks_by_piece=transformed_landmarks_by_piece,
             edge_definitions=edge_definitions,
             measurements_mm=measurements_mm,
+            source_types_by_view=source_types_by_view,
         )
+
+        # Treat local measurement deformations as one transaction. Reject the
+        # complete batch if it materially worsens a configured mating seam.
+        seam_regressions = []
+        for seam in construction.seams:
+            before_a = observed_transformed_edges.get(seam.edge_a)
+            before_b = observed_transformed_edges.get(seam.edge_b)
+            after_a = transformed_edges.get(seam.edge_a)
+            after_b = transformed_edges.get(seam.edge_b)
+            if any(path is None for path in (before_a, before_b, after_a, after_b)):
+                continue
+            before_lengths = (_polyline_length(before_a), _polyline_length(before_b))
+            after_lengths = (_polyline_length(after_a), _polyline_length(after_b))
+            before_mean = sum(before_lengths) / 2.0
+            after_mean = sum(after_lengths) / 2.0
+            if min(*before_lengths, *after_lengths) <= 1e-6:
+                continue
+            before_difference = abs(before_lengths[0] - before_lengths[1]) / before_mean
+            after_difference = abs(after_lengths[0] - after_lengths[1]) / after_mean
+            if after_difference > before_difference + 0.005:
+                seam_regressions.append({
+                    "seam": seam.name,
+                    "before_relative_difference": before_difference,
+                    "after_relative_difference": after_difference,
+                    "before_lengths_mm": list(before_lengths),
+                    "after_lengths_mm": list(after_lengths),
+                })
+
+        if measurement_normalization["adjustments"] and seam_regressions:
+            rejected_adjustments = deepcopy(measurement_normalization["adjustments"])
+            for piece_document in piece_documents:
+                observed = piece_document["observed_geometry"]
+                piece_document["outline"] = deepcopy(observed["outline"])
+                piece_document["landmarks_mm"] = deepcopy(observed["landmarks_mm"])
+                for edge_document in piece_document["edges"]:
+                    edge_name = edge_document["name"]
+                    original_points = deepcopy(observed["edges"][edge_name])
+                    edge_document["points"] = original_points
+                    transformed_edges[edge_name] = tuple(
+                        (float(point[0]), float(point[1]))
+                        for point in original_points
+                    )
+                piece_document.pop("measurement_adjustments", None)
+            transformed_landmarks_by_piece.clear()
+            transformed_landmarks_by_piece.update(deepcopy(observed_landmarks_by_piece))
+            measurement_normalization["adjustments"] = []
+            measurement_normalization["rejected_adjustments"] = rejected_adjustments
+            measurement_normalization["skipped_constraints"].append({
+                "feature": "measurement_geometry_normalization",
+                "measurement_name": None,
+                "status": "not_applied",
+                "reason": (
+                    "The proposed local adjustments worsened configured seam compatibility "
+                    "by more than 0.5 percentage points. The complete adjustment transaction "
+                    "was rolled back. Regressions: "
+                    + "; ".join(
+                        f"{item['seam']} {item['before_relative_difference']:.1%} "
+                        f"-> {item['after_relative_difference']:.1%}"
+                        for item in seam_regressions
+                    )
+                ),
+            })
+            measurement_normalization["seam_safety_guard"] = {
+                "status": "rolled_back",
+                "maximum_allowed_relative_difference_increase": 0.005,
+                "regressions": seam_regressions,
+            }
+        else:
+            measurement_normalization["seam_safety_guard"] = {
+                "status": "passed" if measurement_normalization["adjustments"] else "not_needed",
+                "maximum_allowed_relative_difference_increase": 0.005,
+                "regressions": [],
+            }
+
         for piece_document in piece_documents:
             # Measurement-driven deformation must not export a degenerate or
             # self-intersecting panel, even when every target dimension matches.
@@ -751,11 +827,20 @@ class ImageGuidedPatternBridge:
                     f"The {source_view_name} source is '{source_type}', not a "
                     "verified flat-lay photograph of the measured garment."
                 )
-            if measurement_name == "sleeve_length":
+            measurement_path = (
+                measurement_item.get("measurement_path")
+                if isinstance(measurement_item, dict)
+                else None
+            )
+            if (
+                measurement_name == "sleeve_length"
+                and measurement_path != "straight_line_shoulder_to_cuff_center_chord"
+            ):
                 review_reasons.append(
-                    "The manifest does not specify whether sleeve_length was "
-                    "measured as a straight shoulder-to-cuff chord or along a "
-                    "seam/centreline; normalization uses the existing straight-chord definition."
+                    "The manifest does not declare the supported "
+                    "straight_line_shoulder_to_cuff_center_chord path for sleeve_length; "
+                    "the reported chord is diagnostic only and must not be treated as "
+                    "proof that the tape measurement used the same path."
                 )
             if abs(observed_mm - raw_value) > 1e-6:
                 review_reasons.append(
@@ -780,10 +865,16 @@ class ImageGuidedPatternBridge:
                 "measurement_source": measurement_source,
                 "measurement_confidence": measurement_confidence,
                 "review_reasons": review_reasons,
+                "measurement_path": measurement_path if measurement_name == "sleeve_length" else None,
                 "comparison_definition": (
                     "straight_line_shoulder_to_cuff_center_chord"
                     if measurement_name == "sleeve_length"
-                    else "landmark_to_landmark_straight_line"
+                    and measurement_path == "straight_line_shoulder_to_cuff_center_chord"
+                    else (
+                        "diagnostic_straight_line_shoulder_to_cuff_center_chord_proxy"
+                        if measurement_name == "sleeve_length"
+                        else "landmark_to_landmark_straight_line"
+                    )
                 ),
             })
 
