@@ -225,7 +225,8 @@ def main() -> None:
     )
     print(
         "Seam diagnostics:",
-        f"{sewing_validation.get('provisional_seam_count', 0)} provisional;",
+        f"{sewing_validation.get('provisional_seam_count', 0)} provisional "
+        f"({sewing_validation.get('shared_inference_seam_count', 0)} shared-inference);",
         f"{sewing_validation.get('diagnostic_mismatch_count', 0)} numerical mismatch(es)",
     )
     print("Sewing readiness: NOT VERIFIED")
