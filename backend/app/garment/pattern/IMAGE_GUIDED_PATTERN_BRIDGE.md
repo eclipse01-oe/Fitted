@@ -112,8 +112,12 @@ as evidence. Cross-view comparisons are provisional unless both inputs are
 verified `flat_lay` photographs and each view has independently validated
 physical calibration. A provisional comparison still reports its two lengths
 and numerical difference, but it is not promoted to a physical pass or failure.
-Same-view edge comparisons remain useful for checking geometry constructed
-within one image coordinate system.
+Same-view comparisons are not automatically independent evidence. When both
+mating edges are generated from the same construction-inference rule using the
+same endpoint pair in reverse order, the report labels them
+`shared_inference` and keeps them provisional: their matching lengths are
+equal by construction, not proof of a correct seam shape. Other same-view
+observed geometry can still be compared within one image coordinate system.
 
 Measurement checks from catalog or synthetic inputs are also provisional.
 Sleeve length is compared using a straight shoulder-to-cuff-centre chord and
