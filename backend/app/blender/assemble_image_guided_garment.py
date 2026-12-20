@@ -617,6 +617,18 @@ def _map_image_guided_sleeve(
             f"Sleeve {panel['name']} has invalid radii: "
             f"upper={upper_radius:.4f} m, cuff={cuff_radius:.4f} m."
         )
+    panel["sleeve_placement"] = {
+        "length_mm": sleeve_length * 1000.0,
+        "upper_radius_mm": upper_radius * 1000.0,
+        "cuff_radius_mm": cuff_radius * 1000.0,
+        "cap_circumference_mm": cap_circumference_m * 1000.0,
+        "cuff_flat_width_mm": cuff_flat_width_mm,
+    }
+    print(
+        f"[SLEEVE] {panel['name']}: length={sleeve_length * 1000.0:.1f} mm, "
+        f"upper radius={upper_radius * 1000.0:.1f} mm, "
+        f"cuff radius={cuff_radius * 1000.0:.1f} mm"
+    )
 
     # The profile's left/right names follow the image-view convention. The
     # HMR2 body uses anatomical left/right, so the original mapping is retained.
@@ -1302,6 +1314,11 @@ def main() -> None:
         ),
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
+        "sleeve_geometry": {
+            name: panel.get("sleeve_placement", {})
+            for name, panel in panels.items()
+            if panel.get("kind") == "sleeve"
+        },
         "sewing_seam_lengths": seam_checks,
         "seam_gaps_before_simulation": seam_gap_report,
         "seam_topology_before_sewing": topology_before_sewing,
