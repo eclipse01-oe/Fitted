@@ -119,11 +119,40 @@ same endpoint pair in reverse order, the report labels them
 equal by construction, not proof of a correct seam shape. Other same-view
 observed geometry can still be compared within one image coordinate system.
 
-Measurement checks from catalog or synthetic inputs are also provisional.
-Sleeve length is compared using a straight shoulder-to-cuff-centre chord and
-remains provisional until the manifest declares that the supplied sleeve
-measurement uses the same path. The export never changes the source geometry
-to force these diagnostics to pass.
+Measurement constraints are applied after physical calibration and before
+seam-length validation. The supported local constraints are:
+
+- **Shoulder width:** the left and right shoulder anchors move symmetrically
+  about their observed midpoint. The correction tapers into the upper bodice,
+  while the underarm span and body length remain fixed. The same shoulder
+  displacement is propagated to the adjoining sleeve-cap endpoints.
+- **Sleeve length:** each front and back sleeve edge set is adjusted around its
+  shoulder/cap junction. The cuff moves along the shoulder-to-cuff direction;
+  cuff width is preserved, and underarm-edge movement is interpolated from the
+  armpit to the inner cuff corner. The closed sleeve preview is then rebuilt
+  from the adjusted source-view paths.
+
+Automatic local corrections are limited to 35% of the observed dimension.
+Larger corrections are reported as skipped constraints and left unchanged.
+Flat-chest width and body length are applied as the per-view affine scale
+references. Body length uses the derived high-point-shoulder centre as its
+origin so calibration and validation use the same definition.
+
+Before any changes, the export saves each piece's physical outline, edge paths
+and landmarks under `observed_geometry`; each edge also retains
+`observed_points`. The normalized geometry remains in the regular `outline`
+and edge `points` fields. `measurement_normalization.adjustments` records
+the measurement source, observed dimension, target, displacement and method.
+Measurement checks keep both `observed_mm` and `normalized_mm`, together with
+pre-adjustment and remaining differences. Seam checks run against the
+normalized edge paths, not the preserved observation snapshots.
+
+Measurement checks from catalog or synthetic inputs are still provisional.
+Sleeve length currently uses a straight shoulder-to-cuff-centre chord and
+remains provisional because the manifest does not declare an alternate
+measurement path. Any geometry changed by a measurement constraint requires
+human review; an adjusted dimension is not proof that the complete pattern is
+sewable.
 
 Length compatibility alone never sets sewing readiness to true. It does not
 prove that an inferred curve has the correct shape or that 3D placement or
