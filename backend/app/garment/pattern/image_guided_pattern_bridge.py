@@ -515,6 +515,30 @@ class ImageGuidedPatternBridge:
             edge_definitions=edge_definitions,
             measurements_mm=measurements_mm,
         )
+        for piece_document in piece_documents:
+            # Measurement-driven deformation must not export a degenerate or
+            # self-intersecting panel, even when every target dimension matches.
+            PatternPieceGeometry(
+                piece_name=piece_document["name"],
+                kind=piece_document["kind"],
+                source_views=tuple(piece_document["source_views"]),
+                coordinate_space=piece_document["coordinate_space"],
+                outline=tuple(
+                    (float(point[0]), float(point[1]))
+                    for point in piece_document["outline"]
+                ),
+                edges=tuple(
+                    (
+                        edge["name"],
+                        tuple(
+                            (float(point[0]), float(point[1]))
+                            for point in edge["points"]
+                        ),
+                    )
+                    for edge in piece_document["edges"]
+                ),
+                inferred_edges=tuple(piece_document["inferred_edges"]),
+            )
         unit_to_mm = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
         measurement_normalization["scale_reference_constraints"] = [
             {
