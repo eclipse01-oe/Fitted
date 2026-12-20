@@ -756,8 +756,10 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         )
         back = self.reconstruction.views["back"]
         back_landmarks = dict(back.landmarks)
-        x, y = back_landmarks["shoulder_r"]
-        back_landmarks["shoulder_r"] = (x + 8.0, y)
+        left_x, left_y = back_landmarks["shoulder_l"]
+        right_x, right_y = back_landmarks["shoulder_r"]
+        back_landmarks["shoulder_l"] = (left_x, left_y + 1.0)
+        back_landmarks["shoulder_r"] = (right_x, right_y - 1.0)
         changed_back = replace(back, landmarks=back_landmarks)
         reconstruction = replace(
             self.reconstruction,
