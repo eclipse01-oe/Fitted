@@ -508,6 +508,16 @@ def normalize_measurement_geometry(
                     _warp_path_endpoints(outline, local_delta, _ZERO),
                     transformed_edges,
                 )
+        sleeve_landmarks = transformed_landmarks_by_piece.get(piece_name, {})
+        shoulder_name = f"shoulder_{side}"
+        if shoulder_name in sleeve_landmarks:
+            sleeve_landmarks[shoulder_name] = _add(
+                sleeve_landmarks[shoulder_name],
+                local_delta,
+            )
+        sleeve_piece["landmarks_mm"] = {
+            name: list(point) for name, point in sleeve_landmarks.items()
+        }
         sleeve_piece["measurement_adjustments"] = {
             **sleeve_piece.get("measurement_adjustments", {}),
             "shoulder_width": {
