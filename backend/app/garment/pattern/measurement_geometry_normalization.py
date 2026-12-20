@@ -106,27 +106,32 @@ def _smooth_support(distance: float, radius: float) -> float:
     return 1.0 - (3.0 * ratio * ratio - 2.0 * ratio * ratio * ratio)
 
 
+def _warp_point(
+    point: Point,
+    anchors: list[tuple[Point, Point, float]],
+) -> Point:
+    """Apply the shared local displacement field at one physical point."""
+    weighted_x = 0.0
+    weighted_y = 0.0
+    total_weight = 0.0
+    for origin, displacement, radius in anchors:
+        weight = _smooth_support(_distance(point, origin), radius)
+        weighted_x += displacement[0] * weight
+        weighted_y += displacement[1] * weight
+        total_weight += weight
+    denominator = max(1.0, total_weight)
+    return (
+        point[0] + weighted_x / denominator,
+        point[1] + weighted_y / denominator,
+    )
+
+
 def _warp_closed_outline(
     points: list[Point],
     anchors: list[tuple[Point, Point, float]],
 ) -> list[Point]:
-    """Apply bounded local displacements around measured anchor corrections."""
-    output: list[Point] = []
-    for point in points:
-        weighted_x = 0.0
-        weighted_y = 0.0
-        total_weight = 0.0
-        for origin, displacement, radius in anchors:
-            weight = _smooth_support(_distance(point, origin), radius)
-            weighted_x += displacement[0] * weight
-            weighted_y += displacement[1] * weight
-            total_weight += weight
-        denominator = max(1.0, total_weight)
-        output.append((
-            point[0] + weighted_x / denominator,
-            point[1] + weighted_y / denominator,
-        ))
-    return output
+    """Apply the same local displacement field used by every named edge."""
+    return [_warp_point(point, anchors) for point in points]
 
 
 def _resample_path(points: list[Point], sample_count: int) -> list[Point]:
@@ -403,22 +408,6 @@ def normalize_measurement_geometry(
             body_piece = piece_by_name.get(piece_name)
             if body_piece is None:
                 raise ValueError(f"Missing required pattern piece '{piece_name}'.")
-            for edge_document in body_piece["edges"]:
-                edge_name = edge_document["name"]
-                definition = edge_definitions.get(edge_name)
-                if definition is None:
-                    continue
-                path = definition.landmark_path
-                start_delta = deltas.get(path[0], _ZERO)
-                end_delta = deltas.get(path[-1], _ZERO)
-                if start_delta != _ZERO or end_delta != _ZERO:
-                    points = _warp_path_endpoints(
-                        [_point(item) for item in edge_document["points"]],
-                        start_delta,
-                        end_delta,
-                    )
-                    _store_edge(body_piece, edge_name, points, transformed_edges)
-
             anchors = []
             for side, shoulder_name, collar_name, armpit_name, displacement in (
                 ("left", "shoulder_l", "collar_l", "armpit_l", delta_left),
@@ -432,6 +421,17 @@ def normalize_measurement_geometry(
                     _distance(shoulder, armpit),
                 )
                 anchors.append((shoulder, displacement, radius))
+
+            # Apply one identical displacement field to the panel boundary and
+            # all named edges so sewing paths remain attached to the outline.
+            for edge_document in body_piece["edges"]:
+                edge_name = edge_document["name"]
+                points = [
+                    _warp_point(_point(item), anchors)
+                    for item in edge_document["points"]
+                ]
+                _store_edge(body_piece, edge_name, points, transformed_edges)
+
             body_piece["outline"] = [
                 list(point)
                 for point in _warp_closed_outline(
@@ -455,7 +455,7 @@ def normalize_measurement_geometry(
                 observed_mm=observed_mm,
                 source=source,
                 confidence=confidence,
-                method="symmetric_shoulder_anchor_adjustment_with_local_outline_warp",
+                method="symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
                 details={
                     "left_anchor_displacement_mm": list(delta_left),
                     "right_anchor_displacement_mm": list(delta_right),
