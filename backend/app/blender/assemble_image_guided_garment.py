@@ -734,6 +734,30 @@ def _weld_seam_vertex_pairs(
     return len(targetmap), welded_pins
 
 
+def _remove_unattached_edges_and_vertices(
+    bm: bmesh.types.BMesh,
+) -> tuple[int, int]:
+    """Remove wire edges and isolated vertices left outside the fabric faces.
+
+    A loose edge has no linked faces, so it is not part of the garment surface.
+    Removing it cannot join or separate fabric face components; the topology
+    checks immediately after this cleanup still enforce the actual sewn shell.
+    """
+    loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+
+    isolated_vertices = [
+        vertex
+        for vertex in bm.verts
+        if not vertex.link_edges and not vertex.link_faces
+    ]
+    if isolated_vertices:
+        bmesh.ops.delete(bm, geom=isolated_vertices, context="VERTS")
+
+    return len(loose_edges), len(isolated_vertices)
+
+
 def _bmesh_face_component_report(bm: bmesh.types.BMesh) -> dict[str, Any]:
     """Inspect connected fabric surfaces and the garment's open boundaries."""
     component_sizes = _face_component_sizes(bm)
@@ -1038,12 +1062,19 @@ def main() -> None:
         bm, seam_vertex_pairs, pinned_vertices, seam_position_tolerance_m
     )
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    loose_edges_removed, isolated_vertices_removed = (
+        _remove_unattached_edges_and_vertices(bm)
+    )
     bm.normal_update()
     bm.verts.ensure_lookup_table()
     bm.verts.index_update()
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
 
     topology_after_sewing = _bmesh_face_component_report(bm)
+    topology_after_sewing["loose_edges_removed_during_cleanup"] = loose_edges_removed
+    topology_after_sewing["isolated_vertices_removed_during_cleanup"] = (
+        isolated_vertices_removed
+    )
     if topology_after_sewing["face_component_count"] != 1:
         raise ValueError(
             "Sewing did not produce one continuous garment surface: "
