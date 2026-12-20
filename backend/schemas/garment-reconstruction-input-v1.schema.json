@@ -327,6 +327,15 @@
         },
         "notes": {
           "type": "string"
+        },
+        "apply_to_geometry": {
+          "type": "boolean",
+          "default": false,
+          "description": "Explicit opt-in to local geometry normalization. Defaults to validation-only."
+        },
+        "measurement_path": {
+          "type": "string",
+          "description": "Required for sleeve_length geometry normalization; supported value: straight_line_shoulder_to_cuff_center_chord."
         }
       }
     }

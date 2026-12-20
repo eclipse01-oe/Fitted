@@ -119,25 +119,32 @@ same endpoint pair in reverse order, the report labels them
 equal by construction, not proof of a correct seam shape. Other same-view
 observed geometry can still be compared within one image coordinate system.
 
-Measurement constraints are applied after physical calibration and before
-seam-length validation. The supported local constraints are:
+Measurements are checked after physical calibration. Shoulder width and
+sleeve length are **validation-only by default**: a measurement must explicitly
+set `apply_to_geometry: true` before it can reshape a pattern. Local
+normalization also requires verified front and back flat-lay photographs.
+Sleeve-length normalization has one currently supported path,
+`straight_line_shoulder_to_cuff_center_chord`; the manifest must declare that
+exact path before the code moves a cuff. An undeclared path is reported only as
+a diagnostic chord proxy, not as proof that the tape measurement used the same
+path.
 
-- **Shoulder width:** the left and right shoulder anchors move symmetrically
-  about their observed midpoint. The correction tapers into the upper bodice,
-  while the underarm span and body length remain fixed. The same shoulder
-  displacement is propagated to the adjoining sleeve-cap endpoints.
-- **Sleeve length:** each front and back sleeve edge set is adjusted around its
-  shoulder/cap junction. The cuff moves along the shoulder-to-cuff direction;
-  cuff width is preserved, and underarm-edge movement is interpolated from the
-  armpit to the inner cuff corner. The existing shared sleeve preview is
-  deformed using the average front/back anchor displacement, preserving its
-  original polygon topology; detailed front/back sewing paths remain separate.
+When explicitly enabled, shoulder width moves the left and right shoulder
+anchors symmetrically about their observed midpoint and propagates the
+displacement to adjoining sleeve-cap endpoints. Sleeve length moves the cuff
+along the shoulder-to-cuff direction while preserving cuff width and
+interpolating the underarm edge movement. Both are bounded by the 35% automatic
+adjustment limit.
 
-Automatic local corrections are limited to 35% of the observed dimension.
-Larger corrections are reported as skipped constraints and left unchanged.
-Flat-chest width and body length are applied as the per-view affine scale
-references. Body length uses the derived high-point-shoulder centre as its
-origin so calibration and validation use the same definition.
+All local corrections are treated as one transaction. Before accepting them,
+the bridge compares every configured mating-seam length relationship with the
+original geometry. If any relative seam-length difference worsens by more than
+0.5 percentage points, the entire local normalization transaction is rolled
+back and the affected constraints are reported as skipped.
+
+Flat-chest width and body length remain the per-view affine scale references.
+Body length uses the derived high-point-shoulder centre as its origin so
+calibration and validation use the same definition.
 
 Before any changes, the export saves each piece's physical outline, edge paths
 and landmarks under `observed_geometry`; each edge also retains

@@ -26,13 +26,20 @@ The manifest has three independent measurement groups:
 | finished_garment | Measurements taken from the exact finished garment in the photos | Required for 2D physical calibration and dimensional checks |
 | pattern | Measurements taken from known flat pattern pieces | Optional independent constraints/reference data |
 
-All dimensions are converted to millimetres. Original value, unit, source and optional confidence are retained. Measurements are never changed to fit the images. Flat-chest width and body length establish physical scale; shoulder width and sleeve length also drive bounded local geometry normalization. Original observed geometry is retained separately from the normalized pattern.
+All dimensions are converted to millimetres. Original value, unit, source,
+optional confidence and optional measurement metadata are retained. Flat-chest
+width and body length establish physical scale. Shoulder width and sleeve length
+remain validation-only by default; set `apply_to_geometry: true` only when the
+measurement is intended to reshape the pattern. Local adjustments also require
+paired verified flat-lay views. Sleeve-length adjustment additionally requires
+`measurement_path: "straight_line_shoulder_to_cuff_center_chord"`.
+Original observed geometry is retained separately from normalized geometry.
 
 For short_sleeve_shirt, the minimum physical scale inputs are:
 - flat_chest_width (pit-to-pit width with the garment laid flat);
 - body_length (high-point shoulder to hem).
 
-Each front and back view uses a horizontal underarm-width reference and a vertical high-point-shoulder-to-hem reference. Shoulder width and sleeve length are active local geometry constraints. Armhole, sleeve-opening and side-seam measurements remain validation inputs until profile-specific correction rules are defined. Each scale reference points to a measurement in finished_garment; the value is not duplicated in the reference object. Manufacturer specifications and size-chart values are accepted for reference fixtures, but a warning is recorded unless the dimensions came from a tape measurement of the exact pictured garment. One reference per axis yields affine_estimated, not independently validated scale.
+Each front and back view uses a horizontal underarm-width reference and a vertical high-point-shoulder-to-hem reference. Shoulder width and sleeve length are optional local geometry constraints, disabled unless explicitly enabled on the individual measurement. Armhole, sleeve-opening and side-seam measurements remain validation inputs until profile-specific correction rules are defined. Each scale reference points to a measurement in finished_garment; the value is not duplicated in the reference object. Manufacturer specifications and size-chart values are accepted for reference fixtures, but a warning is recorded unless the dimensions came from a tape measurement of the exact pictured garment. One reference per axis yields affine_estimated, not independently validated scale.
 
 Body measurements may be absent during 2D pattern reconstruction, but the pipeline warns that they are required before a mannequin-fitting stage. Pattern measurements remain separate from finished-garment measurements and are retained as metadata; they are not yet wired to profile-specific pattern-piece constraints.
 
@@ -57,9 +64,9 @@ The reconstruction and normalization pipeline:
 - validates the front/back image files and capture declarations;
 - converts mm, cm, m and in to millimetres while retaining each measurement's source and confidence;
 - calibrates each view from its measured underarm width and high-point-shoulder-to-hem length;
-- enforces measured shoulder width through a symmetric, local shoulder-anchor correction that tapers into the upper bodice;
-- enforces measured sleeve length by moving the cuff while preserving cuff width and the shoulder/cap joint;
-- deforms the existing sleeve preview around its shoulder/cuff anchors using averaged front/back displacements, preserving polygon topology;
+- treats shoulder width and sleeve length as validation-only unless explicitly opted into geometry changes;
+- requires verified front/back flat-lay views and a declared supported path before local corrections;
+- rolls back the complete local correction transaction if any mating-seam length relationship materially worsens;
 - keeps the original physical outline, edge paths and landmarks under `observed_geometry`;
 - reports the observed dimension, target, applied adjustment and post-adjustment difference separately;
 - flags non-tape estimates, non-flat-lay sources and corrections beyond the 35% automatic bound for review.
@@ -74,11 +81,10 @@ pattern build. The input contract also accepts explicitly labelled
 `catalog_product_image` and `synthetic_estimated` sources for diagnostic
 fixtures; these are not treated as verified flat-lay observations. Their
 cross-view seam and measurement comparisons remain provisional, and they cannot
-be used to approve a physically verified pattern. The pipeline never fabricates
-a measurement or silently hides a mismatch: supported measurements drive
-bounded local geometry changes, while original observed geometry and the
-pre-adjustment mismatch remain available for review. Corrections larger than
-the automatic bound are flagged and left unapplied.
+be used to approve a physically verified pattern. Such sources are not eligible
+for local measurement-driven geometry changes. Measurements remain diagnostic
+by default, while original observed geometry and all unapplied or rolled-back
+constraints remain available for review.
 
 Run input validation:
 
@@ -136,12 +142,12 @@ The exported JSON distinguishes several independent checks:
 
 1. **Input readiness:** whether required files, flat-lay attestations, measurements and scale references are present and valid.
 2. **Physical scale:** shoulder width and underarm flat-chest width provide independent horizontal references, while body length provides the vertical reference. The horizontal scales must agree within tolerance. The current workflow reports `affine_estimated` because the vertical axis has not yet been independently validated. Independent calibration requires at least two consistent references on each axis.
-3. **Measurement normalization and validation:** flat chest width and body length establish each view's physical scale (body length is anchored at the derived high-point-shoulder centre). Shoulder width drives a symmetric local correction that leaves the underarm span fixed. Sleeve length moves the cuff while retaining cuff width and the shoulder/cap junction; it currently uses the straight shoulder-to-cuff-centre chord because the manifest does not declare another path. Each check reports the original observed dimension, normalized dimension and remaining error. Any adjusted geometry requires review; non-flat-lay source comparisons remain provisional.
+3. **Measurement normalization and validation:** flat chest width and body length establish each view's physical scale (body length is anchored at the derived high-point-shoulder centre). Shoulder width and sleeve length are validation-only by default. Explicit local adjustments require `apply_to_geometry: true` and paired flat-lay views; sleeve length also requires a declared supported measurement path. A seam-safety guard rolls back local changes that materially worsen any configured mating-seam length relationship. Each check reports the original observed dimension and the diagnostic comparison.
 4. **Seam length compatibility:** reports both a numerical diagnostic and an evidence status. Cross-view comparisons are provisional unless both views are verified flat-lay photographs and both physical scales are independently calibrated. Provisional comparisons retain their lengths and numerical differences but are not reported as physical passes or failures. Mating edges generated by the same construction-inference rule from the same endpoint pair in reverse order are also provisional (`shared_inference`): identical lengths are guaranteed by construction, not independent proof of seam shape. This check is necessary, not sufficient.
 5. **Sewing readiness:** always not_verified in this image-guided reconstruction workflow. Length agreement does not prove seam curvature, seam allowance, fabric behavior, piece orientation or a completed sewn 3D assembly.
 6. **3D fitting:** blocked until a person reviews and signs off the 2D outlines and seam paths. The current workflow does not claim that its inferred panels are ready to sew onto a mannequin.
 
-A human review is required whenever geometry is inferred or normalized, scale is not independently validated, a measurement adjustment is skipped, a measurement path is ambiguous, or seam lengths mismatch. The flat-lay image pair does not reveal every hidden construction seam (notably the armhole stitch curve beneath a set-in sleeve); those paths remain inferred until directly observed or independently constrained.
+A human review is required whenever geometry is inferred or normalized, scale is not independently validated, a measurement adjustment is skipped or rolled back, a measurement path is ambiguous, or seam lengths mismatch. The flat-lay image pair does not reveal every hidden construction seam (notably the armhole stitch curve beneath a set-in sleeve); those paths remain inferred until directly observed or independently constrained.
 
 ## Current test fixture limitation
 

@@ -174,8 +174,10 @@ def main() -> None:
                 else ""
             ),
             (
-                "Some measurement constraints exceeded the automatic adjustment bound "
-                "and were left unchanged for review."
+                "Some measurement constraints were not applied or were rolled back because "
+                "geometry changes were not explicitly authorized, paired flat-lay evidence "
+                "or a declared measurement path was missing, an adjustment exceeded its bound, "
+                "or the change worsened seam compatibility."
                 if measurement_normalization.get("skipped_constraints")
                 else ""
             ),
