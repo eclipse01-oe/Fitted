@@ -517,6 +517,8 @@ class ImageGuidedPatternBridge:
             {
                 "view": reference.view,
                 "axis": reference.physical_axis,
+                "start_landmark": reference.start_landmark,
+                "end_landmark": reference.end_landmark,
                 "label": reference.label,
                 "physical_length_mm": (
                     reference.physical_length * unit_to_mm[reference.unit]
