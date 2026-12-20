@@ -139,7 +139,9 @@ jobs:
           GARMENT_OUTPUT: image/garments/fitted/image_guided_garment.obj
           GARMENT_BLEND_OUTPUT: image/garments/fitted/image_guided_garment.blend
           GARMENT_REPORT_OUTPUT: image/garments/fitted/image_guided_garment_assembly.json
-        run: bash scripts/run_image_guided_garment.sh --no-simulate
+        run: # The checked-in calibrated geometry is a fixed CI fixture; explicitly acknowledge
+          # its review so this job exercises the downstream Blender assembly path.
+          bash scripts/run_image_guided_garment.sh --confirm-pattern-review --no-simulate
 
       - name: Validate image-guided 3D garment
         working-directory: backend

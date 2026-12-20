@@ -129,8 +129,9 @@ seam-length validation. The supported local constraints are:
 - **Sleeve length:** each front and back sleeve edge set is adjusted around its
   shoulder/cap junction. The cuff moves along the shoulder-to-cuff direction;
   cuff width is preserved, and underarm-edge movement is interpolated from the
-  armpit to the inner cuff corner. The closed sleeve preview is then rebuilt
-  from the adjusted source-view paths.
+  armpit to the inner cuff corner. The existing shared sleeve preview is
+  deformed using the average front/back anchor displacement, preserving its
+  original polygon topology; detailed front/back sewing paths remain separate.
 
 Automatic local corrections are limited to 35% of the observed dimension.
 Larger corrections are reported as skipped constraints and left unchanged.

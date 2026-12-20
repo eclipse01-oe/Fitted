@@ -59,7 +59,7 @@ The reconstruction and normalization pipeline:
 - calibrates each view from its measured underarm width and high-point-shoulder-to-hem length;
 - enforces measured shoulder width through a symmetric, local shoulder-anchor correction that tapers into the upper bodice;
 - enforces measured sleeve length by moving the cuff while preserving cuff width and the shoulder/cap joint;
-- rebuilds the sleeve preview boundary from the normalized source-view edges before seam checks;
+- deforms the existing sleeve preview around its shoulder/cuff anchors using averaged front/back displacements, preserving polygon topology;
 - keeps the original physical outline, edge paths and landmarks under `observed_geometry`;
 - reports the observed dimension, target, applied adjustment and post-adjustment difference separately;
 - flags non-tape estimates, non-flat-lay sources and corrections beyond the 35% automatic bound for review.
