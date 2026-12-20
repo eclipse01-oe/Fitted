@@ -681,17 +681,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             )
             self.assertAlmostEqual(normalized_width, 350.0, places=6)
             self.assertGreater(observed_width, normalized_width)
-            observed_shoulder_edge = next(
-                edge for edge in bodice["observed_geometry"]["edges"]
-                if edge.endswith("_left_shoulder")
-            )
             self.assertNotEqual(
-                bodice["observed_geometry"]["edges"][observed_shoulder_edge][-1],
-                next(
-                    edge["points"][-1]
-                    for edge in bodice["edges"]
-                    if edge["name"] == observed_shoulder_edge
-                ),
+                bodice["observed_geometry"]["landmarks_mm"]["shoulder_l"],
+                landmarks["shoulder_l"],
             )
 
         for piece_name in ("left_sleeve", "right_sleeve"):
