@@ -75,7 +75,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
     parser.add_argument("--subdivision-cuts", type=int, default=3, help="BMesh subdivision cuts after triangulation (3 gives the cloth solver finer interior geometry).")
     parser.add_argument("--no-simulate", action="store_true", help="Build and save the sewn scene without running cloth physics.")
-    parser.add_argument("--render", help="Optional PNG render of the assembled garment on the mannequin.")
+    parser.add_argument("--render", help="Optional PNG render of the assembled garment shell; mannequin stays hidden in the render.")
     parser.add_argument("--report", help="Optional JSON assembly report with seam-gap measurements.")
 
     args = parser.parse_args(argv)
@@ -1034,8 +1034,19 @@ def configure_garment_render(
     output_path: Path,
 ) -> None:
     """Set up a front three-quarter render for inspection of the 3D garment."""
-    mannequin.hide_render = False
-    mannequin.display_type = "SOLID"
+    # Keep the mannequin as an editable placement reference, but hide it in
+    # this first geometry render so its dense opaque mesh cannot cover fabric.
+    mannequin.hide_render = True
+    mannequin.display_type = "WIRE"
+
+    fabric_material = garment.data.materials[0] if garment.data.materials else None
+    if fabric_material is not None:
+        fabric_material.diffuse_color = (0.16, 0.38, 0.58, 1.0)
+        fabric_material.use_nodes = True
+        fabric_bsdf = fabric_material.node_tree.nodes.get("Principled BSDF")
+        if fabric_bsdf is not None:
+            fabric_bsdf.inputs["Base Color"].default_value = (0.16, 0.38, 0.58, 1.0)
+            fabric_bsdf.inputs["Roughness"].default_value = 0.78
 
     body_material = bpy.data.materials.new("FITTED_Mannequin_Render_Material")
     body_material.diffuse_color = (0.42, 0.39, 0.35, 1.0)
@@ -1048,9 +1059,8 @@ def configure_garment_render(
     mannequin.data.materials.append(body_material)
 
     points = [
-        obj.matrix_world @ Vector(corner)
-        for obj in (garment, mannequin)
-        for corner in obj.bound_box
+        garment.matrix_world @ Vector(corner)
+        for corner in garment.bound_box
     ]
     minimum = Vector((
         min(point.x for point in points),
@@ -1457,6 +1467,31 @@ def main() -> None:
     )
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
 
+    pattern_body_height_cm = pattern_measurement_mm(
+        {
+            **pattern,
+            "measurements": {
+                **pattern.get("measurements", {}),
+                "unit": pattern.get("measurements", {}).get("unit", "cm"),
+                "finished_garment": {
+                    "body_height": (
+                        pattern.get("measurements", {}).get("body", {}).get("height")
+                        or height_cm / 10.0
+                    )
+                },
+            },
+        },
+        "body_height",
+        default_mm=height_cm * 10.0,
+    ) / 10.0
+    body_height_difference_cm = pattern_body_height_cm - height_cm
+    if abs(body_height_difference_cm) > 3.0:
+        print(
+            "WARNING: Pattern body height and HMR2 mannequin height differ by "
+            f"{body_height_difference_cm:+.1f} cm; this is a prototype placement, "
+            "not a validated size-specific fit."
+        )
+
     if args.report:
         report_path = Path(args.report).expanduser().resolve()
         report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1465,6 +1500,14 @@ def main() -> None:
             "profile_name": profile_name,
             "measurement_basis": pattern.get("measurement_basis", "not_declared"),
             "mannequin_height_cm": height_cm,
+            "pattern_body_height_cm": pattern_body_height_cm,
+            "body_height_difference_cm": body_height_difference_cm,
+            "body_height_match_within_3cm": abs(body_height_difference_cm) <= 3.0,
+            "fit_status": (
+                "height_matched_prototype"
+                if abs(body_height_difference_cm) <= 3.0
+                else "height_mismatch_prototype_only"
+            ),
             "pattern_units": pattern["units"],
             "physical_scale_status": pattern["physical_scale"]["status"],
             "shoulder_slope_mm": shoulder_slope_mm,

@@ -304,12 +304,16 @@ After generating the 2D handoff, run:
 bash scripts/run_measurement_profile_fit.sh
 ```
 
-This creates an initial sewn OBJ/Blend/PNG and a separate cloth-relaxed
-OBJ/Blend/PNG under `image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*`.
-The runner checks all ten physical sewing relationships against a 2 mm
-initial seam-gap tolerance and saves assembly reports alongside the scenes.
+This creates an initial sewn OBJ/Blend/PNG under
+`image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*`. The runner
+checks all ten constructed sewing relationships against a 2 mm initial
+seam-gap tolerance and saves an assembly report alongside the scene. The
+editable `.blend` retains the cloth modifier and sewing springs, but automatic
+relaxation is deliberately not run for this profile: its first experimental
+simulation expanded badly and needs separate collision/placement work.
 
-The profile remains a synthetic validation fixture. The mannequin is the
-existing 180 cm HMR2 test body; the result is a prototype assembly to inspect
-measurement transfer, panel placement, sewing, and cloth behavior—not a
-commercially validated fit or manufacturing pattern.
+The profile remains a synthetic validation fixture. The currently available
+HMR2 test mannequin is 160 cm, while this profile declares a 180 cm body, so
+the assembly report marks the result as a height-mismatched prototype. Use it
+to inspect measurement transfer and panel sewing, not as a validated
+size-specific fit or manufacturing-ready garment.
