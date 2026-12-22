@@ -1054,10 +1054,15 @@ def configure_garment_render(
     emission.inputs["Strength"].default_value = 0.85
     links.new(emission.outputs["Emission"], output.inputs["Surface"])
 
+    # Update the dependency graph before reading object geometry. A newly
+    # linked mesh can otherwise expose a stale, zero-sized bound_box.
+    bpy.context.view_layer.update()
     points = [
-        garment.matrix_world @ Vector(corner)
-        for corner in garment.bound_box
+        garment.matrix_world @ vertex.co
+        for vertex in garment.data.vertices
     ]
+    if not points:
+        raise RuntimeError("Cannot render the garment: its mesh contains no vertices.")
     minimum = Vector((
         min(point.x for point in points),
         min(point.y for point in points),
@@ -1088,6 +1093,43 @@ def configure_garment_render(
     camera_data.clip_start = 0.001
     camera_data.clip_end = span * 10.0
     scene.camera = camera
+
+    bpy.context.view_layer.update()
+    camera_inverse = camera.matrix_world.inverted()
+    camera_points = [camera_inverse @ point for point in points]
+    normalized_x = [
+        0.5 + point.x / camera_data.ortho_scale
+        for point in camera_points
+    ]
+    normalized_y = [
+        0.5 + point.y / camera_data.ortho_scale
+        for point in camera_points
+    ]
+    camera_depths = [-point.z for point in camera_points]
+    frame_bounds = (
+        min(normalized_x),
+        min(normalized_y),
+        max(normalized_x),
+        max(normalized_y),
+    )
+    print(
+        "Garment camera-space bounds:",
+        f"x={frame_bounds[0]:.3f}..{frame_bounds[2]:.3f}",
+        f"y={frame_bounds[1]:.3f}..{frame_bounds[3]:.3f}",
+        f"depth={min(camera_depths):.3f}..{max(camera_depths):.3f} m",
+    )
+    if (
+        min(camera_depths) <= camera_data.clip_start
+        or max(camera_depths) >= camera_data.clip_end
+        or frame_bounds[0] < -0.05
+        or frame_bounds[1] < -0.05
+        or frame_bounds[2] > 1.05
+        or frame_bounds[3] > 1.05
+    ):
+        raise RuntimeError(
+            "The garment mesh is outside the render camera frustum; "
+            "refusing to save a misleading preview."
+        )
 
     light_data = bpy.data.lights.new("FITTED_Garment_Render_Light", type="AREA")
     light_data.energy = 900.0
