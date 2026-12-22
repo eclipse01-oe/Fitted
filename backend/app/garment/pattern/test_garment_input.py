@@ -119,6 +119,68 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(normalized.images["front"]["path"], self.front.resolve())
         self.assertEqual(normalized.images["back"]["path"], self.back.resolve())
 
+    def test_accepts_original_image_feature_traces_and_preserves_their_provenance(self):
+        self.document["images"]["front"]["feature_paths"] = [
+            {
+                "name": "front_left_armhole",
+                "source": "manual_trace",
+                "points": [[250, 300], [265, 325], [282, 350]],
+                "confidence": 0.9,
+            }
+        ]
+        self.document["images"]["back"]["feature_paths"] = [
+            {
+                "name": "back_left_armhole",
+                "source": "image_trace",
+                "points": [[248, 298], [262, 324], [281, 352]],
+            }
+        ]
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+
+        self.assertEqual(
+            normalized.images["front"]["feature_paths"][0]["points"],
+            [[250.0, 300.0], [265.0, 325.0], [282.0, 350.0]],
+        )
+        self.assertEqual(
+            normalized.images["front"]["feature_paths"][0]["source"],
+            "manual_trace",
+        )
+        self.assertEqual(
+            normalized.to_document()["image_capture"]["front"]["feature_paths"][0]["name"],
+            "front_left_armhole",
+        )
+
+    def test_rejects_feature_paths_assigned_to_the_wrong_view(self):
+        self.document["images"]["front"]["feature_paths"] = [
+            {
+                "name": "back_left_armhole",
+                "source": "manual_trace",
+                "points": [[250, 300], [265, 325]],
+            }
+        ]
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "not a recognized feature path for the front view",
+        ):
+            normalize_garment_manifest(self.manifest)
+
+    def test_rejects_feature_points_outside_the_original_image(self):
+        self.document["images"]["front"]["feature_paths"] = [
+            {
+                "name": "front_left_armhole",
+                "source": "manual_trace",
+                "points": [[250, 300], [1200, 325]],
+            }
+        ]
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "lies outside the original front image",
+        ):
+            normalize_garment_manifest(self.manifest)
+
     def test_rejects_a_missing_back_image_before_reconstruction(self):
         self.back.unlink()
         self._write()

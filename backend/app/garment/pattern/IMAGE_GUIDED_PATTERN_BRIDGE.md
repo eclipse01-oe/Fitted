@@ -171,3 +171,49 @@ is required.
 The current image-guided document is a 2D pattern representation. It is not
 yet an input to the separate simulated men's XL assembler, and it does not
 place or sew the pieces onto the mannequin.
+
+
+## Internal sewing-edge traces
+
+A front/back manifest may include an optional `feature_paths` array on each
+image entry. Coordinates in this array are **original-image pixels** (before
+the pipeline resizes the image):
+
+```json
+{
+  "images": {
+    "front": {
+      "feature_paths": [
+        {
+          "name": "front_left_armhole",
+          "source": "manual_trace",
+          "points": [[250, 300], [265, 325], [282, 350]]
+        }
+      ]
+    },
+    "back": {
+      "feature_paths": [
+        {
+          "name": "back_left_armhole",
+          "source": "manual_trace",
+          "points": [[248, 298], [262, 324], [281, 352]]
+        }
+      ]
+    }
+  }
+}
+```
+
+For the short-sleeve-shirt construction, the supported front names are
+`front_left_armhole`, `front_right_armhole`, `left_sleeve_front_cap`, and
+`right_sleeve_front_cap`. The supported back names are
+`back_left_armhole`, `back_right_armhole`, `left_sleeve_back_cap`, and
+`right_sleeve_back_cap`.
+
+An armhole seam is one physical curve shared by the bodice and sleeve. Supplying
+the bodice armhole trace is sufficient: the same trace is assigned to the
+paired sleeve-cap edge. When both sides of a seam are supplied separately,
+FITTED retains both paths and reports their disagreement rather than averaging
+them. Untraced construction edges remain unresolved; landmark-only curves are
+exported as provisional and require review. No generic 14%-of-chord armhole
+shape is generated.

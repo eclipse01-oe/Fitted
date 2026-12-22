@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
 )
+from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternGeometryIncompleteError,
@@ -280,6 +281,22 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
         }
         self.assertIn("front_left_armhole", unresolved_names)
         self.assertIn("left_sleeve_front_cap", unresolved_names)
+
+    def test_feature_trace_coordinates_convert_from_original_to_processed_pixels(self) -> None:
+        original = ObservedFeaturePath(
+            name="front_left_armhole",
+            points=((200.0, 300.0), (240.0, 360.0)),
+            source="manual_trace",
+        )
+        processed = ImageGuidedGarmentReconstructor._to_processed_feature_paths(
+            (original,),
+            (2.0, 3.0),
+        )
+        self.assertEqual(
+            processed[0].points,
+            ((100.0, 100.0), (120.0, 120.0)),
+        )
+        self.assertEqual(processed[0].source, "manual_trace")
 
     def test_left_and_right_sleeve_caps_keep_their_distinct_observed_curves(self) -> None:
         left = self.piece_map["left_sleeve"].edge_map["left_sleeve_front_cap"]
