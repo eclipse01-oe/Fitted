@@ -17,6 +17,7 @@ from typing import Any
 import bmesh
 import bpy
 from mathutils import Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
@@ -283,6 +284,57 @@ def _keep_only_seam_samples(
     return [p for i, p in enumerate(polygon) if i not in dropped - samples]
 
 
+def _triangulate_panel(
+    polygon: list[tuple[float, float]],
+    spacing_mm: float,
+) -> tuple[list[tuple[float, float]], list[list[int]]]:
+    """Constrained Delaunay triangulation with evenly spaced interior points.
+
+    The polygon points come first in the result and no boundary point is added,
+    so seam samples keep their positions and counts.
+    """
+    size = len(polygon)
+    boundary = [Vector(point) for point in polygon]
+    edges = [(i, (i + 1) % size) for i in range(size)]
+
+    def clear_of_boundary(x: float, y: float) -> bool:
+        inside = False
+        for i, j in edges:
+            a, b = boundary[i], boundary[j]
+            if (a.y > y) != (b.y > y):
+                if x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y):
+                    inside = not inside
+            span = b - a
+            along = 0.0
+            if span.length_squared > 0:
+                along = max(0.0, min(1.0, (Vector((x, y)) - a).dot(span) / span.length_squared))
+            if (Vector((x, y)) - (a + span * along)).length < spacing_mm * 0.5:
+                return False
+        return inside
+
+    xs, ys = [p.x for p in boundary], [p.y for p in boundary]
+    row_height = spacing_mm * math.sqrt(3.0) / 2.0
+    interior = []
+    for row in range(1, int((max(ys) - min(ys)) / row_height) + 1):
+        y = min(ys) + row * row_height
+        x = min(xs) + (row % 2) * spacing_mm / 2.0
+        while x < max(xs):
+            if clear_of_boundary(x, y):
+                interior.append(Vector((x, y)))
+            x += spacing_mm
+
+    # Output type 1 keeps only the triangles inside the constraint polygon.
+    points, _, faces, *_ = delaunay_2d_cdt(
+        boundary + interior, edges, [], 1, 1e-6
+    )
+    if len(points) != size + len(interior):
+        raise ValueError(
+            "Panel triangulation merged or added points; check the outline for "
+            "duplicate points or crossing edges."
+        )
+    return [(point.x, point.y) for point in points], [list(face) for face in faces]
+
+
 def _build_projected_panel(
     bm: bmesh.types.BMesh,
     piece: dict[str, Any],
@@ -291,6 +343,7 @@ def _build_projected_panel(
     xy_layer: Any,
     panel_layer: Any,
     snap_tolerance_mm: float,
+    spacing_mm: float,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     piece_edges = piece.get("edges", [])
 
@@ -337,18 +390,20 @@ def _build_projected_panel(
         edge_xy,
         [e["name"] for e in piece_edges if e.get("role") in _SEWN_ROLES],
     )
+    points, faces = _triangulate_panel(polygon, spacing_mm)
     panel_verts = []
-    for x_mm, y_mm in polygon:
+    for x_mm, y_mm in points:
         vertex = bm.verts.new(Vector((x_mm / 1000.0, y_mm / 1000.0, 0.0)))
         vertex[xy_layer] = Vector((x_mm, y_mm, 0.0))
         vertex[panel_layer] = panel_id
         panel_verts.append(vertex)
 
     try:
-        bm.faces.new(panel_verts)
+        for face in faces:
+            bm.faces.new([panel_verts[index] for index in face])
     except ValueError as exc:
         raise ValueError(
-            f"Could not build the closed mesh for pattern piece '{piece['name']}': {exc}"
+            f"Could not build the mesh for pattern piece '{piece['name']}': {exc}"
         ) from exc
 
     panel = {
@@ -866,25 +921,11 @@ def main() -> None:
             xy_layer=xy_layer,
             panel_layer=panel_layer,
             snap_tolerance_mm=args.edge_snap_tolerance_mm,
+            # More cuts means a finer mesh: 2 cuts gives 12 mm spacing.
+            spacing_mm=36.0 / (args.subdivision_cuts + 1),
         )
         panels[piece_name] = panel
         edge_projection_report[piece_name] = diagnostics
-
-    bmesh.ops.triangulate(
-        bm,
-        faces=list(bm.faces),
-        quad_method="BEAUTY",
-        ngon_method="BEAUTY",
-    )
-    if args.subdivision_cuts:
-        interior_edges = [edge for edge in bm.edges if not edge.is_boundary]
-        if interior_edges:
-            bmesh.ops.subdivide_edges(
-                bm,
-                edges=interior_edges,
-                cuts=args.subdivision_cuts,
-                use_grid_fill=True,
-            )
 
     rebuild_panel_edge_vertices(bm, panels, xy_layer, panel_layer)
 
