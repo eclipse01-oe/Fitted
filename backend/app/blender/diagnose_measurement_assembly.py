@@ -184,7 +184,8 @@ def main():
                 "median": percentile(boundary_ratios, 0.50),
                 "p90": percentile(boundary_ratios, 0.90),
                 "max": max(boundary_ratios) if boundary_ratios else None,
-                "zero_pattern_length_edges": zero_pattern_edges,\n                "zero_world_length_edges": zero_world_edges,
+                "zero_pattern_length_edges": zero_pattern_edges,
+                "zero_world_length_edges": zero_world_edges,
             },
             "render": str(output_dir / f"{panel_name}.png"),
         }
