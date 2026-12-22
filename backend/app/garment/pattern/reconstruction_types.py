@@ -122,8 +122,9 @@ FeaturePathSource = Literal["image_trace", "manual_trace", "synthetic_ground_tru
 class ObservedFeaturePath:
     """An explicitly traced internal garment feature in one source view.
 
-    Points remain in source-image coordinates. Synthetic ground-truth paths
-    exist only for deterministic validation fixtures, not as photo evidence.
+    Points remain in processed-image pixel coordinates, matching the containing
+    GarmentViewReconstruction. Synthetic ground-truth paths exist only for
+    deterministic validation fixtures, not as photo evidence.
     """
 
     name: str
