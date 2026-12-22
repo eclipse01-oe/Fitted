@@ -170,6 +170,56 @@ class PatternEdgeGeometryReconstructor:
                 f"Missing landmark(s): {', '.join(missing)}.",
             )
 
+        feature_path = geometry.observed_feature_path_map.get(edge.name)
+        if feature_path is not None:
+            traced = feature_path.points
+            direct_gap = max(
+                _distance(traced[0], anchors[0]),
+                _distance(traced[-1], anchors[-1]),
+            )
+            reverse_gap = max(
+                _distance(traced[-1], anchors[0]),
+                _distance(traced[0], anchors[-1]),
+            )
+            if reverse_gap < direct_gap:
+                traced = tuple(reversed(traced))
+                endpoint_gap = reverse_gap
+            else:
+                endpoint_gap = direct_gap
+
+            image_diagonal = hypot(
+                geometry.processed_shape[1],
+                geometry.processed_shape[0],
+            )
+            endpoint_tolerance = max(2.0, image_diagonal * 0.005)
+            if endpoint_gap > endpoint_tolerance:
+                return cls._unresolved(
+                    edge,
+                    anchors,
+                    (
+                        f"Observed feature trace endpoints are {endpoint_gap:.1f}px "
+                        f"from the declared landmarks; maximum is "
+                        f"{endpoint_tolerance:.1f}px."
+                    ),
+                )
+
+            return ResolvedPatternEdge(
+                name=edge.name,
+                piece_name=edge.piece_name,
+                source_view=edge.source_view,
+                role=edge.role,
+                geometry=edge.geometry,
+                geometry_source=f"observed_{feature_path.source}",
+                status="resolved",
+                points=traced,
+                anchor_points=anchors,
+                length_px=cls._polyline_length(traced),
+                reason=(
+                    "Geometry follows an explicitly supplied feature trace; "
+                    f"source={feature_path.source}."
+                ),
+            )
+
         if edge.geometry_source == "construction_inference":
             return cls._unresolved(
                 edge,
@@ -424,6 +474,11 @@ class PatternEdgeGeometryReconstructor:
                 f"{self.seam_length_tolerance:.1%} tolerance."
             ),
         )
+
+
+
+def _distance(first: Point2D, second: Point2D) -> float:
+    return hypot(first[0] - second[0], first[1] - second[1])
 
 
 def _points_close(

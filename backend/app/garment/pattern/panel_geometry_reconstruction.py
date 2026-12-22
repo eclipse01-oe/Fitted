@@ -13,7 +13,10 @@ from ..garment_config.garment_types import (
     PatternEdgeDefinition,
 )
 from .coordinate_calibration import CoordinateCalibrationReport
-from .edge_geometry_reconstruction import PatternEdgeGeometryReconstructor
+from .edge_geometry_reconstruction import (
+    PatternEdgeGeometryReconstructor,
+    ResolvedPatternEdge,
+)
 from .reconstruction_types import (
     GarmentReconstruction,
     GarmentViewReconstruction,
@@ -21,6 +24,21 @@ from .reconstruction_types import (
 )
 
 PatternPieceKind = Literal["bodice", "sleeve"]
+
+
+class PatternGeometryIncompleteError(ValueError):
+    """Raised when required panel edges have no geometric evidence."""
+
+    def __init__(self, unresolved_edges: tuple[ResolvedPatternEdge, ...]) -> None:
+        self.unresolved_edges = unresolved_edges
+        details = "; ".join(
+            f"{edge.name}: {edge.reason or 'no observed geometry'}"
+            for edge in unresolved_edges
+        )
+        super().__init__(
+            "Cannot reconstruct complete 2D pattern geometry without additional "
+            f"edge evidence. Unresolved edges: {details}"
+        )
 
 
 @dataclass(frozen=True)
@@ -96,6 +114,8 @@ class PatternPieceGeometry:
     edges: tuple[tuple[str, tuple[Point2D, ...]], ...]
     inferred_edges: tuple[str, ...] = ()
     alignment_diagnostics: SleeveAlignmentDiagnostics | None = None
+    provisional_edges: tuple[str, ...] = ()
+    edge_sources: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if not self.piece_name or len(self.outline) < 3:
@@ -121,6 +141,27 @@ class PatternPieceGeometry:
         if _polygon_self_intersects(self.outline):
             raise ValueError(
                 f"Pattern piece '{self.piece_name}' has a self-intersecting outline."
+            )
+
+        unknown_provisional = set(self.provisional_edges) - {
+            name for name, _ in self.edges
+        }
+        if unknown_provisional:
+            raise ValueError(
+                f"Pattern piece '{self.piece_name}' marks unknown provisional edges: "
+                f"{sorted(unknown_provisional)}."
+            )
+
+        edge_source_names = [name for name, _ in self.edge_sources]
+        if len(edge_source_names) != len(set(edge_source_names)):
+            raise ValueError(
+                f"Pattern piece '{self.piece_name}' has duplicate edge provenance entries."
+            )
+        unknown_sources = set(edge_source_names) - {name for name, _ in self.edges}
+        if unknown_sources:
+            raise ValueError(
+                f"Pattern piece '{self.piece_name}' has provenance for unknown edges: "
+                f"{sorted(unknown_sources)}."
             )
 
         unknown_inferred = set(self.inferred_edges) - {
@@ -164,6 +205,19 @@ class PatternPanelGeometryReconstructor:
     ) -> tuple[PatternPieceGeometry, ...]:
         """Return one closed 2D geometry for every configured physical piece."""
         edge_definitions = {edge.name: edge for edge in construction.edges}
+        resolved_edges = {
+            edge.name: self._edge_reconstructor.resolve_edge(
+                edge,
+                reconstruction.views[edge.source_view],
+            )
+            for edge in construction.edges
+        }
+        unresolved = tuple(
+            edge for edge in resolved_edges.values()
+            if edge.status == "unresolved"
+        )
+        if unresolved:
+            raise PatternGeometryIncompleteError(unresolved)
         geometries: list[PatternPieceGeometry] = []
 
         for piece in construction.pieces:
@@ -178,6 +232,7 @@ class PatternPanelGeometryReconstructor:
                         piece.source_views[0],
                         edge_definitions,
                         reconstruction,
+                        resolved_edges,
                     )
                 )
             elif piece.kind == "sleeve":
@@ -189,6 +244,7 @@ class PatternPanelGeometryReconstructor:
                         edge_definitions,
                         reconstruction,
                         calibration,
+                        resolved_edges,
                     )
                 )
             else:
@@ -198,156 +254,15 @@ class PatternPanelGeometryReconstructor:
 
         return tuple(geometries)
 
+    @staticmethod
     def _edge_points(
-        self,
         edge_name: str,
-        edge_definitions: dict[str, PatternEdgeDefinition],
-        reconstruction: GarmentReconstruction,
+        resolved_edges: dict[str, ResolvedPatternEdge],
     ) -> tuple[Point2D, ...]:
-        edge = edge_definitions[edge_name]
-        view = reconstruction.views[edge.source_view]
-
-        if edge.role in {"armhole", "sleeve_cap"}:
-            points = self._infer_armhole_edge(edge, view)
-        elif edge.role == "neckline" and edge.source_view == "back" and (
-            self._should_infer_back_neckline(edge, view)
-        ):
-            points = self._infer_back_neckline(edge, view)
-        else:
-            resolved = self._edge_reconstructor.resolve_edge(edge, view)
-            points = resolved.points or resolved.anchor_points
-
-        if len(points) < 2:
-            raise ValueError(
-                f"Could not create usable geometry for pattern edge '{edge_name}'."
-            )
-        return tuple(points)
-
-    @staticmethod
-    def _should_infer_back_neckline(
-        edge: PatternEdgeDefinition,
-        view: GarmentViewReconstruction,
-        confidence_threshold: float = 0.55,
-    ) -> bool:
-        """Replace a noisy back neckline trace when its interior anchors are weak."""
-        return any(
-            view.landmark_confidences.get(name, 0.0) < confidence_threshold
-            for name in edge.landmark_path[1:-1]
-        )
-
-    @staticmethod
-    def _infer_back_neckline(
-        edge: PatternEdgeDefinition,
-        view: GarmentViewReconstruction,
-    ) -> tuple[Point2D, ...]:
-        """Build a shallow, smooth back neckline when detector anchors are weak."""
-        landmarks = view.geometry_landmarks
-        start_name, end_name = edge.landmark_path[0], edge.landmark_path[-1]
-        try:
-            start = landmarks[start_name]
-            end = landmarks[end_name]
-        except KeyError as exc:
-            raise ValueError(
-                f"Cannot infer '{edge.name}': missing endpoint landmark '{exc.args[0]}'."
-            ) from exc
-
-        dx = end[0] - start[0]
-        dy = end[1] - start[1]
-        chord_length = hypot(dx, dy)
-        if chord_length <= 1e-6:
-            raise ValueError(f"Cannot infer '{edge.name}' from coincident endpoints.")
-
-        baseline_y = (start[1] + end[1]) / 2.0
-        center_name = edge.landmark_path[len(edge.landmark_path) // 2]
-        center = landmarks.get(center_name)
-        center_confidence = view.landmark_confidences.get(center_name, 0.0)
-        if center is not None and center_confidence >= 0.55:
-            depth = center[1] - baseline_y
-            if depth <= 0:
-                depth = max(3.0, chord_length * 0.035)
-        else:
-            depth = max(3.0, chord_length * 0.035)
-
-        control_y = baseline_y + depth / 0.75
-        control_1 = (start[0] + dx / 3.0, control_y)
-        control_2 = (start[0] + 2.0 * dx / 3.0, control_y)
-        points: list[Point2D] = []
-        for index in range(33):
-            t = index / 32.0
-            inverse = 1.0 - t
-            x = (
-                inverse ** 3 * start[0]
-                + 3.0 * inverse ** 2 * t * control_1[0]
-                + 3.0 * inverse * t ** 2 * control_2[0]
-                + t ** 3 * end[0]
-            )
-            y = (
-                inverse ** 3 * start[1]
-                + 3.0 * inverse ** 2 * t * control_1[1]
-                + 3.0 * inverse * t ** 2 * control_2[1]
-                + t ** 3 * end[1]
-            )
-            points.append((float(x), float(y)))
-        return tuple(points)
-
-    def _infer_armhole_edge(
-        self,
-        edge: PatternEdgeDefinition,
-        view: GarmentViewReconstruction,
-    ) -> tuple[Point2D, ...]:
-        """Approximate a hidden armhole with a shallow curve toward the torso."""
-        start_name, end_name = edge.landmark_path[0], edge.landmark_path[-1]
-        landmarks = view.geometry_landmarks
-        try:
-            start = landmarks[start_name]
-            end = landmarks[end_name]
-        except KeyError as exc:
-            raise ValueError(
-                f"Cannot infer '{edge.name}': missing endpoint landmark '{exc.args[0]}'."
-            ) from exc
-
-        center = (
-            landmarks.get("hem_center")
-            or landmarks.get("collar_center_inner")
-        )
-        if center is None:
-            center_x = (
-                landmarks.get("shoulder_l", start)[0]
-                + landmarks.get("shoulder_r", end)[0]
-            ) / 2.0
-        else:
-            center_x = center[0]
-
-        dx = end[0] - start[0]
-        dy = end[1] - start[1]
-        chord_length = hypot(dx, dy)
-        if chord_length <= 1e-6:
-            raise ValueError(f"Cannot infer '{edge.name}' from coincident endpoints.")
-
-        midpoint_x = (start[0] + end[0]) / 2.0
-        midpoint_y = (start[1] + end[1]) / 2.0
-        direction = 1.0 if center_x >= midpoint_x else -1.0
-        control = (
-            midpoint_x + direction * chord_length * 0.14,
-            midpoint_y,
-        )
-
-        points: list[Point2D] = []
-        for index in range(self._ARMHOLE_SAMPLES):
-            t = index / (self._ARMHOLE_SAMPLES - 1)
-            inverse = 1.0 - t
-            x = (
-                inverse * inverse * start[0]
-                + 2.0 * inverse * t * control[0]
-                + t * t * end[0]
-            )
-            y = (
-                inverse * inverse * start[1]
-                + 2.0 * inverse * t * control[1]
-                + t * t * end[1]
-            )
-            points.append((float(x), float(y)))
-        return tuple(points)
+        resolved = resolved_edges[edge_name]
+        if resolved.status == "unresolved" or len(resolved.points) < 2:
+            raise PatternGeometryIncompleteError((resolved,))
+        return resolved.points
 
     def _reconstruct_bodice(
         self,
@@ -355,6 +270,7 @@ class PatternPanelGeometryReconstructor:
         view: str,
         edge_definitions: dict[str, PatternEdgeDefinition],
         reconstruction: GarmentReconstruction,
+        resolved_edges: dict[str, ResolvedPatternEdge],
     ) -> PatternPieceGeometry:
         prefix = view
         edge_names = (
@@ -368,7 +284,7 @@ class PatternPanelGeometryReconstructor:
             f"{prefix}_neckline",
         )
         paths = {
-            name: self._edge_points(name, edge_definitions, reconstruction)
+            name: self._edge_points(name, resolved_edges)
             for name in edge_names
         }
 
@@ -404,17 +320,16 @@ class PatternPanelGeometryReconstructor:
             piece_name,
         )
         inferred = tuple(
-            name
+            name for name in edge_names
+            if resolved_edges[name].geometry_source == "construction_inference"
+        )
+        provisional = tuple(
+            name for name in edge_names
+            if resolved_edges[name].status == "provisional"
+        )
+        edge_sources = tuple(
+            (name, resolved_edges[name].geometry_source)
             for name in edge_names
-            if edge_definitions[name].role == "armhole"
-            or (
-                name == f"{prefix}_neckline"
-                and view == "back"
-                and self._should_infer_back_neckline(
-                    edge_definitions[name],
-                    reconstruction.views[view],
-                )
-            )
         )
         return PatternPieceGeometry(
             piece_name=piece_name,
@@ -424,6 +339,8 @@ class PatternPanelGeometryReconstructor:
             outline=outline,
             edges=tuple((name, paths[name]) for name in edge_names),
             inferred_edges=inferred,
+            provisional_edges=provisional,
+            edge_sources=edge_sources,
         )
 
     def _reconstruct_sleeve(
@@ -433,6 +350,7 @@ class PatternPanelGeometryReconstructor:
         edge_definitions: dict[str, PatternEdgeDefinition],
         reconstruction: GarmentReconstruction,
         calibration: CoordinateCalibrationReport | None,
+        resolved_edges: dict[str, ResolvedPatternEdge],
     ) -> PatternPieceGeometry:
         front = reconstruction.views["front"]
         back = reconstruction.views["back"]
@@ -454,13 +372,13 @@ class PatternPanelGeometryReconstructor:
             "back_underarm": f"{piece_name}_back_underarm",
         }
         front_paths = {
-            key: self._edge_points(name, edge_definitions, reconstruction)
+            key: self._edge_points(name, resolved_edges)
             for key, name in edge_names.items()
             if key.startswith("front_")
         }
         back_paths = {
             key: _transform_path(
-                self._edge_points(name, edge_definitions, reconstruction),
+                self._edge_points(name, resolved_edges),
                 transform,
             )
             for key, name in edge_names.items()
@@ -545,9 +463,18 @@ class PatternPanelGeometryReconstructor:
                 tuple(reversed(back_paths["back_underarm"])),
             ),
         )
-        inferred = (
-            edge_names["front_cap"],
-            edge_names["back_cap"],
+        piece_edge_names = tuple(edge_names.values())
+        inferred = tuple(
+            name for name in piece_edge_names
+            if resolved_edges[name].geometry_source == "construction_inference"
+        )
+        provisional = tuple(
+            name for name in piece_edge_names
+            if resolved_edges[name].status == "provisional"
+        )
+        edge_sources = tuple(
+            (name, resolved_edges[name].geometry_source)
+            for name in piece_edge_names
         )
         return PatternPieceGeometry(
             piece_name=piece_name,
@@ -558,6 +485,8 @@ class PatternPanelGeometryReconstructor:
             edges=named_edges,
             inferred_edges=inferred,
             alignment_diagnostics=alignment_diagnostics,
+            provisional_edges=provisional,
+            edge_sources=edge_sources,
         )
 
     @staticmethod

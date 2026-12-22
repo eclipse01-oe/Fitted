@@ -115,6 +115,45 @@ class ReconstructedBoundarySegment:
             raise ValueError("Boundary deviation must be finite and non-negative.")
 
 
+FeaturePathSource = Literal["image_trace", "manual_trace", "synthetic_ground_truth"]
+
+
+@dataclass(frozen=True)
+class ObservedFeaturePath:
+    """An explicitly traced internal garment feature in one source view.
+
+    Points remain in source-image coordinates. Synthetic ground-truth paths
+    exist only for deterministic validation fixtures, not as photo evidence.
+    """
+
+    name: str
+    points: tuple[Point2D, ...]
+    source: FeaturePathSource
+    confidence: float | None = None
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("An observed feature path requires a name.")
+        if len(self.points) < 2:
+            raise ValueError(
+                f"Observed feature path '{self.name}' requires at least two points."
+            )
+        if self.source not in (
+            "image_trace", "manual_trace", "synthetic_ground_truth"
+        ):
+            raise ValueError(
+                f"Unsupported observed feature path source: {self.source!r}."
+            )
+        if self.confidence is not None and (
+            not isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0
+        ):
+            raise ValueError(
+                f"Confidence for feature path '{self.name}' must be between 0 and 1."
+            )
+        for point in self.points:
+            _validate_point(point, f"Observed feature path '{self.name}'")
+
+
 @dataclass(frozen=True)
 class LandmarkCorrection:
     """A bounded contour candidate, separate from the original detector point.
@@ -163,6 +202,7 @@ class GarmentViewReconstruction:
     processed_shape: tuple[int, int]
     coordinate_scale: tuple[float, float]
     outer_boundary_segments: tuple[ReconstructedBoundarySegment, ...] = ()
+    observed_feature_paths: tuple[ObservedFeaturePath, ...] = ()
     outer_boundary_missing_landmarks: tuple[str, ...] = ()
     landmark_confidences: dict[str, float] = field(default_factory=dict)
     landmark_corrections: dict[str, LandmarkCorrection] = field(default_factory=dict)
@@ -211,6 +251,10 @@ class GarmentViewReconstruction:
                 )
         if len(self.outer_boundary_missing_landmarks) != len(set(self.outer_boundary_missing_landmarks)):
             raise ValueError("Missing outer-boundary landmarks must be unique.")
+        feature_names = [path.name for path in self.observed_feature_paths]
+        if len(feature_names) != len(set(feature_names)):
+            raise ValueError("Observed feature path names must be unique per view.")
+
         for segment in self.outer_boundary_segments:
             if segment.start_landmark not in self.landmarks or segment.end_landmark not in self.landmarks:
                 raise ValueError("Outer boundary segments must reference detected landmarks.")
@@ -226,6 +270,10 @@ class GarmentViewReconstruction:
         ):
             raise ValueError("Coordinate scale must contain two positive finite values.")
 
+
+    @property
+    def observed_feature_path_map(self) -> dict[str, ObservedFeaturePath]:
+        return {path.name: path for path in self.observed_feature_paths}
 
     @property
     def geometry_landmarks(self) -> dict[str, Point2D]:
@@ -286,6 +334,7 @@ __all__ = [
     "BoundaryConnection",
     "BoundaryGeometrySource",
     "ReconstructedBoundarySegment",
+    "ObservedFeaturePath",
     "LandmarkCorrectionStatus",
     "LandmarkCorrection",
     "GarmentViewReconstruction",
