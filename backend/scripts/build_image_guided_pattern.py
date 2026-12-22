@@ -29,6 +29,7 @@ from app.garment.pattern.image_guided_pattern_bridge import (
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
+from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 
 
 DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -72,6 +73,14 @@ def parse_args() -> argparse.Namespace:
         "--debug-output-dir",
         type=Path,
         help="Optional directory for cutouts, masks, boundaries, and landmark visualizations.",
+    )
+    parser.add_argument(
+        "--feature-paths",
+        type=Path,
+        help=(
+            "Optional JSON object with front/back arrays of traced internal "
+            "seam paths. Points use original-image pixels."
+        ),
     )
     parser.add_argument(
         "--calibration-tolerance",
@@ -130,6 +139,43 @@ def load_references(path: Path) -> tuple[ViewScaleReference, ...]:
     return tuple(references)
 
 
+def load_feature_paths(path: Path | None) -> dict[str, tuple[ObservedFeaturePath, ...]]:
+    """Load explicitly traced armhole paths in original-image pixel coordinates."""
+    if path is None:
+        return {}
+    if not path.is_file():
+        raise FileNotFoundError(f"Feature-path JSON not found: {path}")
+
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or set(document) - {"front", "back"}:
+        raise ValueError("Feature-path JSON must be an object with front/back arrays.")
+
+    result: dict[str, tuple[ObservedFeaturePath, ...]] = {}
+    for view in ("front", "back"):
+        raw_paths = document.get(view, [])
+        if not isinstance(raw_paths, list):
+            raise ValueError(f"Feature-path entry '{view}' must be an array.")
+        parsed = []
+        for index, item in enumerate(raw_paths):
+            if not isinstance(item, dict):
+                raise ValueError(f"{view}[{index}] must be an object.")
+            try:
+                parsed.append(ObservedFeaturePath(
+                    name=item["name"],
+                    points=tuple(
+                        (float(point[0]), float(point[1]))
+                        for point in item["points"]
+                    ),
+                    source=item.get("source", "manual_trace"),
+                    confidence=item.get("confidence"),
+                ))
+            except (KeyError, TypeError, ValueError, IndexError) as exc:
+                raise ValueError(f"Invalid feature path {view}[{index}]: {exc}") from exc
+        if parsed:
+            result[view] = tuple(parsed)
+    return result
+
+
 def save_document(document: dict[str, Any], output_path: Path) -> Path:
     destination = output_path.expanduser().resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -148,6 +194,9 @@ def main() -> None:
     back_path = args.back.expanduser().resolve()
     model_path = args.model.expanduser().resolve()
     references = load_references(args.references.expanduser().resolve())
+    feature_paths = load_feature_paths(
+        args.feature_paths.expanduser().resolve() if args.feature_paths else None
+    )
 
     for label, path in (
         ("Front image", front_path),
@@ -174,7 +223,10 @@ def main() -> None:
         back_image=back_path,
         profile_name="short_sleeve_shirt",
     )
-    reconstruction = ImageGuidedGarmentReconstructor().reconstruct(garment)
+    reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
+        garment,
+        feature_paths_by_view=feature_paths,
+    )
 
     construction = garment.profile.construction
     if construction is None:
