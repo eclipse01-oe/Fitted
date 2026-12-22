@@ -1032,25 +1032,25 @@ def configure_garment_render(
     garment: bpy.types.Object,
     mannequin: bpy.types.Object,
     output_path: Path,
-) -> None:
-    """Render the sewn garment shell from a deterministic front orthographic view."""
-    # The mannequin remains visible in the editable .blend viewport but is
-    # hidden in this diagnostic garment-only render.
+) -> bpy.types.Object:
+    """Create a modifier-free render proxy for the initial sewn garment mesh."""
+    # The actual garment object remains editable with its Cloth modifier.
+    # Rendering a separate mesh-only proxy avoids asking Blender to evaluate
+    # an uncached cloth simulation when --no-simulate is active.
     mannequin.hide_render = True
     mannequin.display_type = "WIRE"
+    garment.hide_render = True
 
-    # For --no-simulate, the unevaluated cloth modifier has no cached result.
-    # Keep it enabled in the viewport for later interactive simulation, but
-    # render the actual initial sewn mesh rather than the empty modifier output.
     cloth_modifier = garment.modifiers.get("FITTED_Cloth")
     if cloth_modifier is not None:
         cloth_modifier.show_viewport = True
         cloth_modifier.show_render = False
 
-    fabric_material = garment.data.materials[0] if garment.data.materials else None
-    if fabric_material is None:
-        fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
-        garment.data.materials.append(fabric_material)
+    render_mesh = garment.data.copy()
+    render_mesh.name = f"{garment.name}_RenderMesh"
+    render_mesh.materials.clear()
+
+    fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
     fabric_material.diffuse_color = (0.12, 0.34, 0.56, 1.0)
     fabric_material.use_nodes = True
     nodes = fabric_material.node_tree.nodes
@@ -1059,18 +1059,36 @@ def configure_garment_render(
     output = nodes.new("ShaderNodeOutputMaterial")
     emission = nodes.new("ShaderNodeEmission")
     emission.inputs["Color"].default_value = (0.12, 0.34, 0.56, 1.0)
-    emission.inputs["Strength"].default_value = 0.85
+    emission.inputs["Strength"].default_value = 1.0
     links.new(emission.outputs["Emission"], output.inputs["Surface"])
+    render_mesh.materials.append(fabric_material)
 
-    # Update the dependency graph before reading object geometry. A newly
-    # linked mesh can otherwise expose a stale, zero-sized bound_box.
+    for polygon in render_mesh.polygons:
+        polygon.material_index = 0
+        polygon.use_smooth = False
+
+    render_proxy = bpy.data.objects.new(
+        "FITTED_Garment_Render_Proxy",
+        render_mesh,
+    )
+    scene.collection.objects.link(render_proxy)
+    render_proxy.matrix_world = garment.matrix_world.copy()
+    render_proxy.hide_render = False
+    render_proxy.hide_viewport = False
+    render_proxy.hide_set(False)
+    render_proxy.display_type = "SOLID"
+
     bpy.context.view_layer.update()
+    if not render_proxy.visible_get(view_layer=bpy.context.view_layer):
+        raise RuntimeError("The garment render proxy is not visible in the active view layer.")
+
     points = [
-        garment.matrix_world @ vertex.co
-        for vertex in garment.data.vertices
+        render_proxy.matrix_world @ vertex.co
+        for vertex in render_mesh.vertices
     ]
     if not points:
         raise RuntimeError("Cannot render the garment: its mesh contains no vertices.")
+
     minimum = Vector((
         min(point.x for point in points),
         min(point.y for point in points),
@@ -1094,8 +1112,8 @@ def configure_garment_render(
     camera_data.ortho_scale = span * 1.30
     camera = bpy.data.objects.new("FITTED_Garment_Render_Camera", camera_data)
     scene.collection.objects.link(camera)
-    # FITTED uses Y-up and +Z-front. Blender's unrotated camera looks along -Z
-    # with +Y as screen-up, so this is a true front view of the garment.
+    # FITTED uses Y-up and +Z-front. An unrotated Blender camera looks along
+    # local -Z with +Y screen-up, giving a straight-on front projection.
     camera.location = Vector((center.x, center.y, maximum.z + span * 3.0))
     camera.rotation_euler = (0.0, 0.0, 0.0)
     camera_data.clip_start = 0.001
@@ -1169,6 +1187,8 @@ def configure_garment_render(
         if "BLENDER_EEVEE_NEXT" in available_engines
         else "BLENDER_EEVEE"
     )
+    scene.render.use_compositing = False
+    scene.render.use_sequencer = False
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.exposure = 0.0
     scene.view_settings.gamma = 1.0
@@ -1179,6 +1199,18 @@ def configure_garment_render(
     scene.render.film_transparent = False
     output_path.parent.mkdir(parents=True, exist_ok=True)
     scene.render.filepath = str(output_path)
+
+    bpy.context.view_layer.update()
+    print(
+        "Garment render proxy:",
+        f"vertices={len(render_mesh.vertices)}",
+        f"faces={len(render_mesh.polygons)}",
+        f"visible={render_proxy.visible_get(view_layer=bpy.context.view_layer)}",
+        f"hide_render={render_proxy.hide_render}",
+        f"scene_objects={len(scene.objects)}",
+        f"engine={scene.render.engine}",
+    )
+    return render_proxy
 
 
 def main() -> None:
@@ -1509,8 +1541,9 @@ def main() -> None:
             )
         )
 
+    render_proxy = None
     if args.render:
-        configure_garment_render(
+        render_proxy = configure_garment_render(
             bpy.context.scene,
             garment,
             mannequin,
@@ -1525,8 +1558,6 @@ def main() -> None:
         output_path,
         apply_modifiers=not args.no_simulate,
     )
-    bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
-
     pattern_body_height_cm = pattern_measurement_mm(
         {
             **pattern,
@@ -1612,6 +1643,14 @@ def main() -> None:
     if args.render:
         bpy.ops.render.render(write_still=True)
         print(f"Render: {Path(args.render).expanduser().resolve()}")
+    if render_proxy is not None:
+        proxy_mesh = render_proxy.data
+        bpy.data.objects.remove(render_proxy, do_unlink=True)
+        if proxy_mesh.users == 0:
+            bpy.data.meshes.remove(proxy_mesh)
+    garment.hide_render = False
+    bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
     if args.report:
         print(f"Report: {Path(args.report).expanduser().resolve()}")
 
