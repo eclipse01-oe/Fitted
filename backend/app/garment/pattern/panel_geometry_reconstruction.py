@@ -1,4 +1,9 @@
-"""Create approximate, closed 2D pattern-piece outlines from garment views."""
+"""Build garment-specific 2D panels from traced boundaries and feature paths.
+
+Hidden construction seams are not guessed from category-level constants.
+They must arrive as explicit feature traces; landmark-only edges remain
+provisional and unverified.
+"""
 
 from __future__ import annotations
 
@@ -179,17 +184,15 @@ class PatternPieceGeometry:
 
 
 class PatternPanelGeometryReconstructor:
-    """Build closed bodice and sleeve outlines from the configured construction.
+    """Build panels from resolved view geometry without inventing hidden seams.
 
-    The result is deliberately approximate. Visible edges follow the image
-    silhouette where available; hidden armhole curves use a small, inward
-    quadratic bend between their detected endpoints. Sleeve views are aligned
-    into a shared coordinate space. Averages may close the constructed sleeve
-    outline, but named source-view edges remain independent for sewing and
-    validation.
+    Every required construction edge must be resolved by image evidence,
+    an explicit feature trace, or an explicitly provisional landmark path.
+    Front/back paths remain separately named for sewing and validation. A
+    preview outline may combine aligned observations, but that display outline
+    never replaces the source-view sewing edges.
     """
 
-    _ARMHOLE_SAMPLES = 17
     _SLEEVE_EDGE_SAMPLES = 24
     _MAX_JOIN_GAP_PX = 24.0
 
