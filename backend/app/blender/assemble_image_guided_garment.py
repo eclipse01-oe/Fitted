@@ -76,7 +76,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--gravity-scale", type=float, default=0.0)
     parser.add_argument("--sewing-force", type=float, default=30.0)
     parser.add_argument("--collision-distance", type=float, default=0.006)
-    parser.add_argument("--surface-clearance", type=float, default=0.008)
+    parser.add_argument("--surface-clearance", type=float, default=0.014)
     parser.add_argument("--edge-snap-tolerance-mm", type=float, default=10.0)
     parser.add_argument("--seam-length-tolerance", type=float, default=0.15)
     parser.add_argument("--subdivision-cuts", type=int, default=2)
