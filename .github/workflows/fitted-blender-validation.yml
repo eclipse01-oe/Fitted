@@ -197,6 +197,15 @@ jobs:
           MEASUREMENT_GARMENT_OUTPUT_BASE: image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt
         run: bash scripts/run_measurement_profile_fit.sh
 
+      - name: Diagnose mapped bodice and sleeve geometry
+        working-directory: backend
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
+            image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt.blend \
+            --python app/blender/diagnose_measurement_assembly.py -- \
+            --blend image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt.blend \
+            --output-dir image/garments/fitted/measurement_diagnostics
+
       - name: Upload initial Blender scene and OBJ
         if: always()
         uses: actions/upload-artifact@v4
