@@ -9,6 +9,7 @@ from ..garment_panel.garment_instance import GarmentInstance, GarmentPanelInstan
 from .reconstruction_types import (
     ContourProjection,
     GarmentReconstruction,
+    ObservedFeaturePath,
     GarmentRegionName,
     GarmentRegionTrack,
     GarmentViewReconstruction,
@@ -57,7 +58,12 @@ class ImageGuidedGarmentReconstructor:
     for named landmarks; their detector coordinates remain available unchanged.
     """
 
-    def reconstruct(self, garment: GarmentInstance) -> GarmentReconstruction:
+    def reconstruct(
+        self,
+        garment: GarmentInstance,
+        *,
+        feature_paths_by_view: dict[str, tuple[ObservedFeaturePath, ...]] | None = None,
+    ) -> GarmentReconstruction:
         if garment.source_images is None:
             raise ValueError(
                 "The garment instance does not retain its source images. "
@@ -71,6 +77,14 @@ class ImageGuidedGarmentReconstructor:
                 f"'{garment.profile.name}'."
             )
 
+        feature_paths_by_view = feature_paths_by_view or {}
+        unknown_views = set(feature_paths_by_view) - {"front", "back"}
+        if unknown_views:
+            raise ValueError(
+                "Feature paths reference unsupported view(s): "
+                + ", ".join(sorted(unknown_views))
+            )
+
         views: dict[GarmentView, GarmentViewReconstruction] = {}
         for view in ("front", "back"):
             panel_definition = next(
@@ -82,6 +96,7 @@ class ImageGuidedGarmentReconstructor:
                 panel_definition.outer_boundary_landmarks,
                 panel_definition.construction_junction_landmarks,
                 panel_definition.outer_boundary_correction_limits,
+                feature_paths_by_view.get(view, ()),
             )
 
         return GarmentReconstruction(
@@ -98,6 +113,7 @@ class ImageGuidedGarmentReconstructor:
         outer_boundary_landmarks: tuple[str, ...],
         construction_junction_landmarks: tuple[str, ...],
         outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
+        feature_paths: tuple[ObservedFeaturePath, ...] = (),
     ) -> GarmentViewReconstruction:
         if not panel.boundary.components:
             raise ValueError(f"No silhouette components found for {panel.view} view.")
@@ -154,6 +170,19 @@ class ImageGuidedGarmentReconstructor:
         })
 
         boundary = panel.boundary
+        scale_x, scale_y = boundary.coordinate_scale
+        processed_feature_paths = tuple(
+            ObservedFeaturePath(
+                name=feature.name,
+                points=tuple(
+                    (point[0] / scale_x, point[1] / scale_y)
+                    for point in feature.points
+                ),
+                source=feature.source,
+                confidence=feature.confidence,
+            )
+            for feature in feature_paths
+        )
         outer_boundary_segments, outer_boundary_missing = (
             ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
                 landmarks=geometry_landmarks,
@@ -182,6 +211,7 @@ class ImageGuidedGarmentReconstructor:
                 if name in landmarks and item.get("confidence") is not None
             },
             outer_boundary_segments=outer_boundary_segments,
+            observed_feature_paths=processed_feature_paths,
             outer_boundary_missing_landmarks=outer_boundary_missing,
             landmark_corrections=landmark_corrections,
         )

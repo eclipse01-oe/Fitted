@@ -21,6 +21,7 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 from app.garment.pattern.garment_input import (
     GarmentInputValidationError,
     normalize_garment_manifest,
@@ -93,7 +94,25 @@ def main() -> None:
         profile_name=normalized.profile_name,
         synthetic_back_landmarks=normalized.images["back"].get("semantic_landmarks"),
     )
-    reconstruction = ImageGuidedGarmentReconstructor().reconstruct(garment)
+    feature_paths_by_view = {
+        view: tuple(
+            ObservedFeaturePath(
+                name=feature["name"],
+                points=tuple(
+                    (float(point[0]), float(point[1]))
+                    for point in feature["points"]
+                ),
+                source=feature["source"],
+                confidence=feature.get("confidence"),
+            )
+            for feature in normalized.images[view].get("feature_paths", [])
+        )
+        for view in ("front", "back")
+    }
+    reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
+        garment,
+        feature_paths_by_view=feature_paths_by_view,
+    )
 
     construction = garment.profile.construction
     if construction is None:

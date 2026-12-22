@@ -36,6 +36,23 @@ REQUIRED_SCALE_MEASUREMENTS_PER_VIEW = (
     "flat_chest_width",
     "body_length",
 )
+FEATURE_PATH_NAMES_BY_VIEW = {
+    "front": {
+        "front_left_armhole",
+        "front_right_armhole",
+        "left_sleeve_front_cap",
+        "right_sleeve_front_cap",
+    },
+    "back": {
+        "back_left_armhole",
+        "back_right_armhole",
+        "left_sleeve_back_cap",
+        "right_sleeve_back_cap",
+    },
+}
+FEATURE_PATH_SOURCES = {"manual_trace", "image_trace"}
+
+
 REQUIRED_CAPTURE_ATTESTATIONS = (
     "garment_laid_flat",
     "not_stretched",
@@ -92,6 +109,7 @@ class NormalizedGarmentInput:
                     "capture": data["capture"],
                     "provenance": data["provenance"],
                     "semantic_landmarks": data.get("semantic_landmarks"),
+                    "feature_paths": data.get("feature_paths", []),
                     "path": str(data["path"]),
                 }
                 for view, data in self.images.items()
@@ -480,8 +498,109 @@ def normalize_garment_manifest(
         )
         if technical is None:
             continue
+        raw_feature_paths = item.get("feature_paths", [])
+        if not isinstance(raw_feature_paths, list):
+            issues.append(f"images.{view}.feature_paths must be an array when supplied.")
+            raw_feature_paths = []
+
+        normalized_feature_paths = []
+        feature_names_seen: set[str] = set()
+        for feature_index, feature in enumerate(raw_feature_paths):
+            label = f"images.{view}.feature_paths[{feature_index}]"
+            if not isinstance(feature, dict):
+                issues.append(f"{label} must be an object.")
+                continue
+
+            name = feature.get("name")
+            if not isinstance(name, str) or not name.strip():
+                issues.append(f"{label}.name must be a non-empty string.")
+                continue
+            if name not in FEATURE_PATH_NAMES_BY_VIEW[view]:
+                issues.append(
+                    f"{label}.name '{name}' is not a recognized feature path for the {view} view."
+                )
+                continue
+            if name in feature_names_seen:
+                issues.append(f"{label}.name duplicates feature path '{name}'.")
+                continue
+
+            source = feature.get("source")
+            if source not in FEATURE_PATH_SOURCES:
+                issues.append(
+                    f"{label}.source must be one of {sorted(FEATURE_PATH_SOURCES)}."
+                )
+                continue
+
+            raw_points = feature.get("points")
+            if not isinstance(raw_points, list) or len(raw_points) < 2:
+                issues.append(f"{label}.points must contain at least two [x, y] points.")
+                continue
+
+            points = []
+            valid_points = True
+            for point_index, raw_point in enumerate(raw_points):
+                if not isinstance(raw_point, (list, tuple)) or len(raw_point) != 2:
+                    issues.append(
+                        f"{label}.points[{point_index}] must be a two-number [x, y] pair."
+                    )
+                    valid_points = False
+                    break
+                x, y = raw_point
+                if (
+                    isinstance(x, bool) or isinstance(y, bool)
+                    or not isinstance(x, (int, float))
+                    or not isinstance(y, (int, float))
+                    or not math.isfinite(float(x))
+                    or not math.isfinite(float(y))
+                ):
+                    issues.append(
+                        f"{label}.points[{point_index}] must contain finite numeric coordinates."
+                    )
+                    valid_points = False
+                    break
+                x_value, y_value = float(x), float(y)
+                if (
+                    technical["width_px"] is not None
+                    and not 0 <= x_value < technical["width_px"]
+                ) or (
+                    technical["height_px"] is not None
+                    and not 0 <= y_value < technical["height_px"]
+                ):
+                    issues.append(
+                        f"{label}.points[{point_index}] lies outside the original {view} image."
+                    )
+                    valid_points = False
+                    break
+                points.append([x_value, y_value])
+
+            if not valid_points:
+                continue
+            if len({(point[0], point[1]) for point in points}) < 2:
+                issues.append(f"{label}.points must contain at least two distinct points.")
+                continue
+
+            confidence = feature.get("confidence")
+            if confidence is not None and (
+                isinstance(confidence, bool)
+                or not isinstance(confidence, (int, float))
+                or not math.isfinite(float(confidence))
+                or not 0.0 <= float(confidence) <= 1.0
+            ):
+                issues.append(f"{label}.confidence must be between 0 and 1 when supplied.")
+                continue
+
+            feature_names_seen.add(name)
+            normalized_feature_paths.append({
+                "name": name,
+                "points": points,
+                "source": source,
+                "confidence": None if confidence is None else float(confidence),
+                "coordinate_space": "original_image_pixels",
+            })
+
         images[view] = {
             **technical,
+            "feature_paths": normalized_feature_paths,
             "source_type": source_type,
             "capture": {
                 name: raw_capture.get(name)
