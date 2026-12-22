@@ -20,6 +20,7 @@ from .coordinate_calibration import (
     FrontBackCoordinateCalibrator,
     ViewScaleReference,
 )
+from .sleeve_unfold import unfold_sleeves
 from .panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternPieceGeometry,
@@ -1241,6 +1242,7 @@ def save_image_guided_pattern_document(
         construction,
         references,
     )
+    unfold_sleeves(document)
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")

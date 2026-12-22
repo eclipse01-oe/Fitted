@@ -20,6 +20,7 @@ from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.main import CreateGarment
 from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
+from app.garment.pattern.sleeve_unfold import unfold_sleeves
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.garment_input import (
     GarmentInputValidationError,
@@ -189,6 +190,7 @@ def main() -> None:
         reason for reason in document["pipeline_readiness"]["reasons"] if reason
     ]
 
+    unfold_sleeves(document)
     output = _save(document, args.output)
     print("FITTED GARMENT PATTERN")
     print("Garment:", garment.id)

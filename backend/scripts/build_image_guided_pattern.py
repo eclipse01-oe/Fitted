@@ -26,6 +26,7 @@ from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import (
     ImageGuidedPatternBridge,
 )
+from app.garment.pattern.sleeve_unfold import unfold_sleeves
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
@@ -191,6 +192,7 @@ def main() -> None:
         construction,
         references,
     )
+    unfold_sleeves(document)
     output_path = save_document(document, args.output)
 
     physical_scale = document["physical_scale"]
