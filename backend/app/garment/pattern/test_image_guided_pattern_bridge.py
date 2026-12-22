@@ -672,24 +672,24 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         )
 
         source_counts = document["geometry_provenance"]
-        front_non_inferred = sum(
+        front_resolved = sum(
             1 for edge in edges.values()
-            if not edge["inferred"]
+            if edge["geometry_status"] == "resolved"
             and edge["provenance"]["source_view"] == "front"
         )
-        back_non_inferred = sum(
+        back_resolved = sum(
             1 for edge in edges.values()
-            if not edge["inferred"]
+            if edge["geometry_status"] == "resolved"
             and edge["provenance"]["source_view"] == "back"
         )
         self.assertEqual(source_counts["observed_edge_count"], 0)
         self.assertEqual(
             source_counts["catalog_reference_edge_count"],
-            front_non_inferred,
+            front_resolved,
         )
         self.assertEqual(
             source_counts["synthetic_estimated_edge_count"],
-            back_non_inferred,
+            back_resolved,
         )
 
         seam_checks = {
