@@ -16,6 +16,7 @@ from typing import Any
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Vector
 from mathutils.geometry import delaunay_2d_cdt
 
@@ -46,6 +47,7 @@ transform_metadata_vertices = _helpers.transform_metadata_vertices
 import_obj = _helpers.import_obj
 validate_mannequin_mesh = _helpers.validate_mannequin_mesh
 orient_edge_pair = _helpers.orient_edge_pair
+horizontal_bounds = _helpers.horizontal_bounds
 place_shoulder_seam = _helpers.place_shoulder_seam
 align_body_seams = _helpers.align_body_seams
 align_sleeve_underarm_seam = _helpers.align_sleeve_underarm_seam
@@ -477,6 +479,188 @@ def _role_edges(
         name for name, edge_role in panel["edge_roles"].items()
         if edge_role == role
     )
+
+
+RELAX_ITERATIONS = 400
+
+
+def _ellipse_point(
+    half_width: float, half_depth: float, fraction: float,
+) -> tuple[float, float]:
+    """Return (x, depth) at an arc-length fraction of a half ellipse.
+
+    Fraction 0 is the negative-x side, 0.5 the centre line, 1 the positive-x side.
+    """
+    steps = 180
+    points = [
+        (-half_width * math.cos(math.pi * i / steps),
+         half_depth * math.sin(math.pi * i / steps))
+        for i in range(steps + 1)
+    ]
+    lengths = [0.0]
+    for a, b in zip(points, points[1:]):
+        lengths.append(lengths[-1] + math.dist(a, b))
+    target = max(0.0, min(1.0, fraction)) * lengths[-1]
+    for i in range(1, len(points)):
+        if lengths[i] >= target:
+            t = (target - lengths[i - 1]) / max(lengths[i] - lengths[i - 1], 1e-12)
+            a, b = points[i - 1], points[i]
+            return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+    return points[-1]
+
+
+def _place_bodices(
+    bm: bmesh.types.BMesh,
+    panels: dict[str, dict[str, Any]],
+    xy_layer: Any,
+    panel_layer: Any,
+    body: Any,
+) -> dict[str, Vector]:
+    """Wrap both bodices on a smooth tube that keeps the pattern's own lengths.
+
+    Below the armpit each row is an ellipse, shaped like the torso, whose
+    perimeter is the combined flat width of front and back (never smaller than
+    the body). Above it the cloth blends up to the shoulder seam and neckline.
+    Returns the outer end of each shoulder seam, keyed by body side.
+    """
+    info = {}
+    for name in ("front_bodice", "back_bodice"):
+        panel = panels[name]
+        edges, roles = panel["edge_xy"], panel["edge_roles"]
+        by_role = lambda role: [edges[n] for n, r in roles.items() if r == role]
+        neck = by_role("neckline")[0]
+        ends = sorted((neck[0], neck[-1]))
+        center = (ends[0][0] + ends[1][0]) / 2.0
+        neck_y = (ends[0][1] + ends[1][1]) / 2.0
+        shoulders = by_role("shoulder_seam")
+        length = sum(math.dist(e[0], e[-1]) for e in shoulders) / len(shoulders)
+        tips = [max((e[0], e[-1]), key=lambda q: abs(q[0] - center)) for e in shoulders]
+        info[name] = {
+            "center": center,
+            "neck_y": neck_y,
+            "neck_half": (ends[1][0] - ends[0][0]) / 2.0,
+            "tip_half": sum(abs(t[0] - center) for t in tips) / len(tips),
+            "tip_y": sum(t[1] for t in tips) / len(tips),
+            "shoulder_length": length,
+            "armpit_y": sum(
+                max(q[1] for q in e) for e in by_role("armhole")
+            ) / 2.0,
+            "hem_y": max(q[1] for q in panel["polygon"]),
+        }
+
+    length = sum(i["shoulder_length"] for i in info.values()) / 2.0 / 1000.0
+    neck_points = body.neck_side_points
+    shoulder_tips = {}
+    for side in ("left", "right"):
+        direction = body.shoulder_surface_points[side] - neck_points[side]
+        shoulder_tips[side] = neck_points[side] + direction.normalized() * length
+
+    anchor_y = (neck_points["left"].y + neck_points["right"].y) / 2.0
+    anchor_z = (neck_points["left"].z + neck_points["right"].z) / 2.0
+    neck_depth = (neck_points["left"] - neck_points["right"]).length / 2.0
+
+    def width(name: str, y_mm: float) -> tuple[float, float]:
+        return horizontal_bounds(panels[name]["polygon"], y_mm)
+
+    def tube(name: str, x_mm: float, y_mm: float, sign: int) -> Vector:
+        own = info[name]
+        other_name = "back_bodice" if name == "front_bodice" else "front_bodice"
+        other = info[other_name]
+        down = (y_mm - own["armpit_y"]) / max(own["hem_y"] - own["armpit_y"], 1.0)
+        down = max(0.0, min(0.98, down))
+        # Sample just below the armpit so the armhole curve does not narrow it.
+        row = own["armpit_y"] + 2.0 + down * (own["hem_y"] - own["armpit_y"] - 2.0)
+        other_row = other["armpit_y"] + 2.0 + down * (
+            other["hem_y"] - other["armpit_y"] - 2.0
+        )
+        low, high = width(name, row)
+        other_low, other_high = width(other_name, other_row)
+        circumference = (high - low + other_high - other_low) / 1000.0
+
+        world_y = anchor_y - (y_mm - own["neck_y"]) / 1000.0
+        radius_x, z_front, z_back = body.profile_at(world_y)
+        a = radius_x + body.clearance
+        b = max((z_front - z_back) / 2.0, 0.035) + body.clearance
+        perimeter = math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
+        scale = max(circumference / perimeter, 1.0)
+        x, depth = _ellipse_point(
+            a * scale, b * scale, (x_mm - low) / max(high - low, 1.0)
+        )
+        return Vector((body.center_x + x, world_y, (z_front + z_back) / 2.0 + sign * depth))
+
+    for vertex in bm.verts:
+        panel_id = vertex[panel_layer]
+        if panel_id not in (0, 1):
+            continue
+        name = "front_bodice" if panel_id == 0 else "back_bodice"
+        sign = 1 if panel_id == 0 else -1
+        own = info[name]
+        x_mm, y_mm = float(vertex[xy_layer].x), float(vertex[xy_layer].y)
+        if y_mm >= own["armpit_y"]:
+            vertex.co = tube(name, x_mm, y_mm, sign)
+            continue
+
+        offset = x_mm - own["center"]
+        side = "right" if offset < 0 else "left"
+        reach = abs(offset)
+        if reach <= own["neck_half"]:
+            # Neckline: from the shoulder-seam neck point round the neck.
+            ratio = offset / max(own["neck_half"], 1.0)
+            top = neck_points["right"].lerp(neck_points["left"], (ratio + 1.0) / 2.0)
+            top.z = anchor_z + sign * neck_depth * math.sqrt(max(0.0, 1.0 - ratio * ratio))
+            top_y_mm = own["neck_y"]
+        else:
+            along = min(1.0, (reach - own["neck_half"])
+                        / max(own["tip_half"] - own["neck_half"], 1.0))
+            top = neck_points[side].lerp(shoulder_tips[side], along)
+            top_y_mm = own["neck_y"] + along * (own["tip_y"] - own["neck_y"])
+        bottom = tube(name, x_mm, own["armpit_y"], sign)
+        t = (y_mm - top_y_mm) / max(own["armpit_y"] - top_y_mm, 1.0)
+        t = max(0.0, min(1.0, t))
+        point = top.lerp(bottom, t)
+        point.z = top.z + (bottom.z - top.z) * math.sin(t * math.pi / 2.0)
+        vertex.co = point
+
+    return shoulder_tips
+
+
+def _relax_to_pattern(
+    bm: bmesh.types.BMesh,
+    rest_layer: Any,
+    body: Any,
+    iterations: int,
+) -> None:
+    """Pull edges back toward their flat lengths without entering the body.
+
+    Deterministic position-based relaxation: welded seam vertices are single
+    vertices here, so seams stay closed.
+    """
+    bm.verts.index_update()
+    positions = np.array([vertex.co[:] for vertex in bm.verts])
+    ends = np.array([[v.index for v in edge.verts] for edge in bm.edges])
+    rest = np.array([edge[rest_layer] for edge in bm.edges])
+    degree = np.bincount(ends.ravel(), minlength=len(positions))[:, None]
+
+    def push_out(indices):
+        for i in indices:
+            point = Vector(positions[i])
+            location, normal, _face, _distance = body.bvh.find_nearest(point)
+            if (point - location).dot(normal) < body.clearance:
+                positions[i] = (location + normal * body.clearance)[:]
+
+    for step in range(iterations):
+        delta = positions[ends[:, 1]] - positions[ends[:, 0]]
+        length = np.linalg.norm(delta, axis=1)
+        move = delta * (0.5 * (length - rest) / np.maximum(length, 1e-9))[:, None]
+        change = np.zeros_like(positions)
+        np.add.at(change, ends[:, 0], move)
+        np.add.at(change, ends[:, 1], -move)
+        positions += 1.5 * change / np.maximum(degree, 1)
+        if step % 5 == 4 or step == iterations - 1:
+            push_out(range(len(positions)))
+
+    for vertex, position in zip(bm.verts, positions):
+        vertex.co = Vector(position)
 
 
 def _place_image_guided_shoulder_seam(
@@ -929,20 +1113,15 @@ def main() -> None:
 
     rebuild_panel_edge_vertices(bm, panels, xy_layer, panel_layer)
 
-    # Map front and back bodices onto opposite sides of the same physical body.
-    for vertex in bm.verts:
-        panel_id = vertex[panel_layer]
-        if panel_id not in (0, 1):
-            continue
-        panel_name = "front_bodice" if panel_id == 0 else "back_bodice"
-        panel = panels[panel_name]
-        xy = vertex[xy_layer]
-        vertex.co = body_surface.surface_point(
-            float(xy.x),
-            float(xy.y),
-            panel["polygon"],
-            1 if panel_id == 0 else -1,
-        )
+    # Wrap front and back bodices onto opposite sides of the same physical body.
+    shoulder_tips = _place_bodices(
+        bm, panels, xy_layer, panel_layer, body_surface
+    )
+
+    rest_layer = bm.edges.layers.float.new("fitted_rest_length")
+    for edge in bm.edges:
+        a, b = edge.verts
+        edge[rest_layer] = math.dist(a[xy_layer].xy, b[xy_layer].xy) / 1000.0
 
     pinned_vertices: list[bmesh.types.BMVert] = []
     for seam in seams:
@@ -972,7 +1151,7 @@ def main() -> None:
             front_vertices,
             back_vertices,
             neck_anchor=body_surface.neck_side_points[body_side],
-            shoulder_anchor=body_surface.shoulder_surface_points[body_side],
+            shoulder_anchor=shoulder_tips[body_side],
         )
         pinned_vertices.extend(front_vertices)
         pinned_vertices.extend(back_vertices)
@@ -1080,6 +1259,7 @@ def main() -> None:
         loose_edges_removed, isolated_vertices_removed = (
             _remove_unattached_edges_and_vertices(bm)
         )
+        _relax_to_pattern(bm, rest_layer, body_surface, RELAX_ITERATIONS)
 
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
