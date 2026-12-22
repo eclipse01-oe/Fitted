@@ -1223,8 +1223,8 @@ def main() -> None:
     # inspection camera, so remove only those startup objects before building.
     removed_startup_objects = []
     for object_name in ("Cube", "Light", "Camera"):
-        startup_object = bpy.data.objects.get(object_name)
-        if startup_object is not None and startup_object in bpy.context.scene.objects.values():
+        startup_object = bpy.context.scene.objects.get(object_name)
+        if startup_object is not None:
             removed_startup_objects.append(startup_object.name)
             bpy.data.objects.remove(startup_object, do_unlink=True)
     if bpy.context.scene.camera is not None and bpy.context.scene.camera.name == "Camera":
