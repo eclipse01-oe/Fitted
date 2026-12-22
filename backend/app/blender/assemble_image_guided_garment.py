@@ -7,6 +7,7 @@ projected onto those outlines and then connected using the profile's seam topolo
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_left
 import importlib.util
 import json
 import math
@@ -481,7 +482,7 @@ def _role_edges(
     )
 
 
-RELAX_ITERATIONS = 400
+RELAX_ITERATIONS = 1200
 
 
 def _ellipse_point(
@@ -804,6 +805,98 @@ def _map_image_guided_sleeve(
         cuff_radius=cuff_radius,
         sleeve_length=sleeve_length,
     )
+
+
+def _shape_sleeve_tube(
+    bm, panel, xy_layer, panel_layer, joints, body,
+) -> None:
+    """Rebuild a sleeve as a smooth tube from its armhole ring to a cuff ring.
+
+    Each vertex gets (u, t): u runs round the sleeve, t from cap to cuff. Both
+    vary smoothly over the flat mesh, so neighbouring vertices cannot cross.
+    """
+    verts_of = panel["edge_verts"]
+    by_x = lambda v: v[xy_layer].x
+    cap = sorted(_deduplicate_vertices(
+        [v for n in _role_edges(panel, "sleeve_cap") for v in verts_of[n]]), key=by_x)
+    cuff = sorted(_deduplicate_vertices(
+        [v for n in _role_edges(panel, "cuff") for v in verts_of[n]]), key=by_x)
+
+    def fractions(path):
+        total = [0.0]
+        for a, b in zip(path, path[1:]):
+            total.append(total[-1] + (b[xy_layer].xy - a[xy_layer].xy).length)
+        return [x / total[-1] for x in total], total[-1]
+
+    cap_u, _ = fractions(cap)
+    cuff_u, cuff_mm = fractions(cuff)
+    cap_co = [v.co.copy() for v in cap]
+
+    side = "right" if panel["name"] == "left_sleeve" else "left"
+    shoulder = joints[f"{side}_shoulder"]
+    axis = (joints[f"{side}_elbow"] - shoulder).normalized()
+    front = Vector((0.0, 0.0, 1.0))
+    front = (front - axis * front.dot(axis)).normalized()
+    up = Vector((0.0, 1.0, 0.0))
+    up = (up - axis * up.dot(axis) - front * up.dot(front)).normalized()
+
+    def ring(center, radius, u):
+        angle = 2.0 * math.pi * u - math.pi / 2.0
+        return center + (front * math.cos(angle) + up * math.sin(angle)) * radius
+
+    radius = cuff_mm / 1000.0 / (2.0 * math.pi)
+    flat_apex = min(cap, key=lambda v: abs(v[xy_layer].x))[xy_layer].xy
+    top_length = (min(cuff, key=lambda v: abs(v[xy_layer].x - flat_apex.x))[xy_layer].xy
+                  - flat_apex).length / 1000.0
+    under_length = sum(
+        (verts_of[n][-1][xy_layer].xy - verts_of[n][0][xy_layer].xy).length
+        for n in _role_edges(panel, "underarm_seam")) / 2000.0
+    apex_co = cap_co[min(range(len(cap)), key=lambda i: abs(cap_u[i] - 0.5))]
+    armpit = (cap_co[0] + cap_co[-1]) / 2.0
+
+    def misfit(d):
+        center = shoulder + axis * d
+        return (((ring(center, radius, 0.5) - apex_co).length - top_length) ** 2
+                + ((ring(center, radius, 0.0) - armpit).length - under_length) ** 2)
+
+    distance = min((i / 1000.0 for i in range(40, 301)), key=misfit)
+    center = shoulder + axis * distance
+    print(f"[SLEEVE] {panel['name']}: cuff at {distance * 1000.0:.0f} mm down the arm")
+
+    known = {}
+    for v, u in zip(cap, cap_u):
+        known[v] = (u, 0.0)
+    for v, u in zip(cuff, cuff_u):
+        known[v] = (u, 1.0)
+    vertices = [v for v in bm.verts if v[panel_layer] == panel["panel_id"]]
+    for name in _role_edges(panel, "underarm_seam"):
+        path = sorted(verts_of[name], key=lambda v: v[xy_layer].y)
+        u = 0.0 if sum(map(by_x, path)) / len(path) < flat_apex.x else 1.0
+        frac, _ = fractions(path)
+        for v, t in zip(path, frac):
+            known.setdefault(v, (u, t))
+
+    index = {v: i for i, v in enumerate(vertices)}
+    matrix, target = np.zeros((len(vertices),) * 2), np.zeros((len(vertices), 2))
+    for v, i in index.items():
+        if v in known:
+            matrix[i, i] = 1.0
+            target[i] = known[v]
+            continue
+        others = [e.other_vert(v) for e in v.link_edges if e.other_vert(v) in index]
+        matrix[i, i] = len(others)
+        for other in others:
+            matrix[i, index[other]] -= 1.0
+
+    def cap_point(u):
+        i = max(1, min(len(cap) - 1, bisect_left(cap_u, u)))
+        k = (u - cap_u[i - 1]) / max(cap_u[i] - cap_u[i - 1], 1e-9)
+        return cap_co[i - 1].lerp(cap_co[i], max(0.0, min(1.0, k)))
+
+    cap_set = set(cap)
+    for v, (u, t) in zip(vertices, np.linalg.solve(matrix, target)):
+        if v not in cap_set:
+            v.co = cap_point(u).lerp(ring(center, radius, u), float(t))
 
 
 def _align_sleeve_underarm_preserving_cap(
@@ -1205,6 +1298,9 @@ def main() -> None:
             panels[sleeve_name],
             vertices_a,
             vertices_b,
+        )
+        _shape_sleeve_tube(
+            bm, panels[sleeve_name], xy_layer, panel_layer, joints, body_surface
         )
 
     seam_gap_report = []
