@@ -1065,7 +1065,7 @@ def configure_garment_render(
 
     for polygon in render_mesh.polygons:
         polygon.material_index = 0
-        polygon.use_smooth = False
+        polygon.use_smooth = True
 
     render_proxy = bpy.data.objects.new(
         "FITTED_Garment_Render_Proxy",
