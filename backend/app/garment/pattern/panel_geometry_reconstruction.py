@@ -7,7 +7,7 @@ provisional and unverified.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import hypot, isfinite, sqrt
 from typing import Literal
 
@@ -24,6 +24,7 @@ from .edge_geometry_reconstruction import (
 )
 from .reconstruction_types import (
     GarmentReconstruction,
+    ObservedFeaturePath,
     GarmentViewReconstruction,
     Point2D,
 )
@@ -208,10 +209,15 @@ class PatternPanelGeometryReconstructor:
     ) -> tuple[PatternPieceGeometry, ...]:
         """Return one closed 2D geometry for every configured physical piece."""
         edge_definitions = {edge.name: edge for edge in construction.edges}
+        resolved_views = self._share_observed_seam_traces(
+            reconstruction.views,
+            construction,
+            edge_definitions,
+        )
         resolved_edges = {
             edge.name: self._edge_reconstructor.resolve_edge(
                 edge,
-                reconstruction.views[edge.source_view],
+                resolved_views[edge.source_view],
             )
             for edge in construction.edges
         }
@@ -256,6 +262,60 @@ class PatternPanelGeometryReconstructor:
                 )
 
         return tuple(geometries)
+
+    @staticmethod
+    def _share_observed_seam_traces(
+        views: dict[str, GarmentViewReconstruction],
+        construction: GarmentConstruction,
+        edge_definitions: dict[str, PatternEdgeDefinition],
+    ) -> dict[str, GarmentViewReconstruction]:
+        """Share one traced seam path across its two physical pattern edges.
+
+        An armhole seam is one physical curve used by the bodice and sleeve.
+        If only one of the paired construction-inference edges is traced,
+        reuse that path for its mate. If both are supplied independently,
+        retain both so their disagreement remains measurable.
+        """
+
+        paths_by_view = {
+            view_name: dict(view.observed_feature_path_map)
+            for view_name, view in views.items()
+        }
+        for seam in construction.seams:
+            edge_a = edge_definitions[seam.edge_a]
+            edge_b = edge_definitions[seam.edge_b]
+            if (
+                edge_a.geometry_source != "construction_inference"
+                or edge_b.geometry_source != "construction_inference"
+                or edge_a.source_view != edge_b.source_view
+            ):
+                continue
+
+            paths = paths_by_view[edge_a.source_view]
+            path_a = paths.get(edge_a.name)
+            path_b = paths.get(edge_b.name)
+            if path_a is not None and path_b is None:
+                paths[edge_b.name] = ObservedFeaturePath(
+                    name=edge_b.name,
+                    points=path_a.points,
+                    source=path_a.source,
+                    confidence=path_a.confidence,
+                )
+            elif path_b is not None and path_a is None:
+                paths[edge_a.name] = ObservedFeaturePath(
+                    name=edge_a.name,
+                    points=path_b.points,
+                    source=path_b.source,
+                    confidence=path_b.confidence,
+                )
+
+        return {
+            view_name: replace(
+                view,
+                observed_feature_paths=tuple(paths_by_view[view_name].values()),
+            )
+            for view_name, view in views.items()
+        }
 
     @staticmethod
     def _edge_points(

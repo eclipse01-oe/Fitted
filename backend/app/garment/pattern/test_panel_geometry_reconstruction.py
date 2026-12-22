@@ -111,17 +111,11 @@ def make_view(view: str, scale: float, offset: tuple[float, float]):
             (point[0] * scale + offset[0], point[1] * scale + offset[1])
             for point in base_path
         )
-        sleeve_name = "left_sleeve" if side == "l" else "right_sleeve"
         side_name = "left" if side == "l" else "right"
         feature_paths.extend((
             ObservedFeaturePath(
                 name=f"{view}_{side_name}_armhole",
                 points=path,
-                source="synthetic_ground_truth",
-            ),
-            ObservedFeaturePath(
-                name=f"{sleeve_name}_{view}_cap",
-                points=tuple(reversed(path)),
                 source="synthetic_ground_truth",
             ),
         ))
