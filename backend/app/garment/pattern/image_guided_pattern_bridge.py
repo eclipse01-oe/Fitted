@@ -1218,6 +1218,7 @@ class ImageGuidedPatternBridge:
                     for edge_name, _ in geometry.edges
                     if (
                         edge_name not in geometry.inferred_edges
+                        and edge_name not in geometry.provisional_edges
                         and source_types_by_view is not None
                         and source_types_by_view.get(
                             edge_definitions[edge_name].source_view
@@ -1230,6 +1231,7 @@ class ImageGuidedPatternBridge:
                     for edge_name, _ in geometry.edges
                     if (
                         edge_name not in geometry.inferred_edges
+                        and edge_name not in geometry.provisional_edges
                         and source_types_by_view is not None
                         and source_types_by_view.get(
                             edge_definitions[edge_name].source_view
