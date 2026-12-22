@@ -586,7 +586,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             )
         )
 
-    def test_edge_provenance_is_explicit_and_inferred_edges_are_unscored(self):
+    def test_edge_provenance_distinguishes_traced_and_provisional_geometry(self):
         edges = [
             edge
             for piece in self.document["pieces"]
@@ -594,10 +594,27 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         ]
         self.assertTrue(edges)
         self.assertTrue(all("provenance" in edge for edge in edges))
-        inferred = next(edge for edge in edges if edge["inferred"])
-        self.assertEqual(inferred["provenance"]["type"], "inferred")
-        self.assertIsNone(inferred["provenance"]["confidence"]["score"])
-        self.assertEqual(inferred["provenance"]["confidence"]["status"], "unscored")
+
+        traced = next(
+            edge for edge in edges
+            if edge["provenance"]["type"] == "synthetic_ground_truth"
+        )
+        self.assertEqual(traced["geometry_status"], "resolved")
+        self.assertIsNone(traced["provenance"]["confidence"]["score"])
+        self.assertEqual(
+            traced["provenance"]["confidence"]["status"],
+            "unscored",
+        )
+
+        provisional = next(
+            edge for edge in edges if edge["geometry_status"] == "provisional"
+        )
+        self.assertEqual(provisional["provenance"]["type"], "provisional")
+        self.assertIsNone(provisional["provenance"]["confidence"]["score"])
+        self.assertEqual(
+            provisional["provenance"]["confidence"]["status"],
+            "unscored",
+        )
 
     def test_image_source_provenance_distinguishes_synthetic_back_edges(self):
         back = self.reconstruction.views["back"]
@@ -630,8 +647,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         front_edge = edges["left_sleeve_front_underarm"]
         self.assertEqual(
             front_edge["provenance"]["type"],
-            "catalog_reference",
+            "provisional",
         )
+        self.assertEqual(front_edge["geometry_status"], "provisional")
         self.assertEqual(
             front_edge["provenance"]["source_type"],
             "catalog_product_image",
@@ -640,8 +658,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         back_edge = edges["left_sleeve_back_underarm"]
         self.assertEqual(
             back_edge["provenance"]["type"],
-            "synthetic_estimated",
+            "provisional",
         )
+        self.assertEqual(back_edge["geometry_status"], "provisional")
         self.assertEqual(
             back_edge["provenance"]["source_type"],
             "synthetic_estimated",
@@ -973,8 +992,12 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             )
         )
 
-    def test_inferred_geometry_is_disclosed(self):
-        self.assertGreater(self.document["inferred_edge_count"], 0)
+    def test_provisional_geometry_is_disclosed_and_never_marked_as_inferred(self):
+        self.assertEqual(self.document["inferred_edge_count"], 0)
+        self.assertGreater(
+            self.document["geometry_provenance"]["provisional_edge_count"],
+            0,
+        )
         self.assertTrue(self.document["requires_visual_review"])
 
 
