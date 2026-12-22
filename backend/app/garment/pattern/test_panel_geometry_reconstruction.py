@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
 )
-from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternGeometryIncompleteError,
@@ -19,6 +18,7 @@ from app.garment.pattern.reconstruction_types import (
     GarmentViewReconstruction,
     ReconstructedBoundarySegment,
     ObservedFeaturePath,
+    to_processed_feature_paths,
 )
 
 
@@ -288,7 +288,7 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             points=((200.0, 300.0), (240.0, 360.0)),
             source="manual_trace",
         )
-        processed = ImageGuidedGarmentReconstructor._to_processed_feature_paths(
+        processed = to_processed_feature_paths(
             (original,),
             (2.0, 3.0),
         )

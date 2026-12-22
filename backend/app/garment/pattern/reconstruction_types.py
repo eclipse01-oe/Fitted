@@ -327,6 +327,32 @@ def _validate_point(point: Point2D, label: str) -> None:
         raise ValueError(f"{label} contains an invalid 2D point: {point}.")
 
 
+def to_processed_feature_paths(
+    feature_paths: tuple[ObservedFeaturePath, ...],
+    coordinate_scale: tuple[float, float],
+) -> tuple[ObservedFeaturePath, ...]:
+    """Convert original-image feature traces into processed-image pixels."""
+    scale_x, scale_y = coordinate_scale
+    if (
+        not isfinite(scale_x) or not isfinite(scale_y)
+        or scale_x <= 0 or scale_y <= 0
+    ):
+        raise ValueError("Feature-path coordinate scales must be positive and finite.")
+
+    return tuple(
+        ObservedFeaturePath(
+            name=feature.name,
+            points=tuple(
+                (point[0] / scale_x, point[1] / scale_y)
+                for point in feature.points
+            ),
+            source=feature.source,
+            confidence=feature.confidence,
+        )
+        for feature in feature_paths
+    )
+
+
 __all__ = [
     "Point2D",
     "GarmentRegionName",
@@ -336,6 +362,7 @@ __all__ = [
     "BoundaryGeometrySource",
     "ReconstructedBoundarySegment",
     "ObservedFeaturePath",
+    "to_processed_feature_paths",
     "LandmarkCorrectionStatus",
     "LandmarkCorrection",
     "GarmentViewReconstruction",

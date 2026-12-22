@@ -10,6 +10,7 @@ from .reconstruction_types import (
     ContourProjection,
     GarmentReconstruction,
     ObservedFeaturePath,
+    to_processed_feature_paths,
     GarmentRegionName,
     GarmentRegionTrack,
     GarmentViewReconstruction,
@@ -170,11 +171,9 @@ class ImageGuidedGarmentReconstructor:
         })
 
         boundary = panel.boundary
-        processed_feature_paths = (
-            ImageGuidedGarmentReconstructor._to_processed_feature_paths(
-                feature_paths,
-                boundary.coordinate_scale,
-            )
+        processed_feature_paths = to_processed_feature_paths(
+            feature_paths,
+            boundary.coordinate_scale,
         )
         outer_boundary_segments, outer_boundary_missing = (
             ImageGuidedGarmentReconstructor._reconstruct_outer_boundary(
@@ -207,28 +206,6 @@ class ImageGuidedGarmentReconstructor:
             observed_feature_paths=processed_feature_paths,
             outer_boundary_missing_landmarks=outer_boundary_missing,
             landmark_corrections=landmark_corrections,
-        )
-
-    @staticmethod
-    def _to_processed_feature_paths(
-        feature_paths: tuple[ObservedFeaturePath, ...],
-        coordinate_scale: tuple[float, float],
-    ) -> tuple[ObservedFeaturePath, ...]:
-        """Convert original-image trace points to processed-image coordinates."""
-        scale_x, scale_y = coordinate_scale
-        if scale_x <= 0 or scale_y <= 0:
-            raise ValueError("Feature-path coordinate scales must be positive.")
-        return tuple(
-            ObservedFeaturePath(
-                name=feature.name,
-                points=tuple(
-                    (point[0] / scale_x, point[1] / scale_y)
-                    for point in feature.points
-                ),
-                source=feature.source,
-                confidence=feature.confidence,
-            )
-            for feature in feature_paths
         )
 
     @staticmethod
