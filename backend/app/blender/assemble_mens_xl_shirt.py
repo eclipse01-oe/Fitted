@@ -1082,35 +1082,37 @@ def configure_garment_render(
 
     camera_data = bpy.data.cameras.new("FITTED_Garment_Render_Camera")
     camera_data.type = "ORTHO"
-    camera_data.ortho_scale = span * 1.48
+    camera_data.ortho_scale = span * 1.36
     camera = bpy.data.objects.new("FITTED_Garment_Render_Camera", camera_data)
     scene.collection.objects.link(camera)
-    camera.location = center + Vector((span * 0.12, span * 0.08, span * 2.8))
-    camera.rotation_euler = (
-        center - Vector(camera.location)
-    ).to_track_quat("-Z", "Y").to_euler()
+
+    # FITTED's body coordinate convention is Y-up and +Z-front. A straight
+    # front orthographic camera avoids relying on Blender's default Z-up
+    # track quaternion, which sent the previous render out of frame.
+    camera.location = Vector((center.x, center.y, maximum.z + span * 3.0))
+    camera.rotation_euler = (0.0, 0.0, 0.0)
     camera_data.clip_start = 0.001
     camera_data.clip_end = span * 10.0
     scene.camera = camera
 
-    light_data = bpy.data.lights.new("FITTED_Garment_Render_Light", type="AREA")
-    light_data.energy = 1800.0
-    light_data.shape = "DISK"
-    light_data.size = span * 1.35
-    light = bpy.data.objects.new("FITTED_Garment_Render_Light", light_data)
-    scene.collection.objects.link(light)
-    light.location = center + Vector((span, span, span * 2.2))
-    light.rotation_euler = (
-        center - Vector(light.location)
-    ).to_track_quat("-Z", "Y").to_euler()
-
     if scene.world is None:
         scene.world = bpy.data.worlds.new("FITTED_Garment_Render_World")
+    scene.world.color = (0.035, 0.045, 0.06)
     scene.world.use_nodes = True
     background = scene.world.node_tree.nodes.get("Background")
     if background is not None:
-        background.inputs["Color"].default_value = (0.07, 0.08, 0.10, 1.0)
-        background.inputs["Strength"].default_value = 0.7
+        background.inputs["Color"].default_value = (0.035, 0.045, 0.06, 1.0)
+        background.inputs["Strength"].default_value = 0.5
+
+    # Workbench's studio-light shading is deterministic in headless CI and
+    # displays the garment's material color without depending on a light rig.
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.color_type = "MATERIAL"
+    scene.display.shading.background_type = "WORLD"
+    scene.display.shading.show_shadows = True
+    scene.display.shading.show_cavity = True
+    scene.display.shading.cavity_type = "BOTH"
 
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 1400
