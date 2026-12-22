@@ -240,6 +240,49 @@ def _build_edge_counts(
     return counts, seam_checks
 
 
+_SEWN_ROLES = {
+    "shoulder_seam", "armhole", "side_seam", "sleeve_cap", "underarm_seam",
+}
+
+
+def _keep_only_seam_samples(
+    polygon: list[tuple[float, float]],
+    edge_xy: dict[str, list[tuple[float, float]]],
+    sewn_edges: list[str],
+) -> list[tuple[float, float]]:
+    """Drop outline vertices that fall between two consecutive seam samples.
+
+    Both sides of a seam get the same number of samples. Any extra outline
+    vertex on one side has no partner, so welding would leave a slit there.
+    """
+    size = len(polygon)
+
+    def index_of(point):
+        return min(range(size), key=lambda i: math.dist(polygon[i], point))
+
+    def between(start, end):
+        inside = []
+        i = (start + 1) % size
+        while i != end:
+            inside.append(i)
+            i = (i + 1) % size
+        path = [start, *inside, end]
+        length = sum(math.dist(polygon[a], polygon[b]) for a, b in zip(path, path[1:]))
+        return inside, length
+
+    dropped: set[int] = set()
+    for name in sewn_edges:
+        indices = [index_of(point) for point in edge_xy[name]]
+        for first, second in zip(indices, indices[1:]):
+            if first != second:
+                dropped.update(min(
+                    between(first, second), between(second, first),
+                    key=lambda item: item[1],
+                )[0])
+    samples = {index_of(point) for points in edge_xy.values() for point in points}
+    return [p for i, p in enumerate(polygon) if i not in dropped - samples]
+
+
 def _build_projected_panel(
     bm: bmesh.types.BMesh,
     piece: dict[str, Any],
@@ -289,6 +332,11 @@ def _build_projected_panel(
         name: list(points)
         for name, points in projected.edge_points.items()
     }
+    polygon = _keep_only_seam_samples(
+        polygon,
+        edge_xy,
+        [e["name"] for e in piece_edges if e.get("role") in _SEWN_ROLES],
+    )
     panel_verts = []
     for x_mm, y_mm in polygon:
         vertex = bm.verts.new(Vector((x_mm / 1000.0, y_mm / 1000.0, 0.0)))
