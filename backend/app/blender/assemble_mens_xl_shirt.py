@@ -1217,6 +1217,20 @@ def configure_garment_render(
 
 def main() -> None:
     args = parse_args()
+
+    # Blender's background startup file contains a 2 m Cube, Light and Camera.
+    # The cube can completely occlude this sub-metre garment from the +Z
+    # inspection camera, so remove only those startup objects before building.
+    removed_startup_objects = []
+    for object_name in ("Cube", "Light", "Camera"):
+        startup_object = bpy.data.objects.get(object_name)
+        if startup_object is not None and startup_object in bpy.context.scene.objects.values():
+            removed_startup_objects.append(startup_object.name)
+            bpy.data.objects.remove(startup_object, do_unlink=True)
+    if bpy.context.scene.camera is not None and bpy.context.scene.camera.name == "Camera":
+        bpy.context.scene.camera = None
+    print(f"Removed Blender startup objects: {removed_startup_objects}")
+
     mannequin_path = Path(args.mannequin)
     metadata_path = Path(args.metadata)
     pattern_path = Path(args.pattern)
