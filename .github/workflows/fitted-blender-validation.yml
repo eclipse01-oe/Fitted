@@ -108,6 +108,14 @@ jobs:
           print(f"Generated and verified measurement pattern: {path}")
           PY
 
+      - name: Render oversized T-shirt pattern in Blender
+        working-directory: backend
+        run: |
+          blender --background --python app/blender/import_pattern_geometry.py -- \
+            --pattern image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json \
+            --output image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.blend \
+            --render image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.png
+
       - name: Test physical mannequin conversion
         working-directory: backend
         run: python -m unittest app.mannequin.test_physical_mesh -v
@@ -198,5 +206,7 @@ jobs:
             backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
             backend/image/test/pattern_geometry/calibrated_pattern_layout.png
             backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
+            backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.blend
+            backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.png
           if-no-files-found: ignore
           retention-days: 7
