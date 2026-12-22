@@ -10,12 +10,14 @@ from app.garment.garment_config.garment_profiles import (
 )
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
+    PatternGeometryIncompleteError,
     _polygon_self_intersects,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
     GarmentViewReconstruction,
     ReconstructedBoundarySegment,
+    ObservedFeaturePath,
 )
 
 
@@ -47,6 +49,25 @@ _BASE_LANDMARKS = {
 }
 
 
+def _curve_path(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    bend: float,
+) -> tuple[tuple[float, float], ...]:
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = hypot(dx, dy)
+    normal = (-dy / length, dx / length)
+    points = []
+    for index in range(9):
+        t = index / 8
+        bulge = 4.0 * bend * t * (1.0 - t)
+        points.append((
+            start[0] + dx * t + normal[0] * bulge,
+            start[1] + dy * t + normal[1] * bulge,
+        ))
+    return tuple(points)
+
+
 def make_view(view: str, scale: float, offset: tuple[float, float]):
     landmarks = {
         name: (point[0] * scale + offset[0], point[1] * scale + offset[1])
@@ -74,6 +95,37 @@ def make_view(view: str, scale: float, offset: tuple[float, float]):
         )
         for start, end in silhouette_pairs
     )
+    feature_paths = []
+    bends = (
+        {"l": 5.0, "r": -3.0}
+        if view == "front"
+        else {"l": 7.0, "r": -6.0}
+    )
+    for side in ("l", "r"):
+        base_path = _curve_path(
+            _BASE_LANDMARKS[f"shoulder_{side}"],
+            _BASE_LANDMARKS[f"armpit_{side}"],
+            bends[side],
+        )
+        path = tuple(
+            (point[0] * scale + offset[0], point[1] * scale + offset[1])
+            for point in base_path
+        )
+        sleeve_name = "left_sleeve" if side == "l" else "right_sleeve"
+        side_name = "left" if side == "l" else "right"
+        feature_paths.extend((
+            ObservedFeaturePath(
+                name=f"{view}_{side_name}_armhole",
+                points=path,
+                source="synthetic_ground_truth",
+            ),
+            ObservedFeaturePath(
+                name=f"{sleeve_name}_{view}_cap",
+                points=tuple(reversed(path)),
+                source="synthetic_ground_truth",
+            ),
+        ))
+
     return GarmentViewReconstruction(
         view=view,
         silhouette_contours=(
@@ -96,6 +148,7 @@ def make_view(view: str, scale: float, offset: tuple[float, float]):
         processed_shape=(150, 150),
         coordinate_scale=(1.0, 1.0),
         outer_boundary_segments=segments,
+        observed_feature_paths=tuple(feature_paths),
     )
 
 
@@ -143,7 +196,7 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             self.assertGreaterEqual(len(piece.outline), 20)
             self.assertGreater(len(piece.edge_map), 0)
 
-    def test_bodice_armhole_and_sleeve_cap_share_the_same_inferred_curve(self) -> None:
+    def test_bodice_armhole_and_sleeve_cap_preserve_the_same_traced_curve(self) -> None:
         front_bodice = self.piece_map["front_bodice"].edge_map
         left_sleeve = self.piece_map["left_sleeve"].edge_map
 
@@ -155,9 +208,13 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             len(front_bodice["front_left_armhole"]),
             2,
         )
-        self.assertIn(
+        self.assertNotIn(
             "front_left_armhole",
             self.piece_map["front_bodice"].inferred_edges,
+        )
+        self.assertIn(
+            ("front_left_armhole", "observed_synthetic_ground_truth"),
+            self.piece_map["front_bodice"].edge_sources,
         )
 
     def test_sleeve_underarm_keeps_independent_front_and_back_sewing_edges(self) -> None:
@@ -191,18 +248,51 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             tuple(reversed(sleeve_edges["left_sleeve_back_cuff"])),
         )
 
-    def test_low_confidence_back_neckline_uses_a_smooth_inferred_curve(self) -> None:
+    def test_low_confidence_back_neckline_remains_an_explicit_landmark_polyline(self) -> None:
         back_bodice = self.piece_map["back_bodice"]
         neckline = back_bodice.edge_map["back_neckline"]
+        landmarks = self.reconstruction.views["back"].geometry_landmarks
 
-        self.assertEqual(len(neckline), 33)
-        self.assertIn("back_neckline", back_bodice.inferred_edges)
-        self.assertEqual(neckline[0], self.reconstruction.views["back"].geometry_landmarks["collar_l"])
-        self.assertEqual(neckline[-1], self.reconstruction.views["back"].geometry_landmarks["collar_r"])
-        self.assertGreater(
-            neckline[len(neckline) // 2][1],
-            (neckline[0][1] + neckline[-1][1]) / 2.0,
+        expected = tuple(
+            landmarks[name]
+            for name in (
+                "collar_l",
+                "collar_inner_edge_anchor_1",
+                "collar_center_inner",
+                "collar_inner_edge_anchor_2",
+                "collar_r",
+            )
         )
+        self.assertEqual(neckline, expected)
+        self.assertNotIn("back_neckline", back_bodice.inferred_edges)
+        self.assertIn("back_neckline", back_bodice.provisional_edges)
+
+    def test_missing_internal_seam_evidence_blocks_pattern_reconstruction(self) -> None:
+        front = replace(
+            self.reconstruction.views["front"],
+            observed_feature_paths=(),
+        )
+        reconstruction = replace(
+            self.reconstruction,
+            views={**self.reconstruction.views, "front": front},
+        )
+        with self.assertRaises(PatternGeometryIncompleteError) as context:
+            PatternPanelGeometryReconstructor().reconstruct(
+                reconstruction,
+                SHORT_SLEEVE_SHIRT_CONSTRUCTION,
+            )
+        unresolved_names = {
+            edge.name for edge in context.exception.unresolved_edges
+        }
+        self.assertIn("front_left_armhole", unresolved_names)
+        self.assertIn("left_sleeve_front_cap", unresolved_names)
+
+    def test_left_and_right_sleeve_caps_keep_their_distinct_observed_curves(self) -> None:
+        left = self.piece_map["left_sleeve"].edge_map["left_sleeve_front_cap"]
+        right = self.piece_map["right_sleeve"].edge_map["right_sleeve_front_cap"]
+        self.assertNotEqual(left, right)
+        self.assertEqual(len(left), 9)
+        self.assertEqual(len(right), 9)
 
     def test_sleeve_alignment_reports_ranked_six_landmark_residuals(self) -> None:
         for piece_name, side in (("left_sleeve", "left"), ("right_sleeve", "right")):

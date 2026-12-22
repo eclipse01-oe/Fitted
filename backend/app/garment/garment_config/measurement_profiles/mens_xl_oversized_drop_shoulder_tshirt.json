@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "profile": {
+    "id": "mens_xl_oversized_drop_shoulder_tshirt",
+    "name": "Men's XL Oversized Drop-Shoulder T-Shirt",
+    "description": "Synthetic validation garment with a wider body, dropped shoulder and shorter sleeve than the regular-fit baseline. Values are declared test measurements, not a physical specimen.",
+    "garment_type": "short_sleeve_tshirt",
+    "size_label": "XL",
+    "fit": "oversized",
+    "unit": "cm",
+    "measurement_basis": "synthetic_validation_fixture"
+  },
+  "body_measurements": {
+    "height": 180,
+    "neck_circumference": 43,
+    "chest_circumference": 110,
+    "waist_circumference": 100,
+    "hip_circumference": 106,
+    "shoulder_width": 48,
+    "back_width": 42,
+    "armhole_depth": 25,
+    "upper_arm_circumference": 36,
+    "elbow_circumference": 29,
+    "wrist_circumference": 18,
+    "front_torso_length": 46,
+    "back_torso_length": 47,
+    "shoulder_to_elbow": 36,
+    "shoulder_to_wrist": 62
+  },
+  "finished_garment_measurements": {
+    "chest_flat_width": 62,
+    "chest_circumference": 124,
+    "waist_flat_width": 60,
+    "waist_circumference": 120,
+    "hem_flat_width": 61,
+    "hem_circumference": 122,
+    "shoulder_width": 54,
+    "front_body_length": 72,
+    "back_body_length": 74,
+    "armhole_depth": 24,
+    "side_seam_length": 49,
+    "shoulder_slope": 3.5,
+    "neck_opening_width": 20,
+    "front_neck_depth": 10,
+    "back_neck_depth": 2.5,
+    "finished_neck_ribbing_width": 2.2,
+    "approximate_neckline_circumference": 58,
+    "upper_sleeve_flat_width": 25,
+    "upper_sleeve_circumference": 50,
+    "sleeve_opening_flat_width": 21,
+    "sleeve_opening_circumference": 42,
+    "sleeve_length": 21.5
+  },
+  "pattern_measurements": {
+    "ease": {
+      "chest": 14,
+      "waist": 20,
+      "hem_or_hip": 16,
+      "shoulder": 6,
+      "upper_arm": 14
+    },
+    "seam_allowances": {
+      "shoulder": 1,
+      "side_seam": 1,
+      "armhole": 1,
+      "neckline": 1,
+      "sleeve_underarm": 1,
+      "sleeve_hem": 2,
+      "bottom_hem": 2.5
+    }
+  },
+  "notes": [
+    "Synthetic validation fixture, not a measurement of a real garment.",
+    "This profile intentionally differs from the regular-fit baseline in chest, waist, hem, shoulder, neckline, sleeve width and sleeve length.",
+    "Body measurements, finished-garment measurements, ease and seam allowances remain separate.",
+    "The profile exercises measurement-driven 2D pattern generation; it is not ground truth for image-guided reconstruction or fabric drape."
+  ]
+}

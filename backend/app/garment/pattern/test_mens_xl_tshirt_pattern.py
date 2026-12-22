@@ -2,11 +2,13 @@
 
 import unittest
 from math import hypot
+from pathlib import Path
 
 from app.garment.pattern.pattern_cutting import apply_seam_allowances
 from app.garment.pattern.pattern_types import PatternEdge, PatternPiece
 
 from app.garment.pattern.mens_xl_tshirt_pattern import (
+    build_measurement_driven_short_sleeve_tshirt_pattern,
     build_mens_xl_regular_fit_tshirt_pattern,
     load_mens_xl_measurement_profile,
     load_mens_xl_regular_fit_tshirt_pattern,
@@ -452,6 +454,69 @@ class MensXLTShirtPatternTests(unittest.TestCase):
                         0.0,
                         msg=f"{piece_name}.{edge_name} offset is not outward at t={t}",
                     )
+
+    def test_generates_a_distinct_oversized_drop_shoulder_tshirt_from_measurements(self) -> None:
+        profile_path = (
+            Path(__file__).resolve().parents[1]
+            / "garment_config"
+            / "measurement_profiles"
+            / "mens_xl_oversized_drop_shoulder_tshirt.json"
+        )
+        profile = load_mens_xl_measurement_profile(profile_path)
+        pattern = build_measurement_driven_short_sleeve_tshirt_pattern(profile)
+        pieces = {piece.name: piece for piece in pattern.pieces}
+
+        self.assertEqual(
+            pattern.profile_name,
+            "mens_xl_oversized_drop_shoulder_tshirt",
+        )
+        self.assertAlmostEqual(
+            abs(
+                pieces["front_bodice"].landmarks["left_underarm"][0]
+                - pieces["front_bodice"].landmarks["right_underarm"][0]
+            ),
+            62.0,
+        )
+        self.assertAlmostEqual(
+            abs(
+                pieces["front_bodice"].landmarks["left_shoulder"][0]
+                - pieces["front_bodice"].landmarks["right_shoulder"][0]
+            ),
+            54.0,
+        )
+        self.assertAlmostEqual(
+            pieces["front_bodice"].landmarks["center_hem"][1],
+            72.0,
+        )
+        self.assertAlmostEqual(
+            pieces["back_bodice"].landmarks["center_hem"][1],
+            74.0,
+        )
+        self.assertAlmostEqual(
+            pieces["sleeve"].landmarks["right_underarm"][0]
+            - pieces["sleeve"].landmarks["left_underarm"][0],
+            50.0,
+        )
+        self.assertAlmostEqual(
+            pieces["sleeve"].landmarks["center_hem"][1]
+            - pieces["sleeve"].landmarks["sleeve_cap_top"][1],
+            21.5,
+        )
+        self.assertEqual(
+            {piece.cut_quantity for piece in pattern.pieces},
+            {1, 2},
+        )
+
+    def test_rejects_non_tshirt_measurement_profiles(self) -> None:
+        invalid_profile = {
+            **self.measurement_profile,
+            "profile": {
+                **self.measurement_profile["profile"],
+                "garment_type": "trousers",
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "garment_type='short_sleeve_tshirt'"):
+            build_measurement_driven_short_sleeve_tshirt_pattern(invalid_profile)
 
     def test_rejects_inconsistent_flat_width_and_circumference(self) -> None:
         invalid_profile = {

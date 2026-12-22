@@ -110,6 +110,10 @@ def build_pattern_geometry_document(
                     "role": definition.role,
                     "points": [convert(point) for point in points],
                     "inferred": edge_name in geometry.inferred_edges,
+                    "provisional": edge_name in geometry.provisional_edges,
+                    "geometry_source": dict(geometry.edge_sources).get(
+                        edge_name, definition.geometry_source
+                    ),
                 }
             )
 
@@ -122,6 +126,7 @@ def build_pattern_geometry_document(
                 "outline": [convert(point) for point in geometry.outline],
                 "edges": edge_documents,
                 "inferred_edges": list(geometry.inferred_edges),
+                "provisional_edges": list(geometry.provisional_edges),
                 "scale_source_view": source_view,
             }
         )

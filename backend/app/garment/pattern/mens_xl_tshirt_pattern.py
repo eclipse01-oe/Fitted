@@ -478,7 +478,7 @@ def _build_bodice_piece(
     )
 
 
-def build_mens_xl_regular_fit_tshirt_pattern(
+def build_measurement_driven_short_sleeve_tshirt_pattern(
     profile: Mapping[str, Any],
 ) -> GarmentPattern:
     """Build front/back bodices and a sleeve from an XL T-shirt profile.
@@ -491,10 +491,16 @@ def build_mens_xl_regular_fit_tshirt_pattern(
     profile_metadata = profile.get("profile")
     if not isinstance(profile_metadata, Mapping):
         raise ValueError("The measurement profile is missing its 'profile' object.")
-    if profile_metadata.get("id") != "mens_xl_regular_fit_tshirt":
-        raise ValueError("Unsupported measurement profile for this builder.")
+    if profile_metadata.get("garment_type") != "short_sleeve_tshirt":
+        raise ValueError(
+            "This builder supports measurement profiles with "
+            "garment_type='short_sleeve_tshirt'."
+        )
+    profile_id = profile_metadata.get("id")
+    if not isinstance(profile_id, str) or not profile_id.strip():
+        raise ValueError("The measurement profile requires a non-empty id.")
     if profile_metadata.get("unit") != "cm":
-        raise ValueError("The XL T-shirt pattern builder requires centimetres.")
+        raise ValueError("The short-sleeve T-shirt pattern builder requires centimetres.")
 
     finished = profile.get("finished_garment_measurements")
     pattern_measurements = profile.get("pattern_measurements")
@@ -760,7 +766,7 @@ def build_mens_xl_regular_fit_tshirt_pattern(
     )
 
     return GarmentPattern(
-        profile_name="mens_xl_regular_fit_tshirt",
+        profile_name=profile_id,
         pieces=(front_bodice, back_bodice, sleeve),
         seams=seams,
         openings=openings,
@@ -768,11 +774,18 @@ def build_mens_xl_regular_fit_tshirt_pattern(
     )
 
 
+def build_mens_xl_regular_fit_tshirt_pattern(
+    profile: Mapping[str, Any],
+) -> GarmentPattern:
+    """Backward-compatible entry point for the original men's XL T-shirt profile."""
+    return build_measurement_driven_short_sleeve_tshirt_pattern(profile)
+
+
 def load_mens_xl_regular_fit_tshirt_pattern(
     profile_path: str | Path = DEFAULT_MEASUREMENT_PROFILE,
 ) -> GarmentPattern:
-    """Load the committed measurement profile and generate its sewing pattern."""
-    return build_mens_xl_regular_fit_tshirt_pattern(
+    """Load a short-sleeve T-shirt measurement profile and generate its pattern."""
+    return build_measurement_driven_short_sleeve_tshirt_pattern(
         load_mens_xl_measurement_profile(profile_path)
     )
 
@@ -780,6 +793,7 @@ def load_mens_xl_regular_fit_tshirt_pattern(
 __all__ = [
     "DEFAULT_MEASUREMENT_PROFILE",
     "load_mens_xl_measurement_profile",
+    "build_measurement_driven_short_sleeve_tshirt_pattern",
     "build_mens_xl_regular_fit_tshirt_pattern",
     "load_mens_xl_regular_fit_tshirt_pattern",
 ]

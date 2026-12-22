@@ -413,6 +413,10 @@ class ImageGuidedPatternBridge:
                 physical_points = tuple(transform(point) for point in points)
                 transformed_edges[edge_name] = physical_points
                 is_inferred = edge_name in geometry.inferred_edges
+                is_provisional = edge_name in geometry.provisional_edges
+                resolved_geometry_source = dict(geometry.edge_sources).get(
+                    edge_name, definition.geometry_source
+                )
                 landmark_confidences = reconstruction.views[
                     definition.source_view
                 ].landmark_confidences
@@ -430,25 +434,50 @@ class ImageGuidedPatternBridge:
                     "inferred"
                     if is_inferred
                     else (
-                        "synthetic_estimated"
-                        if source_type == "synthetic_estimated"
+                        "provisional"
+                        if is_provisional
                         else (
-                            "catalog_reference"
-                            if source_type == "catalog_product_image"
-                            else "observed"
+                            "synthetic_ground_truth"
+                            if resolved_geometry_source == "observed_synthetic_ground_truth"
+                            else (
+                                "synthetic_estimated"
+                                if source_type == "synthetic_estimated"
+                                else (
+                                    "catalog_reference"
+                                    if source_type == "catalog_product_image"
+                                    else (
+                                        "observed_feature_trace"
+                                        if resolved_geometry_source.startswith("observed_")
+                                        else "observed"
+                                    )
+                                )
+                            )
                         )
                     )
                 )
                 confidence_is_unscored = (
-                    is_inferred or source_type == "synthetic_estimated"
+                    is_inferred
+                    or is_provisional
+                    or source_type == "synthetic_estimated"
+                    or resolved_geometry_source == "observed_synthetic_ground_truth"
                 )
                 confidence_note = (
                     "Synthetic template coordinates are estimates, not detector "
                     "outputs; no detector confidence is available."
                     if source_type == "synthetic_estimated"
                     else (
-                        "Endpoint detector confidence is not a calibrated "
-                        "probability that the complete edge geometry is correct."
+                        "Landmark-polyline geometry is provisional; endpoint confidence "
+                        "does not score the complete curve."
+                        if is_provisional
+                        else (
+                            "Ground-truth feature trace from a synthetic test fixture; "
+                            "not photographic evidence."
+                            if resolved_geometry_source == "observed_synthetic_ground_truth"
+                            else (
+                                "Endpoint detector confidence is not a calibrated "
+                                "probability that the complete edge geometry is correct."
+                            )
+                        )
                     )
                 )
                 edge_documents.append(
@@ -457,10 +486,12 @@ class ImageGuidedPatternBridge:
                         "role": definition.role,
                         "points": [list(point) for point in physical_points],
                         "inferred": is_inferred,
+                        "geometry_status": "provisional" if is_provisional else "resolved",
                         "provenance": {
                             "type": provenance_type,
                             "source_type": source_type,
                             "declared_geometry_source": definition.geometry_source,
+                            "resolved_geometry_source": resolved_geometry_source,
                             "source_view": definition.source_view,
                             "confidence": {
                                 "score": (
@@ -491,6 +522,7 @@ class ImageGuidedPatternBridge:
                 "outline": outline,
                 "edges": edge_documents,
                 "inferred_edges": list(geometry.inferred_edges),
+                "provisional_edges": list(geometry.provisional_edges),
                 "scale_source_view": normalization["source_view"],
                 "normalization": normalization,
                 "landmarks_mm": {
@@ -1204,6 +1236,9 @@ class ImageGuidedPatternBridge:
                     )
                 ),
                 "inferred_edge_count": inferred_edge_count,
+                "provisional_edge_count": sum(
+                    len(geometry.provisional_edges) for geometry in geometries
+                ),
                 "confidence_policy": (
                     "Raw detector confidence is reported only for observed edge endpoints. "
                     "It is not a calibrated probability of complete edge accuracy. "
@@ -1213,6 +1248,7 @@ class ImageGuidedPatternBridge:
             "inferred_edge_count": inferred_edge_count,
             "requires_visual_review": (
                 inferred_edge_count > 0
+                or any(geometry.provisional_edges for geometry in geometries)
                 or not all_seams_compatible
                 or not calibration.is_calibrated
                 or measurement_status != "passed"

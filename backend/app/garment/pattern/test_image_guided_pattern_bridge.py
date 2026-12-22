@@ -18,10 +18,14 @@ from app.garment.pattern.image_guided_pattern_bridge import (
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
 )
+from app.garment.pattern.edge_geometry_reconstruction import (
+    PatternEdgeGeometryReconstructor,
+)
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
     GarmentViewReconstruction,
     ReconstructedBoundarySegment,
+    ObservedFeaturePath,
 )
 
 
@@ -51,6 +55,21 @@ _BASE_LANDMARKS = {
     "cuff_r": (90.0, 45.0),
     "cuff_r_inner": (78.0, 48.0),
 }
+
+
+def _curve_path(start, end, bend):
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = hypot(dx, dy)
+    normal = (-dy / length, dx / length)
+    return tuple(
+        (
+            start[0] + dx * (index / 8)
+            + normal[0] * 4.0 * bend * (index / 8) * (1 - index / 8),
+            start[1] + dy * (index / 8)
+            + normal[1] * 4.0 * bend * (index / 8) * (1 - index / 8),
+        )
+        for index in range(9)
+    )
 
 
 def _make_view(view, scale, offset):
@@ -83,6 +102,37 @@ def _make_view(view, scale, offset):
         )
         for start, end in silhouette_pairs
     )
+    feature_paths = []
+    bends = (
+        {"l": 5.0, "r": -3.0}
+        if view == "front"
+        else {"l": 7.0, "r": -6.0}
+    )
+    for side in ("l", "r"):
+        base_path = _curve_path(
+            _BASE_LANDMARKS[f"shoulder_{side}"],
+            _BASE_LANDMARKS[f"armpit_{side}"],
+            bends[side],
+        )
+        path = tuple(
+            (point[0] * scale + offset[0], point[1] * scale + offset[1])
+            for point in base_path
+        )
+        sleeve_name = "left_sleeve" if side == "l" else "right_sleeve"
+        side_name = "left" if side == "l" else "right"
+        feature_paths.extend((
+            ObservedFeaturePath(
+                name=f"{view}_{side_name}_armhole",
+                points=path,
+                source="synthetic_ground_truth",
+            ),
+            ObservedFeaturePath(
+                name=f"{sleeve_name}_{view}_cap",
+                points=tuple(reversed(path)),
+                source="synthetic_ground_truth",
+            ),
+        ))
+
     return GarmentViewReconstruction(
         view=view,
         silhouette_contours=(
@@ -105,6 +155,7 @@ def _make_view(view, scale, offset):
         processed_shape=(150, 150),
         coordinate_scale=(1.0, 1.0),
         outer_boundary_segments=segments,
+        observed_feature_paths=tuple(feature_paths),
     )
 
 
@@ -233,11 +284,10 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             edge.name: edge
             for edge in self.construction.edges
         }
-        raw_back_path = PatternPanelGeometryReconstructor()._edge_points(
-            "left_sleeve_back_underarm",
-            edge_definitions,
-            self.reconstruction,
-        )
+        raw_back_path = PatternEdgeGeometryReconstructor().resolve_edge(
+            edge_definitions["left_sleeve_back_underarm"],
+            self.reconstruction.views["back"],
+        ).points
         back_matrix = calibration.views["back"].pixel_to_mm_matrix
         self.assertIsNotNone(back_matrix)
 
