@@ -1178,20 +1178,22 @@ def configure_garment_render(
         background.inputs["Color"].default_value = (0.025, 0.035, 0.05, 1.0)
         background.inputs["Strength"].default_value = 0.35
 
-    available_engines = {
-        item.identifier
-        for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
-    }
-    scene.render.engine = (
-        "BLENDER_EEVEE_NEXT"
-        if "BLENDER_EEVEE_NEXT" in available_engines
-        else "BLENDER_EEVEE"
-    )
+    # Workbench renders reliably in headless Blender without depending on
+    # EGL/GPU initialization. The same engine is already used by FITTED's
+    # successful 2D pattern-layout render.
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.color_type = "MATERIAL"
+    scene.display.shading.background_type = "WORLD"
+    scene.display.shading.show_shadows = True
+    scene.display.shading.show_cavity = True
+    scene.display.shading.cavity_type = "BOTH"
+    scene.display.shading.curvature_ridge_factor = 1.4
+    scene.display.shading.curvature_valley_factor = 1.1
+    scene.display.shading.show_specular_highlight = True
+    scene.display.shading.show_object_outline = False
     scene.render.use_compositing = False
     scene.render.use_sequencer = False
-    scene.view_settings.view_transform = "Standard"
-    scene.view_settings.exposure = 0.0
-    scene.view_settings.gamma = 1.0
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 1400
     scene.render.resolution_percentage = 100
