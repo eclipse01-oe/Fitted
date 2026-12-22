@@ -136,6 +136,7 @@ def main():
         bm.from_mesh(mesh)
         boundary_ratios = []
         zero_pattern_edges = 0
+        zero_world_edges = 0
         for edge in bm.edges:
             if not edge.is_boundary:
                 continue
@@ -143,15 +144,21 @@ def main():
             source_b = ordered_indices[edge.verts[1].index]
             xy_a = Vector(pattern_xy[source_a][:2])
             xy_b = Vector(pattern_xy[source_b][:2])
-            pattern_length = (xy_b - xy_a).length
-            world_length = (
+            pattern_length_mm = (xy_b - xy_a).length
+            world_length_m = (
                 garment.matrix_world @ edge.verts[0].co
                 - garment.matrix_world @ edge.verts[1].co
             ).length
-            if pattern_length <= 1e-8:
+            if pattern_length_mm <= 1e-8:
                 zero_pattern_edges += 1
+            elif world_length_m <= 1e-9:
+                zero_world_edges += 1
             else:
-                boundary_ratios.append(world_length / pattern_length)
+                # Pattern coordinates are millimetres; Blender scene
+                # coordinates are metres. Normalize before comparing lengths.
+                boundary_ratios.append(
+                    (world_length_m * 1000.0) / pattern_length_mm
+                )
         bm.free()
 
         boundary_ratios.sort()
@@ -170,14 +177,14 @@ def main():
                 "max": maxs,
                 "size": [maxs[i] - mins[i] for i in range(3)],
             },
-            "boundary_edge_length_ratio_world_to_pattern": {
+            "boundary_edge_length_ratio_world_mm_to_pattern_mm": {
                 "count": len(boundary_ratios),
                 "min": min(boundary_ratios) if boundary_ratios else None,
                 "p10": percentile(boundary_ratios, 0.10),
                 "median": percentile(boundary_ratios, 0.50),
                 "p90": percentile(boundary_ratios, 0.90),
                 "max": max(boundary_ratios) if boundary_ratios else None,
-                "zero_pattern_length_edges": zero_pattern_edges,
+                "zero_pattern_length_edges": zero_pattern_edges,\n                "zero_world_length_edges": zero_world_edges,
             },
             "render": str(output_dir / f"{panel_name}.png"),
         }
