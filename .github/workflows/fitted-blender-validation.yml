@@ -205,6 +205,11 @@ jobs:
             --python app/blender/diagnose_measurement_assembly.py -- \
             --blend image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt.blend \
             --output-dir image/garments/fitted/measurement_diagnostics
+          test -s image/garments/fitted/measurement_diagnostics/measurement_assembly_diagnostics.json
+          test -s image/garments/fitted/measurement_diagnostics/front_bodice.png
+          test -s image/garments/fitted/measurement_diagnostics/back_bodice.png
+          test -s image/garments/fitted/measurement_diagnostics/left_sleeve.png
+          test -s image/garments/fitted/measurement_diagnostics/right_sleeve.png
 
       - name: Upload initial Blender scene and OBJ
         if: always()
