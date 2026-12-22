@@ -37,8 +37,8 @@
     "shoulder_width": 54,
     "front_body_length": 72,
     "back_body_length": 74,
-    "armhole_depth": 24,
-    "side_seam_length": 49,
+    "armhole_depth": 29,
+    "side_seam_length": 44,
     "shoulder_slope": 3.5,
     "neck_opening_width": 20,
     "front_neck_depth": 10,
@@ -73,6 +73,7 @@
     "Synthetic validation fixture, not a measurement of a real garment.",
     "This profile intentionally differs from the regular-fit baseline in chest, waist, hem, shoulder, neckline, sleeve width and sleeve length.",
     "Body measurements, finished-garment measurements, ease and seam allowances remain separate.",
-    "The profile exercises measurement-driven 2D pattern generation; it is not ground truth for image-guided reconstruction or fabric drape."
+    "The profile exercises measurement-driven 2D pattern generation; it is not ground truth for image-guided reconstruction or fabric drape.",
+    "The 44 cm side seam and 29 cm nominal armhole depth are checked together by the pattern builder; the resulting front/back armhole geometry must provide a sleeve-cap seam longer than the 50 cm upper-sleeve circumference."
   ]
 }

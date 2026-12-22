@@ -502,6 +502,18 @@ class MensXLTShirtPatternTests(unittest.TestCase):
             - pieces["sleeve"].landmarks["sleeve_cap_top"][1],
             21.5,
         )
+        self.assertAlmostEqual(
+            pieces["front_bodice"].landmarks["left_underarm"][1]
+            - pieces["front_bodice"].landmarks["left_shoulder"][1],
+            25.0284,
+            delta=0.1,
+        )
+        self.assertAlmostEqual(
+            pieces["back_bodice"].landmarks["left_underarm"][1]
+            - pieces["back_bodice"].landmarks["left_shoulder"][1],
+            27.0284,
+            delta=0.1,
+        )
         self.assertEqual(
             {piece.cut_quantity for piece in pattern.pieces},
             {1, 2},

@@ -481,7 +481,7 @@ def _build_bodice_piece(
 def build_measurement_driven_short_sleeve_tshirt_pattern(
     profile: Mapping[str, Any],
 ) -> GarmentPattern:
-    """Build front/back bodices and a sleeve from an XL T-shirt profile.
+    """Build front/back bodices and a sleeve from a T-shirt measurement profile.
 
     The supplied armhole depth is treated as the nominal average of the front
     and back underarm depths. Body lengths and the independently supplied side

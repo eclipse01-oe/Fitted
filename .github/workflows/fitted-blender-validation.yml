@@ -15,6 +15,7 @@ on:
       - "backend/scripts/validate_image_guided_garment.py"
       - "backend/scripts/validate_garment_input.py"
       - "backend/scripts/build_garment_pattern.py"
+      - "backend/scripts/build_measurement_pattern.py"
       - "backend/schemas/**"
       - "backend/docs/**"
       - "backend/references/short-sleeve-shirt-input.example.json"
@@ -77,8 +78,13 @@ jobs:
           python -m py_compile scripts/build_image_guided_pattern.py
           python -m py_compile scripts/validate_garment_input.py
           python -m py_compile scripts/build_garment_pattern.py
+          python -m py_compile scripts/build_measurement_pattern.py
           python -m py_compile scripts/fetch_reference_garment.py
           python -m py_compile scripts/validate_image_guided_garment.py
+
+      - name: Test measurement-driven shirt pattern generation
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_mens_xl_tshirt_pattern -v
 
       - name: Test physical mannequin conversion
         working-directory: backend
