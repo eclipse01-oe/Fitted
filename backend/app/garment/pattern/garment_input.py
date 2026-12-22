@@ -96,6 +96,28 @@ class NormalizedGarmentInput:
 
     def to_document(self) -> dict[str, Any]:
         """Return serializable metadata; image paths remain local references."""
+        required_seam_path_pairs = {
+            "front": (
+                ("front_left_armhole", "left_sleeve_front_cap"),
+                ("front_right_armhole", "right_sleeve_front_cap"),
+            ),
+            "back": (
+                ("back_left_armhole", "left_sleeve_back_cap"),
+                ("back_right_armhole", "right_sleeve_back_cap"),
+            ),
+        }
+        missing_feature_seams = []
+        for view, pairs in required_seam_path_pairs.items():
+            available = {
+                feature["name"]
+                for feature in self.images[view].get("feature_paths", [])
+            }
+            for pair in pairs:
+                if not available.intersection(pair):
+                    missing_feature_seams.append(
+                        f"{view}: {' or '.join(pair)}"
+                    )
+
         return {
             "schema_version": SCHEMA_VERSION,
             "garment_id": self.garment_id,
@@ -117,8 +139,11 @@ class NormalizedGarmentInput:
             "measurements_mm": self.measurements,
             "scale_references": list(self.scale_references),
             "validation": {
-                "status": "ready",
-                "can_reconstruct": True,
+                "status": (
+                    "ready" if not missing_feature_seams else "feature_traces_required"
+                ),
+                "can_reconstruct": not missing_feature_seams,
+                "missing_feature_seams": missing_feature_seams,
                 "blocking_issues": [],
                 "warnings": list(self.warnings),
             },
@@ -710,6 +735,34 @@ def normalize_garment_manifest(
         raise GarmentInputValidationError(issues)
 
     warnings: list[str] = []
+    required_seam_path_pairs = {
+        "front": (
+            ("front_left_armhole", "left_sleeve_front_cap"),
+            ("front_right_armhole", "right_sleeve_front_cap"),
+        ),
+        "back": (
+            ("back_left_armhole", "left_sleeve_back_cap"),
+            ("back_right_armhole", "right_sleeve_back_cap"),
+        ),
+    }
+    missing_feature_seams = []
+    for view, pairs in required_seam_path_pairs.items():
+        available = {
+            feature["name"] for feature in images[view].get("feature_paths", [])
+        }
+        for pair in pairs:
+            if not available.intersection(pair):
+                missing_feature_seams.append(
+                    f"{view}: {' or '.join(pair)}"
+                )
+    if missing_feature_seams:
+        warnings.append(
+            "Complete 2D panel reconstruction requires an explicit internal "
+            "trace for each armhole/sleeve-cap seam. Add feature_paths to the "
+            "corresponding image entries for: "
+            + "; ".join(missing_feature_seams)
+            + ". Landmark-only curves are provisional and cannot replace these traces."
+        )
     if not measurements["body"]:
         warnings.append(
             "Body measurements are empty. This is acceptable for 2D pattern reconstruction "

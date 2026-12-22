@@ -58,6 +58,13 @@ def main() -> None:
         parser.exit(2, f"{exc}\n")
     if args.max_width <= 0:
         raise ValueError("--max-width must be positive.")
+    input_validation = normalized.to_document()["validation"]
+    if not input_validation["can_reconstruct"]:
+        raise ValueError(
+            "Cannot build a complete 2D pattern until the missing internal "
+            "armhole/sleeve-cap traces are supplied under images.<view>.feature_paths: "
+            + "; ".join(input_validation["missing_feature_seams"])
+        )
     if not args.model.expanduser().is_file():
         raise FileNotFoundError(f"GarmentIQ model not found: {args.model}")
 

@@ -111,7 +111,43 @@ class GarmentInputTests(unittest.TestCase):
             275.0,
         )
         self.assertEqual(len(normalized.scale_references), 6)
-        self.assertTrue(normalized.to_document()["validation"]["can_reconstruct"])
+        validation = normalized.to_document()["validation"]
+        self.assertFalse(validation["can_reconstruct"])
+        self.assertEqual(validation["status"], "feature_traces_required")
+        self.assertEqual(len(validation["missing_feature_seams"]), 4)
+
+    def test_complete_internal_seam_traces_make_the_input_reconstruction_ready(self):
+        self.document["images"]["front"]["feature_paths"] = [
+            {
+                "name": "front_left_armhole",
+                "source": "manual_trace",
+                "points": [[250, 300], [265, 325]],
+            },
+            {
+                "name": "front_right_armhole",
+                "source": "manual_trace",
+                "points": [[750, 300], [735, 325]],
+            },
+        ]
+        self.document["images"]["back"]["feature_paths"] = [
+            {
+                "name": "back_left_armhole",
+                "source": "manual_trace",
+                "points": [[248, 298], [262, 324]],
+            },
+            {
+                "name": "back_right_armhole",
+                "source": "manual_trace",
+                "points": [[752, 298], [738, 324]],
+            },
+        ]
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        validation = normalized.to_document()["validation"]
+
+        self.assertTrue(validation["can_reconstruct"])
+        self.assertEqual(validation["status"], "ready")
+        self.assertEqual(validation["missing_feature_seams"], [])
 
     def test_resolves_image_paths_relative_to_the_manifest_directory(self):
         self._write()

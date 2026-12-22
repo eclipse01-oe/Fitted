@@ -55,7 +55,8 @@ def main() -> None:
         for group, values in normalized.measurements.items()
     ))
     print("Scale references:", len(normalized.scale_references))
-    print("Status: READY")
+    print("Status:", document["validation"]["status"].upper())
+    print("Can reconstruct:", document["validation"]["can_reconstruct"])
     for warning in normalized.warnings:
         print("WARNING:", warning)
 
