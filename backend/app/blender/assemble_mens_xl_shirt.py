@@ -1039,6 +1039,14 @@ def configure_garment_render(
     mannequin.hide_render = True
     mannequin.display_type = "WIRE"
 
+    # For --no-simulate, the unevaluated cloth modifier has no cached result.
+    # Keep it enabled in the viewport for later interactive simulation, but
+    # render the actual initial sewn mesh rather than the empty modifier output.
+    cloth_modifier = garment.modifiers.get("FITTED_Cloth")
+    if cloth_modifier is not None:
+        cloth_modifier.show_viewport = True
+        cloth_modifier.show_render = False
+
     fabric_material = garment.data.materials[0] if garment.data.materials else None
     if fabric_material is None:
         fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
