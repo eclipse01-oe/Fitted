@@ -220,6 +220,7 @@ jobs:
             backend/image/garments/fitted/image_guided_garment.blend
             backend/image/garments/fitted/image_guided_garment_assembly.json
             backend/image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*
+            backend/image/garments/fitted/measurement_diagnostics/**
             backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
             backend/image/test/pattern_geometry/calibrated_pattern_layout.png
             backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
