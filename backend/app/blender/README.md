@@ -289,3 +289,27 @@ The physical scale remains `affine_estimated` when chart values are used
 instead of tape measurements from the exact photographed shirt. Inferred
 armhole/sleeve-cap curves remain construction estimates; the output is not a
 claim of manufacturing readiness.
+
+
+## Assemble the oversized measurement-profile T-shirt in 3D
+
+The oversized validation profile uses the same four-panel Blender assembly
+path as the regular XL baseline, but its measured shoulder slope and sleeve
+length are now read from the pattern document. The assembler is no longer
+locked to the regular-fit profile identifier.
+
+After generating the 2D handoff, run:
+
+```bash
+bash scripts/run_measurement_profile_fit.sh
+```
+
+This creates an initial sewn OBJ/Blend/PNG and a separate cloth-relaxed
+OBJ/Blend/PNG under `image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*`.
+The runner checks all ten physical sewing relationships against a 2 mm
+initial seam-gap tolerance and saves assembly reports alongside the scenes.
+
+The profile remains a synthetic validation fixture. The mannequin is the
+existing 180 cm HMR2 test body; the result is a prototype assembly to inspect
+measurement transfer, panel placement, sewing, and cloth behavior—not a
+commercially validated fit or manufacturing pattern.

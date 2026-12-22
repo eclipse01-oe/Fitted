@@ -75,6 +75,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
     parser.add_argument("--subdivision-cuts", type=int, default=3, help="BMesh subdivision cuts after triangulation (3 gives the cloth solver finer interior geometry).")
     parser.add_argument("--no-simulate", action="store_true", help="Build and save the sewn scene without running cloth physics.")
+    parser.add_argument("--render", help="Optional PNG render of the assembled garment on the mannequin.")
+    parser.add_argument("--report", help="Optional JSON assembly report with seam-gap measurements.")
+
     args = parser.parse_args(argv)
 
     if args.frames < 1:
@@ -94,6 +97,34 @@ def read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(f"Required JSON file not found: {path}")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def pattern_measurement_mm(
+    pattern: dict[str, Any],
+    measurement_name: str,
+    *,
+    default_mm: float,
+) -> float:
+    """Read a finished-garment measurement and normalize it to millimetres."""
+    measurements = pattern.get("measurements")
+    if not isinstance(measurements, dict):
+        return default_mm
+    finished = measurements.get("finished_garment")
+    if not isinstance(finished, dict) or measurement_name not in finished:
+        return default_mm
+
+    unit = measurements.get("unit", "cm")
+    conversion = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4}
+    if unit not in conversion:
+        raise ValueError(
+            f"Unsupported measurement unit '{unit}' in pattern document."
+        )
+    value = float(finished[measurement_name])
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError(
+            f"Finished-garment measurement '{measurement_name}' must be positive and finite."
+        )
+    return value * conversion[unit]
 
 
 def vector_distance(a: Vector, b: Vector) -> float:
@@ -504,10 +535,14 @@ class BodySurface:
         joints: dict[str, Vector],
         segmentation: dict[str, list[int]],
         clearance: float,
+        shoulder_slope_mm: float = 30.0,
     ) -> None:
         self.mannequin = mannequin
         self.joints = joints
         self.clearance = clearance
+        if not math.isfinite(shoulder_slope_mm) or shoulder_slope_mm <= 0:
+            raise ValueError("Shoulder slope must be a positive finite measurement.")
+        self.shoulder_slope_mm = shoulder_slope_mm
         self.center_x = (
             joints["left_shoulder"].x + joints["right_shoulder"].x
         ) / 2.0
@@ -634,13 +669,13 @@ class BodySurface:
         return self.profile[-1][1], self.profile[-1][2], self.profile[-1][3]
 
     def pattern_y_to_world(self, y_mm: float) -> float:
-        # The neckline endpoints are at pattern y=0 and the shoulder points
-        # are at y=30 mm. Align those separately to the neck and shoulder
-        # landmarks; below the shoulder, 1 mm of pattern length is 1 mm.
-        if y_mm <= 30.0:
-            factor = max(0.0, y_mm / 30.0)
+        # Map the garment's measured neckline-to-shoulder drop onto the
+        # mannequin's neck/shoulder anchors. Preserve millimetres below it.
+        shoulder_slope = self.shoulder_slope_mm
+        if y_mm <= shoulder_slope:
+            factor = max(0.0, y_mm / shoulder_slope)
             return self.neck_y + (self.shoulder_y - self.neck_y) * factor
-        return self.shoulder_y - (y_mm - 30.0) / 1000.0
+        return self.shoulder_y - (y_mm - shoulder_slope) / 1000.0
 
     def surface_point(
         self,
@@ -992,6 +1027,90 @@ def export_obj(
         if evaluated_obj is not None:
             evaluated_obj.to_mesh_clear()
 
+def configure_garment_render(
+    scene: bpy.types.Scene,
+    garment: bpy.types.Object,
+    mannequin: bpy.types.Object,
+    output_path: Path,
+) -> None:
+    """Set up a front three-quarter render for inspection of the 3D garment."""
+    mannequin.hide_render = False
+    mannequin.display_type = "SOLID"
+
+    body_material = bpy.data.materials.new("FITTED_Mannequin_Render_Material")
+    body_material.diffuse_color = (0.42, 0.39, 0.35, 1.0)
+    body_material.use_nodes = True
+    body_bsdf = body_material.node_tree.nodes.get("Principled BSDF")
+    if body_bsdf is not None:
+        body_bsdf.inputs["Base Color"].default_value = (0.42, 0.39, 0.35, 1.0)
+        body_bsdf.inputs["Roughness"].default_value = 0.9
+    mannequin.data.materials.clear()
+    mannequin.data.materials.append(body_material)
+
+    points = [
+        obj.matrix_world @ Vector(corner)
+        for obj in (garment, mannequin)
+        for corner in obj.bound_box
+    ]
+    minimum = Vector((
+        min(point.x for point in points),
+        min(point.y for point in points),
+        min(point.z for point in points),
+    ))
+    maximum = Vector((
+        max(point.x for point in points),
+        max(point.y for point in points),
+        max(point.z for point in points),
+    ))
+    center = (minimum + maximum) * 0.5
+    span = max(
+        maximum.x - minimum.x,
+        maximum.y - minimum.y,
+        maximum.z - minimum.z,
+        0.5,
+    )
+
+    camera_data = bpy.data.cameras.new("FITTED_Garment_Render_Camera")
+    camera_data.type = "ORTHO"
+    camera_data.ortho_scale = span * 1.48
+    camera = bpy.data.objects.new("FITTED_Garment_Render_Camera", camera_data)
+    scene.collection.objects.link(camera)
+    camera.location = center + Vector((span * 0.12, span * 0.08, span * 2.8))
+    camera.rotation_euler = (
+        center - Vector(camera.location)
+    ).to_track_quat("-Z", "Y").to_euler()
+    camera_data.clip_start = 0.001
+    camera_data.clip_end = span * 10.0
+    scene.camera = camera
+
+    light_data = bpy.data.lights.new("FITTED_Garment_Render_Light", type="AREA")
+    light_data.energy = 1800.0
+    light_data.shape = "DISK"
+    light_data.size = span * 1.35
+    light = bpy.data.objects.new("FITTED_Garment_Render_Light", light_data)
+    scene.collection.objects.link(light)
+    light.location = center + Vector((span, span, span * 2.2))
+    light.rotation_euler = (
+        center - Vector(light.location)
+    ).to_track_quat("-Z", "Y").to_euler()
+
+    if scene.world is None:
+        scene.world = bpy.data.worlds.new("FITTED_Garment_Render_World")
+    scene.world.use_nodes = True
+    background = scene.world.node_tree.nodes.get("Background")
+    if background is not None:
+        background.inputs["Color"].default_value = (0.07, 0.08, 0.10, 1.0)
+        background.inputs["Strength"].default_value = 0.7
+
+    scene.render.resolution_x = 1400
+    scene.render.resolution_y = 1400
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    scene.render.filepath = str(output_path)
+
+
 def main() -> None:
     args = parse_args()
     mannequin_path = Path(args.mannequin)
@@ -1012,12 +1131,27 @@ def main() -> None:
     pattern = read_json(pattern_path)
     segmentation = read_json(segments_path)
 
+    shoulder_slope_mm = pattern_measurement_mm(
+        pattern,
+        "shoulder_slope",
+        default_mm=30.0,
+    )
+    sleeve_length_m = pattern_measurement_mm(
+        pattern,
+        "sleeve_length",
+        default_mm=240.0,
+    ) / 1000.0
+
     if pattern.get("units") != "mm":
         raise ValueError("The garment assembler currently requires a millimetre pattern document.")
-    if pattern.get("profile_name") != "mens_xl_regular_fit_tshirt":
-        raise ValueError("This assembler is specifically for mens_xl_regular_fit_tshirt.")
+    profile_name = pattern.get("profile_name")
+    if not isinstance(profile_name, str) or not profile_name.strip():
+        raise ValueError("The pattern document requires a non-empty profile_name.")
     if pattern.get("physical_scale", {}).get("status") != "pattern_unit_conversion":
-        raise ValueError("The XL baseline pattern has an unexpected physical-scale status.")
+        raise ValueError(
+            "The measurement-driven assembler requires a pattern-unit-converted "
+            "millimetre document, not uncalibrated image pixels."
+        )
 
     pieces = {piece["name"]: piece for piece in pattern.get("pieces", [])}
     required_pieces = {"front_bodice", "back_bodice", "sleeve"}
@@ -1035,6 +1169,7 @@ def main() -> None:
         joints=joints,
         segmentation=segmentation,
         clearance=args.surface_clearance,
+        shoulder_slope_mm=shoulder_slope_mm,
     )
 
     edge_counts = build_edge_counts(pattern)
@@ -1174,7 +1309,7 @@ def main() -> None:
             elbow=joints[f"{body_side}_elbow"],
             upper_radius=sleeve_upper_radius,
             cuff_radius=sleeve_cuff_radius,
-            sleeve_length=0.24,
+            sleeve_length=sleeve_length_m,
         )
 
     sewing_pairs = [
@@ -1224,15 +1359,21 @@ def main() -> None:
     bm.verts.index_update()
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
 
-    garment_mesh = bpy.data.meshes.new("FITTED_Mens_XL_TShirt_Mesh")
+    profile_slug = "".join(
+        character if character.isalnum() else "_"
+        for character in profile_name
+    ).strip("_")
+    garment_mesh = bpy.data.meshes.new(f"FITTED_{profile_slug}_Mesh")
     bm.to_mesh(garment_mesh)
     bm.free()
     garment_mesh.update()
 
-    garment = bpy.data.objects.new("FITTED_Mens_XL_TShirt", garment_mesh)
+    garment = bpy.data.objects.new(f"FITTED_{profile_slug}", garment_mesh)
     bpy.context.scene.collection.objects.link(garment)
     garment.data.materials.append(create_material())
-    garment["pattern_profile"] = pattern["profile_name"]
+    garment["pattern_profile"] = profile_name
+    garment["measurement_shoulder_slope_mm"] = shoulder_slope_mm
+    garment["measurement_sleeve_length_mm"] = sleeve_length_m * 1000.0
     garment["units"] = "metres"
     garment["sewing_spring_edges"] = sewing_edge_count
     garment["body_height_cm"] = height_cm
@@ -1288,6 +1429,24 @@ def main() -> None:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     blend_output.parent.mkdir(parents=True, exist_ok=True)
+    if seam_gap_report and max(item[2] for item in seam_gap_report) > 0.002:
+        raise RuntimeError(
+            "Initial sewn assembly exceeds the 2 mm seam-gap tolerance: "
+            + "; ".join(
+                f"{name} max={max_gap * 1000.0:.2f} mm"
+                for name, _mean_gap, max_gap in seam_gap_report
+                if max_gap > 0.002
+            )
+        )
+
+    if args.render:
+        configure_garment_render(
+            bpy.context.scene,
+            garment,
+            mannequin,
+            Path(args.render).expanduser().resolve(),
+        )
+
     # In validation mode, export the initial sewn pattern surfaces without
     # evaluating the unbaked cloth modifier. The saved .blend retains the
     # modifier so the simulation can be started interactively.
@@ -1298,7 +1457,44 @@ def main() -> None:
     )
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
 
-    print("FITTED XL GARMENT ASSEMBLY")
+    if args.report:
+        report_path = Path(args.report).expanduser().resolve()
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "schema_version": 1,
+            "profile_name": profile_name,
+            "measurement_basis": pattern.get("measurement_basis", "not_declared"),
+            "mannequin_height_cm": height_cm,
+            "pattern_units": pattern["units"],
+            "physical_scale_status": pattern["physical_scale"]["status"],
+            "shoulder_slope_mm": shoulder_slope_mm,
+            "sleeve_length_mm": sleeve_length_m * 1000.0,
+            "sewing_spring_edges": sewing_edge_count,
+            "vertices": len(garment.data.vertices),
+            "faces": len(garment.data.polygons),
+            "seam_gap_tolerance_mm": 2.0,
+            "seams": [
+                {
+                    "name": name,
+                    "mean_gap_mm": mean_gap * 1000.0,
+                    "max_gap_mm": max_gap * 1000.0,
+                }
+                for name, mean_gap, max_gap in seam_gap_report
+            ],
+            "simulation_applied": not args.no_simulate,
+            "outputs": {
+                "obj": str(output_path),
+                "blend": str(blend_output),
+                "render": str(Path(args.render).expanduser().resolve()) if args.render else None,
+            },
+        }
+        report_path.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    print("FITTED MEASUREMENT-DRIVEN GARMENT ASSEMBLY")
+    print(f"Profile: {profile_name}")
     print(f"Mannequin height: {height_cm:.2f} cm")
     print(f"Garment vertices: {len(garment.data.vertices)}")
     print(f"Garment faces: {len(garment.data.polygons)}")
@@ -1310,6 +1506,12 @@ def main() -> None:
         print(f"  {name}: mean={mean_gap * 1000:.1f} mm, max={max_gap * 1000:.1f} mm")
     if args.no_simulate:
         print("Simulation skipped; the saved blend retains the cloth and sewing-spring setup.")
+    if args.render:
+        bpy.ops.render.render(write_still=True)
+        print(f"Render: {Path(args.render).expanduser().resolve()}")
+    if args.report:
+        print(f"Report: {Path(args.report).expanduser().resolve()}")
+
 
 
 if __name__ == "__main__":
