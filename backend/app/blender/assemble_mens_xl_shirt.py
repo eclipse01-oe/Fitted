@@ -1033,30 +1033,26 @@ def configure_garment_render(
     mannequin: bpy.types.Object,
     output_path: Path,
 ) -> None:
-    """Set up a front three-quarter render for inspection of the 3D garment."""
-    # Keep the mannequin as an editable placement reference, but hide it in
-    # this first geometry render so its dense opaque mesh cannot cover fabric.
+    """Render the sewn garment shell from a deterministic front orthographic view."""
+    # The mannequin remains visible in the editable .blend viewport but is
+    # hidden in this diagnostic garment-only render.
     mannequin.hide_render = True
     mannequin.display_type = "WIRE"
 
     fabric_material = garment.data.materials[0] if garment.data.materials else None
-    if fabric_material is not None:
-        fabric_material.diffuse_color = (0.16, 0.38, 0.58, 1.0)
-        fabric_material.use_nodes = True
-        fabric_bsdf = fabric_material.node_tree.nodes.get("Principled BSDF")
-        if fabric_bsdf is not None:
-            fabric_bsdf.inputs["Base Color"].default_value = (0.16, 0.38, 0.58, 1.0)
-            fabric_bsdf.inputs["Roughness"].default_value = 0.78
-
-    body_material = bpy.data.materials.new("FITTED_Mannequin_Render_Material")
-    body_material.diffuse_color = (0.42, 0.39, 0.35, 1.0)
-    body_material.use_nodes = True
-    body_bsdf = body_material.node_tree.nodes.get("Principled BSDF")
-    if body_bsdf is not None:
-        body_bsdf.inputs["Base Color"].default_value = (0.42, 0.39, 0.35, 1.0)
-        body_bsdf.inputs["Roughness"].default_value = 0.9
-    mannequin.data.materials.clear()
-    mannequin.data.materials.append(body_material)
+    if fabric_material is None:
+        fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
+        garment.data.materials.append(fabric_material)
+    fabric_material.diffuse_color = (0.12, 0.34, 0.56, 1.0)
+    fabric_material.use_nodes = True
+    nodes = fabric_material.node_tree.nodes
+    links = fabric_material.node_tree.links
+    nodes.clear()
+    output = nodes.new("ShaderNodeOutputMaterial")
+    emission = nodes.new("ShaderNodeEmission")
+    emission.inputs["Color"].default_value = (0.12, 0.34, 0.56, 1.0)
+    emission.inputs["Strength"].default_value = 0.85
+    links.new(emission.outputs["Emission"], output.inputs["Surface"])
 
     points = [
         garment.matrix_world @ Vector(corner)
@@ -1082,38 +1078,50 @@ def configure_garment_render(
 
     camera_data = bpy.data.cameras.new("FITTED_Garment_Render_Camera")
     camera_data.type = "ORTHO"
-    camera_data.ortho_scale = span * 1.36
+    camera_data.ortho_scale = span * 1.30
     camera = bpy.data.objects.new("FITTED_Garment_Render_Camera", camera_data)
     scene.collection.objects.link(camera)
-
-    # FITTED's body coordinate convention is Y-up and +Z-front. A straight
-    # front orthographic camera avoids relying on Blender's default Z-up
-    # track quaternion, which sent the previous render out of frame.
+    # FITTED uses Y-up and +Z-front. Blender's unrotated camera looks along -Z
+    # with +Y as screen-up, so this is a true front view of the garment.
     camera.location = Vector((center.x, center.y, maximum.z + span * 3.0))
     camera.rotation_euler = (0.0, 0.0, 0.0)
     camera_data.clip_start = 0.001
     camera_data.clip_end = span * 10.0
     scene.camera = camera
 
+    light_data = bpy.data.lights.new("FITTED_Garment_Render_Light", type="AREA")
+    light_data.energy = 900.0
+    light_data.shape = "DISK"
+    light_data.size = span * 1.8
+    light = bpy.data.objects.new("FITTED_Garment_Render_Light", light_data)
+    scene.collection.objects.link(light)
+    light.location = Vector((
+        center.x - span * 0.35,
+        center.y + span * 0.45,
+        maximum.z + span * 1.8,
+    ))
+    light.rotation_euler = (center - light.location).to_track_quat("-Z", "Y").to_euler()
+
     if scene.world is None:
         scene.world = bpy.data.worlds.new("FITTED_Garment_Render_World")
-    scene.world.color = (0.035, 0.045, 0.06)
     scene.world.use_nodes = True
     background = scene.world.node_tree.nodes.get("Background")
     if background is not None:
-        background.inputs["Color"].default_value = (0.035, 0.045, 0.06, 1.0)
-        background.inputs["Strength"].default_value = 0.5
+        background.inputs["Color"].default_value = (0.025, 0.035, 0.05, 1.0)
+        background.inputs["Strength"].default_value = 0.35
 
-    # Workbench's studio-light shading is deterministic in headless CI and
-    # displays the garment's material color without depending on a light rig.
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light = "STUDIO"
-    scene.display.shading.color_type = "MATERIAL"
-    scene.display.shading.background_type = "WORLD"
-    scene.display.shading.show_shadows = True
-    scene.display.shading.show_cavity = True
-    scene.display.shading.cavity_type = "BOTH"
-
+    available_engines = {
+        item.identifier
+        for item in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+    }
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE_NEXT" in available_engines
+        else "BLENDER_EEVEE"
+    )
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.exposure = 0.0
+    scene.view_settings.gamma = 1.0
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 1400
     scene.render.resolution_percentage = 100

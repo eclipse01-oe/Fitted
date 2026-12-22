@@ -19,6 +19,10 @@ if [[ ! -s "$PATTERN_PATH" ]]; then
     exit 1
 fi
 
+# A stale preview or mesh from a prior run must never satisfy validation.
+rm -f -- "${OUTPUT_BASE}.obj" "${OUTPUT_BASE}.blend" "${OUTPUT_BASE}.png" "${OUTPUT_BASE}.assembly.json"
+rm -f -- "${OUTPUT_BASE}_draped.obj" "${OUTPUT_BASE}_draped.blend" "${OUTPUT_BASE}_draped.png" "${OUTPUT_BASE}_draped.assembly.json"
+
 echo "==> Exporting physical mannequin $UUID"
 python -m app.mannequin.export_physical_mesh --uuid "$UUID"
 
@@ -74,6 +78,25 @@ for output_key in ("obj", "blend", "render"):
     output_path = Path(report["outputs"][output_key])
     if not output_path.is_file() or output_path.stat().st_size == 0:
         raise SystemExit(f"Missing {output_key} output: {output_path}")
+
+from PIL import Image
+import numpy as np
+
+render_path = Path(report["outputs"]["render"])
+pixels = np.asarray(Image.open(render_path).convert("RGB"), dtype=np.int16)
+background = pixels[0, 0]
+changed = np.max(np.abs(pixels - background), axis=2) > 18
+changed_fraction = float(changed.mean())
+unique_colors = int(len(np.unique(pixels.reshape(-1, 3), axis=0)))
+if changed_fraction < 0.03 or unique_colors < 20:
+    raise SystemExit(
+        "Garment render appears blank or out of frame: "
+        f"changed_pixels={changed_fraction:.1%}, unique_colors={unique_colors}."
+    )
+print(
+    f"Render content check passed: {changed_fraction:.1%} non-background pixels, "
+    f"{unique_colors} colors."
+)
 print(
     f"Validated {report_path.name}: {report['vertices']} vertices, "
     f"{report['faces']} faces, worst seam gap {worst_gap:.3f} mm."
