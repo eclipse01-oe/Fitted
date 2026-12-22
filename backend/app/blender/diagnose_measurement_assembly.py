@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -29,8 +30,8 @@ def parse_args():
     parser.add_argument("--blend", required=True)
     parser.add_argument("--output-dir", required=True)
     args, _ = parser.parse_known_args(
-        bpy.sys.argv[bpy.sys.argv.index("--") + 1:]
-        if "--" in bpy.sys.argv else []
+        sys.argv[sys.argv.index("--") + 1:]
+        if "--" in sys.argv else []
     )
     return args
 
