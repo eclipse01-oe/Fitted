@@ -382,7 +382,16 @@ def horizontal_bounds(
             intersections.append(a[0] + (b[0] - a[0]) * factor)
 
     if horizontal_intervals:
-        intervals = horizontal_intervals
+        horizontal_intervals.sort()
+        intervals = []
+        for interval_min, interval_max in horizontal_intervals:
+            if intervals and interval_min <= intervals[-1][1] + epsilon:
+                intervals[-1] = (
+                    intervals[-1][0],
+                    max(intervals[-1][1], interval_max),
+                )
+            else:
+                intervals.append((interval_min, interval_max))
     else:
         intersections.sort()
         intervals = [
