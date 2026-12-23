@@ -1455,6 +1455,59 @@ def count_bmesh_components(bm: bmesh.types.BMesh) -> int:
     return components
 
 
+def bmesh_face_component_stats(bm: bmesh.types.BMesh) -> list[dict[str, object]]:
+    bm.verts.ensure_lookup_table()
+    bm.verts.index_update()
+    bm.faces.ensure_lookup_table()
+    bm.faces.index_update()
+    panel_layer = bm.verts.layers.int.get("fitted_panel_id")
+    unseen = set(range(len(bm.faces)))
+    components = []
+    while unseen:
+        start = unseen.pop()
+        stack = [start]
+        component_faces = [bm.faces[start]]
+        while stack:
+            face = bm.faces[stack.pop()]
+            for edge in face.edges:
+                for linked_face in edge.link_faces:
+                    other_index = linked_face.index
+                    if other_index in unseen:
+                        unseen.remove(other_index)
+                        stack.append(other_index)
+                        component_faces.append(linked_face)
+
+        component_vertices = {
+            vertex
+            for face in component_faces
+            for vertex in face.verts
+        }
+        panel_counts: dict[str, int] = {}
+        if panel_layer is not None:
+            for vertex in component_vertices:
+                panel_id = str(vertex[panel_layer])
+                panel_counts[panel_id] = panel_counts.get(panel_id, 0) + 1
+        coordinates = [vertex.co for vertex in component_vertices]
+        minimum = [
+            min(point[axis] for point in coordinates)
+            for axis in range(3)
+        ]
+        maximum = [
+            max(point[axis] for point in coordinates)
+            for axis in range(3)
+        ]
+        components.append({
+            "vertices": len(component_vertices),
+            "faces": len(component_faces),
+            "panel_vertex_counts": panel_counts,
+            "bounds_min_m": minimum,
+            "bounds_max_m": maximum,
+            "surface_area_m2": sum(face.calc_area() for face in component_faces),
+        })
+    components.sort(key=lambda item: int(item["faces"]), reverse=True)
+    return components
+
+
 def prepare_simulation_copy(
     garment: bpy.types.Object,
     pin_indices: set[int],
@@ -1516,10 +1569,13 @@ def prepare_simulation_copy(
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
 
+    face_component_stats = bmesh_face_component_stats(bm)
     after = {
         "vertices": len(bm.verts),
         "faces": len(bm.faces),
         "components": count_bmesh_components(bm),
+        "face_components": len(face_component_stats),
+        "face_component_stats": face_component_stats,
         "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
         "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
         "loose_edges": sum(not edge.link_faces for edge in bm.edges),
@@ -1528,6 +1584,7 @@ def prepare_simulation_copy(
     }
     if (
         after["components"] != 1
+        or after["face_components"] != 1
         or after["zero_length_edges"] > 0
         or after["degenerate_faces"] > 0
         or after["loose_edges"] > 0
