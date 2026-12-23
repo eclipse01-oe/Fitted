@@ -1917,13 +1917,11 @@ def main() -> None:
         panels["right_sleeve"]["edge_verts"]["front_sleeve_cap"],
         panels["front_bodice"]["edge_verts"]["right_armhole"],
         reverse_bodice=True,
-        xy_layer=xy_layer,
     )
     assign_sleeve_cap(
         panels["right_sleeve"]["edge_verts"]["back_sleeve_cap"],
         panels["back_bodice"]["edge_verts"]["right_armhole"],
         reverse_bodice=False,
-        xy_layer=xy_layer,
     )
 
     cap_x_values = [
