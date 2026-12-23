@@ -1743,6 +1743,56 @@ def main() -> None:
             panels[sleeve_name]["edge_verts"]["right_underarm_seam"],
         )
 
+    mapped_mesh_cleanup_before = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+    }
+    mapped_mesh_welded_vertices = 0
+    # Surface projection can bring interior vertices together even when their
+    # original 2D pattern coordinates differ. Clean each panel independently
+    # after mapping, then rebuild its boundary references before seam pairing.
+    for panel_id in range(4):
+        panel_vertices = [
+            vertex for vertex in bm.verts
+            if vertex[panel_layer] == panel_id
+        ]
+        weld_result = bmesh.ops.remove_doubles(
+            bm,
+            verts=panel_vertices,
+            dist=1e-6,
+        )
+        if weld_result:
+            mapped_mesh_welded_vertices += len(weld_result.get("targetmap", {}))
+
+    bmesh.ops.dissolve_degenerate(
+        bm,
+        edges=list(bm.edges),
+        dist=1e-6,
+    )
+    loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+    loose_vertices = [vertex for vertex in bm.verts if not vertex.link_edges]
+    if loose_vertices:
+        bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    mapped_mesh_cleanup_after = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+        "welded_vertices_within_panels": mapped_mesh_welded_vertices,
+    }
+    rebuild_panel_edge_vertices(bm, panels, xy_layer, panel_layer)
+    pinned_vertices = (
+        panels["front_bodice"]["edge_verts"]["left_shoulder"]
+        + panels["front_bodice"]["edge_verts"]["right_shoulder"]
+        + panels["back_bodice"]["edge_verts"]["left_shoulder"]
+        + panels["back_bodice"]["edge_verts"]["right_shoulder"]
+    )
+
     sewing_edge_count = 0
     seam_gap_report = []
     for panel_a, edge_a, panel_b, edge_b in sewing_pairs:
@@ -1930,6 +1980,10 @@ def main() -> None:
             "panel_mesh_cleanup": {
                 "before": panel_mesh_cleanup_before,
                 "after": panel_mesh_cleanup_after,
+            },
+            "mapped_mesh_cleanup": {
+                "before": mapped_mesh_cleanup_before,
+                "after": mapped_mesh_cleanup_after,
             },
             "seam_gap_tolerance_mm": 2.0,
             "seams": [
