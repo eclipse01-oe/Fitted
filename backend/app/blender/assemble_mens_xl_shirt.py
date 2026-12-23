@@ -555,6 +555,54 @@ def transform_metadata_vertices(metadata: dict[str, Any]) -> tuple[list[Vector],
     return physical_vertices, height_cm, joints
 
 
+def scale_mannequin_to_pattern_height(
+    mannequin: bpy.types.Object,
+    physical_vertices: list[Vector],
+    joints: dict[str, Vector],
+    source_height_cm: float,
+    target_height_cm: float,
+) -> tuple[list[Vector], dict[str, Vector], float, bool]:
+    """Uniformly scale a validation mannequin to the pattern's stated body height."""
+    if not math.isfinite(target_height_cm) or target_height_cm <= 0:
+        raise ValueError("Pattern body height must be positive and finite.")
+    factor = target_height_cm / source_height_cm
+    if not 0.85 <= factor <= 1.15:
+        raise ValueError(
+            "Pattern and HMR2 mannequin heights differ by more than the safe "
+            f"uniform-scaling range (scale factor {factor:.3f})."
+        )
+    if abs(factor - 1.0) <= 1e-6:
+        return physical_vertices, joints, factor, False
+
+    minimum_y = min(vertex.y for vertex in physical_vertices)
+    center_x = (
+        min(vertex.x for vertex in physical_vertices)
+        + max(vertex.x for vertex in physical_vertices)
+    ) / 2.0
+    center_z = (
+        min(vertex.z for vertex in physical_vertices)
+        + max(vertex.z for vertex in physical_vertices)
+    ) / 2.0
+    base = Vector((center_x, minimum_y, center_z))
+
+    scaled_vertices = [base + (vertex - base) * factor for vertex in physical_vertices]
+    scaled_joints = {
+        name: base + (joint - base) * factor
+        for name, joint in joints.items()
+    }
+    for vertex in mannequin.data.vertices:
+        vertex.co = base + (vertex.co - base) * factor
+    mannequin.data.update()
+
+    print(
+        "Scaled HMR2 mannequin to pattern body height:",
+        f"source={source_height_cm:.1f} cm",
+        f"target={target_height_cm:.1f} cm",
+        f"uniform_scale={factor:.4f}",
+    )
+    return scaled_vertices, scaled_joints, factor, True
+
+
 class BodySurface:
     def __init__(
         self,
@@ -1439,8 +1487,30 @@ def main() -> None:
         raise ValueError(f"Pattern document must contain {sorted(required_pieces)}.")
 
     physical_vertices, height_cm, joints = transform_metadata_vertices(metadata)
+    source_mannequin_height_cm = height_cm
+    body_measurements = pattern.get("measurements", {}).get("body", {})
+    body_height_value = body_measurements.get("height")
+    if body_height_value is not None:
+        measurement_unit = pattern.get("measurements", {}).get("unit", "cm")
+        height_to_cm = {"mm": 0.1, "cm": 1.0, "m": 100.0, "in": 2.54}
+        if measurement_unit not in height_to_cm:
+            raise ValueError(f"Unsupported body-height unit '{measurement_unit}'.")
+        target_body_height_cm = float(body_height_value) * height_to_cm[measurement_unit]
+    else:
+        target_body_height_cm = height_cm
+
     mannequin = import_obj(mannequin_path, "FITTED_Physical_Mannequin")
     mannequin.data.update()
+    physical_vertices, joints, mannequin_height_scale_factor, mannequin_scaled = (
+        scale_mannequin_to_pattern_height(
+            mannequin,
+            physical_vertices,
+            joints,
+            source_mannequin_height_cm,
+            target_body_height_cm,
+        )
+    )
+    height_cm = target_body_height_cm
     validate_mannequin_mesh(mannequin, physical_vertices)
 
     body_surface = BodySurface(
@@ -1785,6 +1855,9 @@ def main() -> None:
             "profile_name": profile_name,
             "measurement_basis": pattern.get("measurement_basis", "not_declared"),
             "mannequin_height_cm": height_cm,
+            "source_mannequin_height_cm": source_mannequin_height_cm,
+            "mannequin_height_scale_factor": mannequin_height_scale_factor,
+            "mannequin_scaled_to_pattern_height": mannequin_scaled,
             "pattern_body_height_cm": pattern_body_height_cm,
             "body_height_difference_cm": body_height_difference_cm,
             "body_height_match_within_3cm": abs(body_height_difference_cm) <= 3.0,
