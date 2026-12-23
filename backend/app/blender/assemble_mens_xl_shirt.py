@@ -608,6 +608,32 @@ class BodySurface:
         if self.bvh is None:
             raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
 
+        # Use torso/hip faces only when a front/back ray misses the body
+        # silhouette. The full BVH remains the primary ray source and is also
+        # used for anatomical anchors.
+        body_surface_indices = set(indices)
+        body_surface_faces = [
+            tuple(polygon.vertices)
+            for polygon in mannequin.data.polygons
+            if all(index in body_surface_indices for index in polygon.vertices)
+        ]
+        if len(body_surface_faces) < 1000:
+            raise RuntimeError(
+                "The torso segmentation produced too few faces for nearest-surface fallback "
+                f"({len(body_surface_faces)})."
+            )
+        self.body_surface_bvh = BVHTree.FromPolygons(
+            physical_vertices,
+            body_surface_faces,
+            all_triangles=all(len(face) == 3 for face in body_surface_faces),
+        )
+        if self.body_surface_bvh is None:
+            raise RuntimeError("Could not build a torso-only nearest-surface BVH.")
+        self.surface_ray_hits = 0
+        self.surface_ray_misses = 0
+        self.surface_nearest_fallbacks = 0
+        self.surface_unresolved_fallbacks = 0
+
         neck_indices = segmentation.get("neck", [])
         neck_vertices = [
             physical_vertices[index]
@@ -729,6 +755,8 @@ class BodySurface:
         )
 
         body_radius_x, z_front, z_back = self.profile_at(world_y)
+        body_radius_z = max((z_front - z_back) / 2.0, 0.035)
+        z_center = (z_front + z_back) / 2.0
         world_x = self.center_x + body_radius_x * math.sin(across * math.pi / 2.0)
 
         if front_sign > 0:
@@ -739,12 +767,33 @@ class BodySurface:
             direction = Vector((0.0, 0.0, 1.0))
 
         hit = self.bvh.ray_cast(origin, direction, 10.0)
+        if hit[0] is not None:
+            body_point = hit[0]
+            self.surface_ray_hits += 1
+        else:
+            self.surface_ray_misses += 1
+            # The row-wide z_front/z_back values are not valid local surface
+            # points at the silhouette. Query just outside the expected
+            # front/back cross-section and find the nearest torso surface.
+            nearest_query = Vector((
+                world_x,
+                world_y,
+                z_center + front_sign * (body_radius_z + 0.05),
+            ))
+            nearest = self.body_surface_bvh.find_nearest(nearest_query)
+            if nearest[0] is not None:
+                body_point = nearest[0]
+                self.surface_nearest_fallbacks += 1
+            else:
+                fallback_z = z_front if front_sign > 0 else z_back
+                body_point = Vector((world_x, world_y, fallback_z))
+                self.surface_unresolved_fallbacks += 1
+
         # A front bodice's flat width represents the front half of the
         # garment circumference, not the straight left-to-right body width.
         # Compare it with the body's half-ellipse perimeter so the placement
         # preserves the finished garment ease without treating the flat width
         # as a 3D diameter.
-        body_radius_z = max((z_front - z_back) / 2.0, 0.035)
         ellipse_perimeter = math.pi * (
             3.0 * (body_radius_x + body_radius_z)
             - math.sqrt(
@@ -755,27 +804,12 @@ class BodySurface:
         body_half_perimeter = max(ellipse_perimeter / 2.0, 0.05)
         target_front_arc = (2.0 * half_width_mm) / 1000.0
         cross_section_scale = target_front_arc / body_half_perimeter
-        z_center = (z_front + z_back) / 2.0
-
-        if hit[0] is not None:
-            body_point = hit[0]
-            point = Vector((
-                self.center_x + (body_point.x - self.center_x) * cross_section_scale,
-                world_y,
-                z_center + (body_point.z - z_center) * cross_section_scale,
-            ))
-            if front_sign > 0:
-                point.z += self.clearance
-            else:
-                point.z -= self.clearance
-        else:
-            fallback_z = z_front if front_sign > 0 else z_back
-            point = Vector((
-                self.center_x + (world_x - self.center_x) * cross_section_scale,
-                world_y,
-                z_center + (fallback_z - z_center) * cross_section_scale
-                + front_sign * self.clearance,
-            ))
+        point = Vector((
+            self.center_x + (body_point.x - self.center_x) * cross_section_scale,
+            world_y,
+            z_center + (body_point.z - z_center) * cross_section_scale
+            + front_sign * self.clearance,
+        ))
 
         self.cache[key] = point.copy()
         return point
@@ -1640,6 +1674,10 @@ def main() -> None:
             "pattern_units": pattern["units"],
             "physical_scale_status": pattern["physical_scale"]["status"],
             "shoulder_slope_mm": shoulder_slope_mm,
+            "surface_ray_hits": body_surface.surface_ray_hits,
+            "surface_ray_misses": body_surface.surface_ray_misses,
+            "surface_nearest_fallbacks": body_surface.surface_nearest_fallbacks,
+            "surface_unresolved_fallbacks": body_surface.surface_unresolved_fallbacks,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "vertices": len(garment.data.vertices),
