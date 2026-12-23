@@ -629,6 +629,7 @@ class BodySurface:
         )
         if self.body_surface_bvh is None:
             raise RuntimeError("Could not build a torso-only nearest-surface BVH.")
+        self.body_surface_face_count = len(body_surface_faces)
 
         self.surface_nearest_queries = 0
         self.surface_nearest_misses = 0
