@@ -648,6 +648,17 @@ class BodySurface:
                 "to place the shoulder seams."
             )
 
+        neck_x = [vertex.x for vertex in neck_vertices]
+        neck_z = [vertex.z for vertex in neck_vertices]
+        self.neck_radius_x = max(
+            0.035,
+            sorted(abs(value - self.center_x) for value in neck_x)[
+                min(len(neck_x) - 1, int(0.9 * (len(neck_x) - 1)))
+            ],
+        )
+        self.neck_center_z = (min(neck_z) + max(neck_z)) / 2.0
+        self.neck_radius_z = max(0.035, (max(neck_z) - min(neck_z)) / 2.0)
+
         self.neck_side_points = {}
         for side in ("left", "right"):
             extreme_x = (
@@ -874,33 +885,28 @@ class BodySurface:
             return self.neck_side_points[side].copy()
 
         across = max(-0.995, min(0.995, x_mm / max(half_width_mm, 1.0)))
-        # Neckline depth is measured down from the neck-side endpoints. Keep
-        # that curve in its own vertical frame instead of using torso slices
-        # whose horizontal bounds include the shoulder lobes.
         world_y = self.neck_y - y_mm / 1000.0
-        body_radius_x, z_front, z_back = self.profile_at(world_y)
-        body_radius_z = max((z_front - z_back) / 2.0, 0.035)
-        z_center = (z_front + z_back) / 2.0
         theta = across * math.pi / 2.0
         expected_normal = Vector((
-            math.sin(theta) / max(body_radius_x, 0.035),
+            math.sin(theta) / self.neck_radius_x,
             0.0,
-            front_sign * math.cos(theta) / body_radius_z,
+            front_sign * math.cos(theta) / self.neck_radius_z,
         ))
         if expected_normal.length > 1e-8:
             expected_normal.normalize()
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        world_x = self.center_x + body_radius_x * math.sin(theta)
-        nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.04
+        world_x = self.center_x + self.neck_radius_x * math.sin(theta)
+        expected_surface = Vector((
+            world_x,
+            world_y,
+            self.neck_center_z + front_sign * self.neck_radius_z * math.cos(theta),
+        ))
+        nearest_query = expected_surface + expected_normal * 0.03
         nearest = self.body_surface_bvh.find_nearest(nearest_query)
         if nearest[0] is None:
-            body_point = Vector((
-                world_x,
-                world_y,
-                z_center + front_sign * body_radius_z * math.cos(theta),
-            ))
+            body_point = expected_surface
             body_normal = expected_normal
             self.surface_nearest_misses += 1
         else:
@@ -910,8 +916,7 @@ class BodySurface:
             if body_normal.dot(expected_normal) < 0.0:
                 body_normal.negate()
 
-        point = body_point + body_normal.normalized() * self.clearance
-        return point
+        return body_point + body_normal.normalized() * self.clearance
 
 
 def orient_edge_pair(
@@ -1793,6 +1798,10 @@ def main() -> None:
             "shoulder_slope_mm": shoulder_slope_mm,
             "neck_surface_y_m": body_surface.neck_y,
             "shoulder_surface_y_m": body_surface.shoulder_y,
+            "neck_surface_radii_m": {
+                "x": body_surface.neck_radius_x,
+                "z": body_surface.neck_radius_z,
+            },
             "bodice_surface_bvh_faces": body_surface.body_surface_face_count,
             "surface_nearest_queries": body_surface.surface_nearest_queries,
             "surface_nearest_misses": body_surface.surface_nearest_misses,
