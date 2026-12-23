@@ -1053,7 +1053,9 @@ def connect_sewing_spring(
     aligned_b = orient_edge_pair(edge_a, edge_b)
     created = 0
     for a, b in zip(edge_a, aligned_b):
-        if a is b:
+        if a is b or vector_distance(a.co, b.co) <= 1e-6:
+            # Coincident seam vertices need no sewing spring. A zero-length
+            # loose edge is redundant and can destabilise cloth relaxation.
             continue
         try:
             bm.edges.new((a, b))
@@ -1610,7 +1612,7 @@ def main() -> None:
     cloth.compression_stiffness = 25.0
     cloth.shear_stiffness = 12.0
     cloth.bending_stiffness = 5.0
-    cloth.use_sewing_springs = True
+    cloth.use_sewing_springs = sewing_edge_count > 0
     cloth.sewing_force_max = args.sewing_force
     cloth.vertex_group_mass = anchor_group.name
     cloth.pin_stiffness = 1.0
@@ -1715,6 +1717,7 @@ def main() -> None:
             "surface_nearest_misses": body_surface.surface_nearest_misses,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
+            "sewing_springs_enabled": sewing_edge_count > 0,
             "vertices": len(garment.data.vertices),
             "faces": len(garment.data.polygons),
             "seam_gap_tolerance_mm": 2.0,
