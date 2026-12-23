@@ -1587,7 +1587,8 @@ def main() -> None:
             verts=panel_vertices,
             dist=1e-6,
         )
-        panel_mesh_welded_vertices += len(weld_result.get("targetmap", {}))
+        if weld_result:
+            panel_mesh_welded_vertices += len(weld_result.get("targetmap", {}))
 
     bmesh.ops.dissolve_degenerate(
         bm,
