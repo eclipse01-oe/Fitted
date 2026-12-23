@@ -1673,7 +1673,7 @@ def main() -> None:
                 "finished_garment": {
                     "body_height": (
                         pattern.get("measurements", {}).get("body", {}).get("height")
-                        or height_cm / 10.0
+                        or height_cm
                     )
                 },
             },
