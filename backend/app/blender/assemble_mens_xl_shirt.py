@@ -787,7 +787,7 @@ class BodySurface:
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        if world_y < self.profile[0]["y"]:
+        if world_y < self.profile[0][0]:
             # The garment hem can extend below the pelvis. Extrapolate the
             # lowest torso cross-section instead of snapping every hem point
             # to the same lower boundary vertex of the torso mesh.
