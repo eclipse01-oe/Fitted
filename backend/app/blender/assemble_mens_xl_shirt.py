@@ -633,6 +633,7 @@ class BodySurface:
 
         self.surface_nearest_queries = 0
         self.surface_nearest_misses = 0
+        self.surface_profile_extrapolations = 0
 
         neck_indices = segmentation.get("neck", [])
         neck_vertices = [
@@ -786,20 +787,32 @@ class BodySurface:
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
-        nearest = self.body_surface_bvh.find_nearest(nearest_query)
-        if nearest[0] is not None:
-            body_point = nearest[0]
-            body_normal = nearest[1].copy()
-            self.surface_nearest_queries += 1
-            if body_normal.dot(expected_normal) < 0.0:
-                body_normal.negate()
-        else:
-            # Keep a safe profile fallback only if the torso BVH itself fails.
-            fallback_z = z_front if front_sign > 0 else z_back
-            body_point = Vector((world_x, world_y, fallback_z))
+        if world_y < self.profile[0]["y"]:
+            # The garment hem can extend below the pelvis. Extrapolate the
+            # lowest torso cross-section instead of snapping every hem point
+            # to the same lower boundary vertex of the torso mesh.
+            body_point = Vector((
+                world_x,
+                world_y,
+                z_center + front_sign * body_radius_z * math.cos(theta),
+            ))
             body_normal = expected_normal.copy()
-            self.surface_nearest_misses += 1
+            self.surface_profile_extrapolations += 1
+        else:
+            nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
+            nearest = self.body_surface_bvh.find_nearest(nearest_query)
+            if nearest[0] is not None:
+                body_point = nearest[0]
+                body_normal = nearest[1].copy()
+                self.surface_nearest_queries += 1
+                if body_normal.dot(expected_normal) < 0.0:
+                    body_normal.negate()
+            else:
+                # Keep a safe profile fallback only if the torso BVH itself fails.
+                fallback_z = z_front if front_sign > 0 else z_back
+                body_point = Vector((world_x, world_y, fallback_z))
+                body_normal = expected_normal.copy()
+                self.surface_nearest_misses += 1
 
         # The flat shoulder/neck band is landmark-driven, not a full torso
         # circumference. Blend into circumference-based ease below the
@@ -846,6 +859,58 @@ class BodySurface:
         point += normal * self.clearance
 
         self.cache[key] = point.copy()
+        return point
+
+    def neckline_point(
+        self,
+        x_mm: float,
+        y_mm: float,
+        half_width_mm: float,
+        front_sign: int,
+    ) -> Vector:
+        """Map a neckline edge along the neck surface, independent of chest slices."""
+        if y_mm <= 1e-3 and abs(abs(x_mm) - half_width_mm) <= 1.0:
+            side = "right" if x_mm < 0.0 else "left"
+            return self.neck_side_points[side].copy()
+
+        across = max(-0.995, min(0.995, x_mm / max(half_width_mm, 1.0)))
+        # Neckline depth is measured down from the neck-side endpoints. Keep
+        # that curve in its own vertical frame instead of using torso slices
+        # whose horizontal bounds include the shoulder lobes.
+        world_y = self.neck_y - y_mm / 1000.0
+        body_radius_x, z_front, z_back = self.profile_at(world_y)
+        body_radius_z = max((z_front - z_back) / 2.0, 0.035)
+        z_center = (z_front + z_back) / 2.0
+        theta = across * math.pi / 2.0
+        expected_normal = Vector((
+            math.sin(theta) / max(body_radius_x, 0.035),
+            0.0,
+            front_sign * math.cos(theta) / body_radius_z,
+        ))
+        if expected_normal.length > 1e-8:
+            expected_normal.normalize()
+        else:
+            expected_normal = Vector((0.0, 0.0, float(front_sign)))
+
+        world_x = self.center_x + body_radius_x * math.sin(theta)
+        nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.04
+        nearest = self.body_surface_bvh.find_nearest(nearest_query)
+        if nearest[0] is None:
+            body_point = Vector((
+                world_x,
+                world_y,
+                z_center + front_sign * body_radius_z * math.cos(theta),
+            ))
+            body_normal = expected_normal
+            self.surface_nearest_misses += 1
+        else:
+            body_point = nearest[0]
+            body_normal = nearest[1].copy()
+            self.surface_nearest_queries += 1
+            if body_normal.dot(expected_normal) < 0.0:
+                body_normal.negate()
+
+        point = body_point + body_normal.normalized() * self.clearance
         return point
 
 
@@ -1448,6 +1513,22 @@ def main() -> None:
             1 if panel_id == 0 else -1,
         )
 
+    # Map the front and back neckline edges along the neck surface. The
+    # general bodice projection uses torso cross-sections and is not suitable
+    # for the concave neckline rows that also contain shoulder-lobe vertices.
+    for panel_name, front_sign in (("front_bodice", 1), ("back_bodice", -1)):
+        neckline_vertices = panels[panel_name]["edge_verts"]["neckline"]
+        neckline_x = [abs(float(vertex[xy_layer].x)) for vertex in neckline_vertices]
+        half_neck_width_mm = max(neckline_x, default=100.0)
+        for vertex in neckline_vertices:
+            xy = vertex[xy_layer]
+            vertex.co = body_surface.neckline_point(
+                float(xy.x),
+                float(xy.y),
+                half_neck_width_mm,
+                front_sign,
+            )
+
     # The shoulder and side seams are one physical line on the mannequin.
     # Align their two pattern edges before creating the sewing springs.
     pinned_vertices = []
@@ -1715,6 +1796,7 @@ def main() -> None:
             "bodice_surface_bvh_faces": body_surface.body_surface_face_count,
             "surface_nearest_queries": body_surface.surface_nearest_queries,
             "surface_nearest_misses": body_surface.surface_nearest_misses,
+            "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "sewing_springs_enabled": sewing_edge_count > 0,
