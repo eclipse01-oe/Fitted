@@ -1069,54 +1069,15 @@ def assign_sleeve_cap(
     sleeve_edge: list[bmesh.types.BMVert],
     bodice_edge: list[bmesh.types.BMVert],
     reverse_bodice: bool,
-    xy_layer: Any,
 ) -> None:
-    """Map sleeve-cap samples by normalized arc length, not vertex index.
-
-    The sleeve cap is a circular-arc approximation while the bodice armhole
-    is a cubic curve. Equal sample indices therefore do not represent equal
-    distances along the two curves and can create severe local stretching.
-    """
-    source = list(reversed(bodice_edge)) if reverse_bodice else list(bodice_edge)
-    if len(sleeve_edge) < 2 or len(source) < 2:
-        raise ValueError("Sleeve cap and bodice armhole require at least two samples.")
-
-    pattern_lengths = [0.0]
-    for first, second in zip(sleeve_edge[:-1], sleeve_edge[1:]):
-        a = first[xy_layer]
-        b = second[xy_layer]
-        pattern_lengths.append(
-            pattern_lengths[-1] + math.hypot(float(b.x - a.x), float(b.y - a.y))
+    source = list(reversed(bodice_edge)) if reverse_bodice else bodice_edge
+    if len(sleeve_edge) != len(source):
+        raise ValueError(
+            f"Sleeve cap and bodice armhole sample counts differ: "
+            f"{len(sleeve_edge)} and {len(source)}."
         )
-    bodice_lengths = [0.0]
-    for first, second in zip(source[:-1], source[1:]):
-        bodice_lengths.append(
-            bodice_lengths[-1] + (second.co - first.co).length
-        )
-
-    pattern_total = pattern_lengths[-1]
-    bodice_total = bodice_lengths[-1]
-    if pattern_total <= 1e-8 or bodice_total <= 1e-8:
-        raise ValueError("Cannot map a degenerate sleeve-cap or armhole curve.")
-
-    segment = 0
-    for sleeve_vertex, pattern_distance in zip(sleeve_edge, pattern_lengths):
-        target_distance = pattern_distance / pattern_total * bodice_total
-        while (
-            segment < len(bodice_lengths) - 2
-            and bodice_lengths[segment + 1] < target_distance
-        ):
-            segment += 1
-        segment_length = bodice_lengths[segment + 1] - bodice_lengths[segment]
-        factor = (
-            0.0
-            if segment_length <= 1e-8
-            else (target_distance - bodice_lengths[segment]) / segment_length
-        )
-        sleeve_vertex.co = source[segment].co.lerp(
-            source[segment + 1].co,
-            max(0.0, min(1.0, factor)),
-        )
+    for sleeve_vertex, bodice_vertex in zip(sleeve_edge, source):
+        sleeve_vertex.co = bodice_vertex.co.copy()
 
 
 def build_sleeve_cap_profile(
@@ -1946,13 +1907,11 @@ def main() -> None:
         panels["left_sleeve"]["edge_verts"]["front_sleeve_cap"],
         panels["front_bodice"]["edge_verts"]["left_armhole"],
         reverse_bodice=False,
-        xy_layer=xy_layer,
     )
     assign_sleeve_cap(
         panels["left_sleeve"]["edge_verts"]["back_sleeve_cap"],
         panels["back_bodice"]["edge_verts"]["left_armhole"],
         reverse_bodice=True,
-        xy_layer=xy_layer,
     )
     assign_sleeve_cap(
         panels["right_sleeve"]["edge_verts"]["front_sleeve_cap"],
