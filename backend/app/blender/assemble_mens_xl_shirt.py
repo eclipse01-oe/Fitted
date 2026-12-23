@@ -608,27 +608,6 @@ class BodySurface:
         if self.bvh is None:
             raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
 
-        # Use torso/hip faces only when a front/back ray misses the body
-        # silhouette. The full BVH remains the primary ray source and is also
-        # used for anatomical anchors.
-        body_surface_indices = set(indices)
-        body_surface_faces = [
-            tuple(polygon.vertices)
-            for polygon in mannequin.data.polygons
-            if all(index in body_surface_indices for index in polygon.vertices)
-        ]
-        if len(body_surface_faces) < 1000:
-            raise RuntimeError(
-                "The torso segmentation produced too few faces for nearest-surface fallback "
-                f"({len(body_surface_faces)})."
-            )
-        self.body_surface_bvh = BVHTree.FromPolygons(
-            physical_vertices,
-            body_surface_faces,
-            all_triangles=all(len(face) == 3 for face in body_surface_faces),
-        )
-        if self.body_surface_bvh is None:
-            raise RuntimeError("Could not build a torso-only nearest-surface BVH.")
         self.surface_ray_hits = 0
         self.surface_ray_misses = 0
         self.surface_nearest_fallbacks = 0
@@ -769,24 +748,22 @@ class BodySurface:
         hit = self.bvh.ray_cast(origin, direction, 10.0)
         if hit[0] is not None:
             body_point = hit[0]
+            body_normal = hit[1]
             self.surface_ray_hits += 1
         else:
             self.surface_ray_misses += 1
-            # The row-wide z_front/z_back values are not valid local surface
-            # points at the silhouette. Query just outside the expected
-            # front/back cross-section and find the nearest torso surface.
-            nearest_query = Vector((
-                world_x,
-                world_y,
-                z_center + front_sign * (body_radius_z + 0.05),
-            ))
-            nearest = self.body_surface_bvh.find_nearest(nearest_query)
+            # At the silhouette, query from the cross-section centre so the
+            # nearest point is the side contour, not the front/back chest.
+            nearest_query = Vector((world_x, world_y, z_center))
+            nearest = self.bvh.find_nearest(nearest_query)
             if nearest[0] is not None:
                 body_point = nearest[0]
+                body_normal = nearest[1]
                 self.surface_nearest_fallbacks += 1
             else:
                 fallback_z = z_front if front_sign > 0 else z_back
                 body_point = Vector((world_x, world_y, fallback_z))
+                body_normal = Vector((0.0, 0.0, float(front_sign)))
                 self.surface_unresolved_fallbacks += 1
 
         # A front bodice's flat width represents the front half of the
@@ -807,9 +784,22 @@ class BodySurface:
         point = Vector((
             self.center_x + (body_point.x - self.center_x) * cross_section_scale,
             world_y,
-            z_center + (body_point.z - z_center) * cross_section_scale
-            + front_sign * self.clearance,
+            z_center + (body_point.z - z_center) * cross_section_scale,
         ))
+
+        # Transform the body normal through the cross-section scaling, then
+        # offset the garment outward. A fixed Z offset pushes into the body
+        # near the sides, where the surface normal is mostly horizontal.
+        normal = Vector((
+            body_normal.x / cross_section_scale,
+            body_normal.y,
+            body_normal.z / cross_section_scale,
+        ))
+        if normal.length > 1e-8:
+            normal.normalize()
+        else:
+            normal = Vector((0.0, 0.0, float(front_sign)))
+        point += normal * self.clearance
 
         self.cache[key] = point.copy()
         return point
