@@ -137,6 +137,8 @@ def main():
         boundary_ratios = []
         zero_pattern_edges = 0
         zero_world_edges = 0
+        collapsed_boundary_edges = []
+        extreme_boundary_edges = []
         for edge in bm.edges:
             if not edge.is_boundary:
                 continue
@@ -145,20 +147,35 @@ def main():
             xy_a = Vector(pattern_xy[source_a][:2])
             xy_b = Vector(pattern_xy[source_b][:2])
             pattern_length_mm = (xy_b - xy_a).length
-            world_length_m = (
-                garment.matrix_world @ edge.verts[0].co
-                - garment.matrix_world @ edge.verts[1].co
-            ).length
+            world_a = garment.matrix_world @ edge.verts[0].co
+            world_b = garment.matrix_world @ edge.verts[1].co
+            world_length_m = (world_a - world_b).length
             if pattern_length_mm <= 1e-8:
                 zero_pattern_edges += 1
-            elif world_length_m <= 1e-9:
+                continue
+            if world_length_m <= 1e-9:
                 zero_world_edges += 1
-            else:
-                # Pattern coordinates are millimetres; Blender scene
-                # coordinates are metres. Normalize before comparing lengths.
-                boundary_ratios.append(
-                    (world_length_m * 1000.0) / pattern_length_mm
-                )
+                collapsed_boundary_edges.append({
+                    "pattern_a_mm": list(xy_a),
+                    "pattern_b_mm": list(xy_b),
+                    "pattern_length_mm": pattern_length_mm,
+                    "world_a_m": list(world_a),
+                    "world_b_m": list(world_b),
+                })
+                continue
+
+            # Pattern coordinates are millimetres; Blender scene
+            # coordinates are metres. Normalize before comparing lengths.
+            ratio = (world_length_m * 1000.0) / pattern_length_mm
+            boundary_ratios.append(ratio)
+            if ratio < 0.5 or ratio > 2.0:
+                extreme_boundary_edges.append({
+                    "ratio_world_mm_to_pattern_mm": ratio,
+                    "pattern_a_mm": list(xy_a),
+                    "pattern_b_mm": list(xy_b),
+                    "pattern_length_mm": pattern_length_mm,
+                    "world_length_mm": world_length_m * 1000.0,
+                })
         bm.free()
 
         boundary_ratios.sort()
@@ -186,6 +203,8 @@ def main():
                 "max": max(boundary_ratios) if boundary_ratios else None,
                 "zero_pattern_length_edges": zero_pattern_edges,
                 "zero_world_length_edges": zero_world_edges,
+                "collapsed_boundary_edges": collapsed_boundary_edges,
+                "extreme_boundary_edges": extreme_boundary_edges,
             },
             "render": str(output_dir / f"{panel_name}.png"),
         }
