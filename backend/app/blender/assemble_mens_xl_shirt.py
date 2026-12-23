@@ -1433,6 +1433,181 @@ def configure_garment_render(
     return render_proxy
 
 
+
+
+def count_bmesh_components(bm: bmesh.types.BMesh) -> int:
+    bm.verts.ensure_lookup_table()
+    bm.verts.index_update()
+    unseen = set(range(len(bm.verts)))
+    components = 0
+    while unseen:
+        start = unseen.pop()
+        stack = [start]
+        while stack:
+            index = stack.pop()
+            vertex = bm.verts[index]
+            for edge in vertex.link_edges:
+                other_index = edge.other_vert(vertex).index
+                if other_index in unseen:
+                    unseen.remove(other_index)
+                    stack.append(other_index)
+        components += 1
+    return components
+
+
+def prepare_simulation_copy(
+    garment: bpy.types.Object,
+    pin_indices: set[int],
+    weld_distance: float = 0.0021,
+) -> tuple[bpy.types.Object, set[int], dict[str, int | float]]:
+    """Create a connected, cleaned cloth mesh without altering panel diagnostics."""
+    pin_positions = [
+        garment.data.vertices[index].co.copy()
+        for index in sorted(pin_indices)
+        if 0 <= index < len(garment.data.vertices)
+    ]
+    simulation_garment = garment.copy()
+    simulation_garment.data = garment.data.copy()
+    simulation_garment.name = f"{garment.name}_Simulation"
+    simulation_garment.data.name = f"{garment.data.name}_Simulation"
+    bpy.context.scene.collection.objects.link(simulation_garment)
+    simulation_garment.hide_render = False
+    simulation_garment.hide_set(False)
+
+    original_mesh = simulation_garment.data
+    materials = list(original_mesh.materials)
+    bm = bmesh.new()
+    bm.from_mesh(original_mesh)
+
+    before = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "components": count_bmesh_components(bm),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+    }
+
+    loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+    loose_vertices = [vertex for vertex in bm.verts if not vertex.link_edges]
+    if loose_vertices:
+        bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
+
+    weld_result = bmesh.ops.remove_doubles(
+        bm,
+        verts=list(bm.verts),
+        dist=weld_distance,
+    )
+    welded_vertices = (
+        len(weld_result.get("targetmap", {}))
+        if weld_result
+        else 0
+    )
+    bmesh.ops.dissolve_degenerate(
+        bm,
+        edges=list(bm.edges),
+        dist=1e-6,
+    )
+
+    loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+    loose_vertices = [vertex for vertex in bm.verts if not vertex.link_edges]
+    if loose_vertices:
+        bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.normal_update()
+
+    after = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "components": count_bmesh_components(bm),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+        "loose_edges": sum(not edge.link_faces for edge in bm.edges),
+        "nonmanifold_edges": sum(len(edge.link_faces) > 2 for edge in bm.edges),
+        "welded_vertices": welded_vertices,
+    }
+    if (
+        after["components"] != 1
+        or after["zero_length_edges"] > 0
+        or after["degenerate_faces"] > 0
+        or after["loose_edges"] > 0
+        or after["nonmanifold_edges"] > 0
+    ):
+        bm.free()
+        raise RuntimeError(
+            "The cleaned simulation garment is not one valid connected shell: "
+            + json.dumps(after, sort_keys=True)
+        )
+
+    simulation_mesh = bpy.data.meshes.new(f"{simulation_garment.name}_Mesh")
+    bm.to_mesh(simulation_mesh)
+    bm.free()
+    for material in materials:
+        simulation_mesh.materials.append(material)
+    simulation_garment.data = simulation_mesh
+    if original_mesh.users == 0:
+        bpy.data.meshes.remove(original_mesh)
+    simulation_garment.data.update()
+
+    for group in list(simulation_garment.vertex_groups):
+        simulation_garment.vertex_groups.remove(group)
+
+    remapped_pin_indices: set[int] = set()
+    simulation_vertices = simulation_garment.data.vertices
+    for position in pin_positions:
+        best_index = min(
+            range(len(simulation_vertices)),
+            key=lambda index: (simulation_vertices[index].co - position).length_squared,
+        )
+        best_distance = (simulation_vertices[best_index].co - position).length
+        if best_distance > weld_distance * 1.5:
+            raise RuntimeError(
+                "Could not remap a shoulder pin after seam welding; "
+                f"nearest simulation vertex is {best_distance * 1000.0:.2f} mm away."
+            )
+        remapped_pin_indices.add(best_index)
+
+    after["pin_vertices"] = len(remapped_pin_indices)
+    if not remapped_pin_indices:
+        raise RuntimeError("The cleaned simulation mesh has no remapped shoulder pins.")
+
+    topology = {"before": before, "after": after}
+    print("Prepared connected cloth simulation mesh:", json.dumps(topology, sort_keys=True))
+    return simulation_garment, remapped_pin_indices, topology
+
+
+def add_cloth_modifier(
+    garment: bpy.types.Object,
+    pin_indices: set[int],
+    args: argparse.Namespace,
+    use_sewing_springs: bool,
+) -> bpy.types.Modifier:
+    anchor_group = garment.vertex_groups.new(name="Shoulder_Anchors")
+    if pin_indices:
+        anchor_group.add(sorted(pin_indices), 1.0, "REPLACE")
+
+    cloth_modifier = garment.modifiers.new(name="FITTED_Cloth", type="CLOTH")
+    cloth = cloth_modifier.settings
+    cloth.quality = 8
+    cloth.mass = 0.3
+    cloth.tension_stiffness = 25.0
+    cloth.compression_stiffness = 25.0
+    cloth.shear_stiffness = 12.0
+    cloth.bending_stiffness = 5.0
+    cloth.use_sewing_springs = use_sewing_springs
+    cloth.sewing_force_max = args.sewing_force
+    cloth.vertex_group_mass = anchor_group.name
+    cloth.pin_stiffness = 1.0
+
+    collision = cloth_modifier.collision_settings
+    collision.use_collision = True
+    collision.distance_min = args.collision_distance
+    collision.use_self_collision = False
+    return cloth_modifier
+
 def main() -> None:
     args = parse_args()
 
@@ -1746,10 +1921,6 @@ def main() -> None:
     garment["seam_allowances_included"] = False
     garment["physical_scale_status"] = pattern["physical_scale"]["status"]
 
-    anchor_group = garment.vertex_groups.new(name="Shoulder_Anchors")
-    if pin_indices:
-        anchor_group.add(pin_indices, 1.0, "REPLACE")
-
     collision_modifier = mannequin.modifiers.new(
         name="FITTED_Body_Collision",
         type="COLLISION",
@@ -1760,23 +1931,28 @@ def main() -> None:
     mannequin.display_type = "WIRE"
     mannequin.hide_render = True
 
-    cloth_modifier = garment.modifiers.new(name="FITTED_Cloth", type="CLOTH")
-    cloth = cloth_modifier.settings
-    cloth.quality = 8
-    cloth.mass = 0.3
-    cloth.tension_stiffness = 25.0
-    cloth.compression_stiffness = 25.0
-    cloth.shear_stiffness = 12.0
-    cloth.bending_stiffness = 5.0
-    cloth.use_sewing_springs = sewing_edge_count > 0
-    cloth.sewing_force_max = args.sewing_force
-    cloth.vertex_group_mass = anchor_group.name
-    cloth.pin_stiffness = 1.0
-
-    collision = cloth_modifier.collision_settings
-    collision.use_collision = True
-    collision.distance_min = args.collision_distance
-    collision.use_self_collision = False
+    simulation_mesh_topology = None
+    simulation_pin_indices = set(pin_indices)
+    if args.no_simulate:
+        export_garment = garment
+        cloth_modifier = add_cloth_modifier(
+            export_garment,
+            simulation_pin_indices,
+            args,
+            sewing_edge_count > 0,
+        )
+    else:
+        export_garment, simulation_pin_indices, simulation_mesh_topology = (
+            prepare_simulation_copy(garment, pin_indices)
+        )
+        garment.hide_render = True
+        garment.hide_set(True)
+        cloth_modifier = add_cloth_modifier(
+            export_garment,
+            simulation_pin_indices,
+            args,
+            use_sewing_springs=False,
+        )
 
     scene = bpy.context.scene
     scene.gravity = (0.0, -9.81 * args.gravity_scale, 0.0)
@@ -1785,13 +1961,37 @@ def main() -> None:
     cloth_modifier.point_cache.frame_start = 1
     cloth_modifier.point_cache.frame_end = args.frames
 
+    simulation_metrics = {}
     if not args.no_simulate:
+        initial_positions = [
+            vertex.co.copy()
+            for vertex in export_garment.data.vertices
+        ]
         for frame in range(scene.frame_start, scene.frame_end + 1):
             scene.frame_set(frame)
         bpy.ops.object.select_all(action="DESELECT")
-        garment.select_set(True)
-        bpy.context.view_layer.objects.active = garment
+        export_garment.select_set(True)
+        bpy.context.view_layer.objects.active = export_garment
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
+
+        displacements = [
+            (vertex.co - initial_positions[index]).length
+            for index, vertex in enumerate(export_garment.data.vertices)
+            if index < len(initial_positions)
+        ]
+        pinned_displacements = [
+            displacements[index]
+            for index in simulation_pin_indices
+            if index < len(displacements)
+        ]
+        simulation_metrics = {
+            "max_displacement_mm": max(displacements, default=0.0) * 1000.0,
+            "p95_displacement_mm": (
+                sorted(displacements)[int(0.95 * (len(displacements) - 1))] * 1000.0
+                if displacements else 0.0
+            ),
+            "pinned_max_displacement_mm": max(pinned_displacements, default=0.0) * 1000.0,
+        }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     blend_output.parent.mkdir(parents=True, exist_ok=True)
@@ -1809,7 +2009,7 @@ def main() -> None:
     if args.render:
         render_proxy = configure_garment_render(
             bpy.context.scene,
-            garment,
+            export_garment,
             mannequin,
             Path(args.render).expanduser().resolve(),
         )
@@ -1818,7 +2018,7 @@ def main() -> None:
     # evaluating the unbaked cloth modifier. The saved .blend retains the
     # modifier so the simulation can be started interactively.
     export_obj(
-        garment,
+        export_garment,
         output_path,
         apply_modifiers=not args.no_simulate,
     )
@@ -1881,9 +2081,15 @@ def main() -> None:
             "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
-            "sewing_springs_enabled": sewing_edge_count > 0,
+            "sewing_springs_enabled": (
+                sewing_edge_count > 0 if args.no_simulate else False
+            ),
             "vertices": len(garment.data.vertices),
             "faces": len(garment.data.polygons),
+            "export_vertices": len(export_garment.data.vertices),
+            "export_faces": len(export_garment.data.polygons),
+            "simulation_mesh_topology": simulation_mesh_topology,
+            "simulation_metrics": simulation_metrics,
             "seam_gap_tolerance_mm": 2.0,
             "seams": [
                 {
@@ -1908,8 +2114,8 @@ def main() -> None:
     print("FITTED MEASUREMENT-DRIVEN GARMENT ASSEMBLY")
     print(f"Profile: {profile_name}")
     print(f"Mannequin height: {height_cm:.2f} cm")
-    print(f"Garment vertices: {len(garment.data.vertices)}")
-    print(f"Garment faces: {len(garment.data.polygons)}")
+    print(f"Garment vertices: {len(export_garment.data.vertices)}")
+    print(f"Garment faces: {len(export_garment.data.polygons)}")
     print(f"Sewing spring edges: {sewing_edge_count}")
     print(f"OBJ: {output_path}")
     print(f"Blend: {blend_output}")
@@ -1926,7 +2132,7 @@ def main() -> None:
         bpy.data.objects.remove(render_proxy, do_unlink=True)
         if proxy_mesh.users == 0:
             bpy.data.meshes.remove(proxy_mesh)
-    garment.hide_render = False
+    export_garment.hide_render = False
     bpy.context.view_layer.update()
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
     if args.report:
