@@ -752,9 +752,23 @@ class BodySurface:
             self.surface_ray_hits += 1
         else:
             self.surface_ray_misses += 1
-            # At the silhouette, query from the cross-section centre so the
-            # nearest point is the side contour, not the front/back chest.
-            nearest_query = Vector((world_x, world_y, z_center))
+            # At a side silhouette, query just outside the side contour.
+            # A query at the cross-section centre can be closer to the front
+            # or back surface than to the side because torso depth is smaller
+            # than torso width.
+            if abs(across) >= 0.7:
+                side_sign = 1.0 if across > 0.0 else -1.0
+                nearest_query = Vector((
+                    world_x + side_sign * 0.05,
+                    world_y,
+                    z_center,
+                ))
+            else:
+                nearest_query = Vector((
+                    world_x,
+                    world_y,
+                    z_center + front_sign * (body_radius_z + 0.05),
+                ))
             nearest = self.bvh.find_nearest(nearest_query)
             if nearest[0] is not None:
                 body_point = nearest[0]
