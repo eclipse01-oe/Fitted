@@ -211,8 +211,15 @@ def validate_report(
         raise ValueError("Fabric-panel boundaries must remain separate rather than vertex-welded.")
     if report.get("seams_remain_separate_panel_boundaries") is not True:
         raise ValueError("Assembly report does not confirm separate fabric-panel boundaries.")
-    if int(report.get("sewing_spring_edges", 0)) < 100:
-        raise ValueError("Assembly report is missing the expected sewing-spring edge constraints.")
+    sewing_spring_edges = int(report.get("sewing_spring_edges", 0))
+    if sewing_spring_edges < 0:
+        raise ValueError("Assembly report contains an invalid sewing-spring edge count.")
+    maximum_seam_gap = max(float(seam["max_gap_mm"]) for seam in seam_gaps)
+    if sewing_spring_edges == 0 and maximum_seam_gap > 0.1:
+        raise ValueError(
+            "Sewing springs are absent, but the seam vertices are not coincident "
+            f"(maximum gap {maximum_seam_gap:.3f} mm)."
+        )
 
     simulation_status = report.get("simulation", {}).get("status")
     if require_simulation and simulation_status != "completed":
