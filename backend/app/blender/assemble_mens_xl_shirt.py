@@ -355,15 +355,67 @@ def rebuild_panel_edge_vertices(
 def horizontal_bounds(
     polygon: list[tuple[float, float]],
     y: float,
+    x: float | None = None,
 ) -> tuple[float, float]:
+    """Return the polygon's horizontal interval containing x at height y.
+
+    A panel can have multiple horizontal intervals at one height (for
+    example, the two shoulder regions above a concave neckline). Horizontal
+    boundary edges, such as the bottom hem, must also be included explicitly;
+    ignoring them makes the fallback select an arbitrary few nearby vertices
+    and can collapse most of the hem onto one 3D point.
+    """
+    epsilon = 1e-5
+    horizontal_intervals = []
     intersections = []
+
     for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+        if abs(a[1] - b[1]) <= epsilon:
+            if abs(y - a[1]) <= epsilon:
+                horizontal_intervals.append(
+                    (min(a[0], b[0]), max(a[0], b[0]))
+                )
+            continue
+
         if (a[1] <= y < b[1]) or (b[1] <= y < a[1]):
             factor = (y - a[1]) / (b[1] - a[1])
             intersections.append(a[0] + (b[0] - a[0]) * factor)
 
-    if len(intersections) >= 2:
-        return min(intersections), max(intersections)
+    if horizontal_intervals:
+        intervals = horizontal_intervals
+    else:
+        intersections.sort()
+        intervals = [
+            (intersections[index], intersections[index + 1])
+            for index in range(0, len(intersections) - 1, 2)
+        ]
+
+    if intervals:
+        if x is not None:
+            containing = [
+                interval for interval in intervals
+                if interval[0] - epsilon <= x <= interval[1] + epsilon
+            ]
+            if containing:
+                return min(
+                    containing,
+                    key=lambda interval: interval[1] - interval[0],
+                )
+            return min(
+                intervals,
+                key=lambda interval: min(
+                    abs(x - interval[0]),
+                    abs(x - interval[1]),
+                ),
+            )
+        return max(intervals, key=lambda interval: interval[1] - interval[0])
+
+    on_row = [
+        point[0] for point in polygon
+        if abs(point[1] - y) <= epsilon
+    ]
+    if len(on_row) >= 2:
+        return min(on_row), max(on_row)
 
     nearest = sorted(polygon, key=lambda point: abs(point[1] - y))[:4]
     xs = [point[0] for point in nearest]
@@ -690,7 +742,7 @@ class BodySurface:
             return cached.copy()
 
         world_y = self.pattern_y_to_world(y_mm)
-        x_min, x_max = horizontal_bounds(polygon, y_mm)
+        x_min, x_max = horizontal_bounds(polygon, y_mm, x_mm)
         half_width_mm = max((x_max - x_min) / 2.0, 1.0)
         center_pattern_x = (x_min + x_max) / 2.0
         across = max(
@@ -912,7 +964,7 @@ def map_sleeve_vertices(
         xy = vertex[xy_layer]
         x_mm = float(xy.x)
         y_mm = float(xy.y)
-        x_min, x_max = horizontal_bounds(panel["polygon"], y_mm)
+        x_min, x_max = horizontal_bounds(panel["polygon"], y_mm, x_mm)
         local_width = max(x_max - x_min, 1e-4)
         u_local = max(0.0, min(1.0, (x_mm - x_min) / local_width))
         u_global = max(
