@@ -608,6 +608,28 @@ class BodySurface:
         if self.bvh is None:
             raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
 
+        # The nearest fallback must not snap a missed bodice point onto
+        # an arm. Keep a torso/hip-only BVH for nearest lookups; the full
+        # mannequin BVH remains the primary ray source and anchor source.
+        body_surface_indices = set(indices)
+        body_surface_faces = [
+            tuple(polygon.vertices)
+            for polygon in mannequin.data.polygons
+            if all(index in body_surface_indices for index in polygon.vertices)
+        ]
+        if len(body_surface_faces) < 1000:
+            raise RuntimeError(
+                "The torso segmentation produced too few faces for nearest-surface fallback "
+                f"({len(body_surface_faces)})."
+            )
+        self.body_surface_bvh = BVHTree.FromPolygons(
+            physical_vertices,
+            body_surface_faces,
+            all_triangles=all(len(face) == 3 for face in body_surface_faces),
+        )
+        if self.body_surface_bvh is None:
+            raise RuntimeError("Could not build a torso-only nearest-surface BVH.")
+
         self.surface_ray_hits = 0
         self.surface_ray_misses = 0
         self.surface_nearest_fallbacks = 0
@@ -769,7 +791,7 @@ class BodySurface:
                     world_y,
                     z_center + front_sign * (body_radius_z + 0.05),
                 ))
-            nearest = self.bvh.find_nearest(nearest_query)
+            nearest = self.body_surface_bvh.find_nearest(nearest_query)
             if nearest[0] is not None:
                 body_point = nearest[0]
                 body_normal = nearest[1]
