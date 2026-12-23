@@ -355,19 +355,18 @@ def rebuild_panel_edge_vertices(
 def horizontal_bounds(
     polygon: list[tuple[float, float]],
     y: float,
-    x: float | None = None,
 ) -> tuple[float, float]:
-    """Return the polygon's horizontal interval containing x at height y.
+    """Return the full horizontal span of a panel at pattern height y.
 
-    A panel can have multiple horizontal intervals at one height (for
-    example, the two shoulder regions above a concave neckline). Horizontal
-    boundary edges, such as the bottom hem, must also be included explicitly;
-    ignoring them makes the fallback select an arbitrary few nearby vertices
-    and can collapse most of the hem onto one 3D point.
+    The bodice can be concave around the neckline and armholes, but its
+    vertices still map across one continuous front/back body surface. Use the
+    global span of all intersections rather than mapping each disconnected
+    2D interval independently. Explicitly include horizontal boundary edges
+    (especially the hem), which a standard half-open ray crossing omits.
     """
     epsilon = 1e-5
-    horizontal_intervals = []
     intersections = []
+    horizontal_intervals = []
 
     for a, b in zip(polygon, polygon[1:] + polygon[:1]):
         if abs(a[1] - b[1]) <= epsilon:
@@ -382,42 +381,13 @@ def horizontal_bounds(
             intersections.append(a[0] + (b[0] - a[0]) * factor)
 
     if horizontal_intervals:
-        horizontal_intervals.sort()
-        intervals = []
-        for interval_min, interval_max in horizontal_intervals:
-            if intervals and interval_min <= intervals[-1][1] + epsilon:
-                intervals[-1] = (
-                    intervals[-1][0],
-                    max(intervals[-1][1], interval_max),
-                )
-            else:
-                intervals.append((interval_min, interval_max))
-    else:
-        intersections.sort()
-        intervals = [
-            (intersections[index], intersections[index + 1])
-            for index in range(0, len(intersections) - 1, 2)
-        ]
+        return (
+            min(interval[0] for interval in horizontal_intervals),
+            max(interval[1] for interval in horizontal_intervals),
+        )
 
-    if intervals:
-        if x is not None:
-            containing = [
-                interval for interval in intervals
-                if interval[0] - epsilon <= x <= interval[1] + epsilon
-            ]
-            if containing:
-                return min(
-                    containing,
-                    key=lambda interval: interval[1] - interval[0],
-                )
-            return min(
-                intervals,
-                key=lambda interval: min(
-                    abs(x - interval[0]),
-                    abs(x - interval[1]),
-                ),
-            )
-        return max(intervals, key=lambda interval: interval[1] - interval[0])
+    if len(intersections) >= 2:
+        return min(intersections), max(intersections)
 
     on_row = [
         point[0] for point in polygon
@@ -429,7 +399,6 @@ def horizontal_bounds(
     nearest = sorted(polygon, key=lambda point: abs(point[1] - y))[:4]
     xs = [point[0] for point in nearest]
     return min(xs), max(xs)
-
 
 def interpolate_scalar(points: list[tuple[float, float]], x: float) -> float:
     if x <= points[0][0]:
@@ -751,7 +720,7 @@ class BodySurface:
             return cached.copy()
 
         world_y = self.pattern_y_to_world(y_mm)
-        x_min, x_max = horizontal_bounds(polygon, y_mm, x_mm)
+        x_min, x_max = horizontal_bounds(polygon, y_mm)
         half_width_mm = max((x_max - x_min) / 2.0, 1.0)
         center_pattern_x = (x_min + x_max) / 2.0
         across = max(
@@ -973,7 +942,7 @@ def map_sleeve_vertices(
         xy = vertex[xy_layer]
         x_mm = float(xy.x)
         y_mm = float(xy.y)
-        x_min, x_max = horizontal_bounds(panel["polygon"], y_mm, x_mm)
+        x_min, x_max = horizontal_bounds(panel["polygon"], y_mm)
         local_width = max(x_max - x_min, 1e-4)
         u_local = max(0.0, min(1.0, (x_mm - x_min) / local_width))
         u_global = max(
