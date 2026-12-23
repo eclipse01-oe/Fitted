@@ -1458,7 +1458,7 @@ def count_bmesh_components(bm: bmesh.types.BMesh) -> int:
 def prepare_simulation_copy(
     garment: bpy.types.Object,
     pin_indices: set[int],
-    weld_distance: float = 0.0021,
+    weld_distance: float = 1e-5,
 ) -> tuple[bpy.types.Object, set[int], dict[str, int | float]]:
     """Create a connected, cleaned cloth mesh without altering panel diagnostics."""
     pin_positions = [
@@ -1494,16 +1494,13 @@ def prepare_simulation_copy(
     if loose_vertices:
         bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
 
-    weld_result = bmesh.ops.remove_doubles(
+    vertices_before_weld = len(bm.verts)
+    bmesh.ops.remove_doubles(
         bm,
         verts=list(bm.verts),
         dist=weld_distance,
     )
-    welded_vertices = (
-        len(weld_result.get("targetmap", {}))
-        if weld_result
-        else 0
-    )
+    welded_vertices = max(0, vertices_before_weld - len(bm.verts))
     bmesh.ops.dissolve_degenerate(
         bm,
         edges=list(bm.edges),
