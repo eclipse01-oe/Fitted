@@ -576,6 +576,8 @@ class BodySurface:
         self.center_x = (
             joints["left_shoulder"].x + joints["right_shoulder"].x
         ) / 2.0
+        # Joint centres are useful for finding anatomical anchors, but the
+        # garment surface must use the projected surface-anchor heights.
         self.shoulder_y = (
             joints["left_shoulder"].y + joints["right_shoulder"].y
         ) / 2.0
@@ -666,6 +668,19 @@ class BodySurface:
             side: self._surface_anchor(joints[f"{side}_shoulder"])
             for side in ("left", "right")
         }
+
+        # Use the same surface coordinate frame for every panel vertex and
+        # the manually placed neckline/shoulder seam endpoints. Joint centres
+        # sit inside the body and can be several centimetres away from the
+        # actual surface anchors.
+        self.neck_y = (
+            self.neck_side_points["left"].y
+            + self.neck_side_points["right"].y
+        ) / 2.0
+        self.shoulder_y = (
+            self.shoulder_surface_points["left"].y
+            + self.shoulder_surface_points["right"].y
+        ) / 2.0
 
         self.front_origin_z = max(vertex.z for vertex in physical_vertices) + 2.0
         self.back_origin_z = min(vertex.z for vertex in physical_vertices) - 2.0
@@ -1700,6 +1715,8 @@ def main() -> None:
             "pattern_units": pattern["units"],
             "physical_scale_status": pattern["physical_scale"]["status"],
             "shoulder_slope_mm": shoulder_slope_mm,
+            "neck_surface_y_m": body_surface.neck_y,
+            "shoulder_surface_y_m": body_surface.shoulder_y,
             "surface_ray_hits": body_surface.surface_ray_hits,
             "surface_ray_misses": body_surface.surface_ray_misses,
             "surface_nearest_fallbacks": body_surface.surface_nearest_fallbacks,
