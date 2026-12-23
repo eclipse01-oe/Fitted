@@ -175,6 +175,8 @@ def main():
                     "pattern_b_mm": list(xy_b),
                     "pattern_length_mm": pattern_length_mm,
                     "world_length_mm": world_length_m * 1000.0,
+                    "world_a_m": list(world_a),
+                    "world_b_m": list(world_b),
                 })
         bm.free()
 
