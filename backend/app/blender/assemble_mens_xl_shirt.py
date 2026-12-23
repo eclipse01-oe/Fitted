@@ -681,6 +681,8 @@ class BodySurface:
 
         self.surface_nearest_queries = 0
         self.surface_nearest_misses = 0
+        self.surface_ray_queries = 0
+        self.surface_ray_misses = 0
         self.surface_profile_extrapolations = 0
 
         neck_indices = segmentation.get("neck", [])
@@ -884,20 +886,37 @@ class BodySurface:
             body_normal = expected_normal.copy()
             self.surface_profile_extrapolations += 1
         else:
-            nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
-            nearest = self.body_surface_bvh.find_nearest(nearest_query)
-            if nearest[0] is not None:
-                body_point = nearest[0]
-                body_normal = nearest[1].copy()
-                self.surface_nearest_queries += 1
+            # Cast outward from the torso cross-section centre. A nearest-point
+            # query can jump to a nearby shoulder/arm surface at concave rows;
+            # a directional ray keeps every sample on the intended front,
+            # back, or side of the torso.
+            ray_origin = Vector((self.center_x, world_y, z_center))
+            ray_hit = self.body_surface_bvh.ray_cast(
+                ray_origin,
+                expected_normal,
+                2.0,
+            )
+            if ray_hit[0] is not None:
+                body_point = ray_hit[0]
+                body_normal = ray_hit[1].copy()
+                self.surface_ray_queries += 1
                 if body_normal.dot(expected_normal) < 0.0:
                     body_normal.negate()
             else:
-                # Keep a safe profile fallback only if the torso BVH itself fails.
-                fallback_z = z_front if front_sign > 0 else z_back
-                body_point = Vector((world_x, world_y, fallback_z))
-                body_normal = expected_normal.copy()
-                self.surface_nearest_misses += 1
+                self.surface_ray_misses += 1
+                nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
+                nearest = self.body_surface_bvh.find_nearest(nearest_query)
+                if nearest[0] is not None:
+                    body_point = nearest[0]
+                    body_normal = nearest[1].copy()
+                    self.surface_nearest_queries += 1
+                    if body_normal.dot(expected_normal) < 0.0:
+                        body_normal.negate()
+                else:
+                    fallback_z = z_front if front_sign > 0 else z_back
+                    body_point = Vector((world_x, world_y, fallback_z))
+                    body_normal = expected_normal.copy()
+                    self.surface_nearest_misses += 1
 
         # The flat shoulder/neck band is landmark-driven, not a full torso
         # circumference. Blend into circumference-based ease below the
@@ -2156,6 +2175,8 @@ def main() -> None:
             "bodice_surface_bvh_faces": body_surface.body_surface_face_count,
             "surface_nearest_queries": body_surface.surface_nearest_queries,
             "surface_nearest_misses": body_surface.surface_nearest_misses,
+            "surface_ray_queries": body_surface.surface_ray_queries,
+            "surface_ray_misses": body_surface.surface_ray_misses,
             "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
