@@ -1567,6 +1567,48 @@ def main() -> None:
                 use_grid_fill=True,
             )
 
+    panel_mesh_cleanup_before = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+    }
+    panel_mesh_welded_vertices = 0
+    # Clean coincident/degenerate vertices within each panel separately.
+    # Do not weld across garment seams here; the simulation copy handles that
+    # after panel diagnostics have been preserved.
+    for panel_id in range(4):
+        panel_vertices = [
+            vertex for vertex in bm.verts
+            if vertex[panel_layer] == panel_id
+        ]
+        weld_result = bmesh.ops.remove_doubles(
+            bm,
+            verts=panel_vertices,
+            dist=1e-6,
+        )
+        panel_mesh_welded_vertices += len(weld_result.get("targetmap", {}))
+
+    bmesh.ops.dissolve_degenerate(
+        bm,
+        edges=list(bm.edges),
+        dist=1e-6,
+    )
+    loose_edges = [edge for edge in bm.edges if not edge.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+    loose_vertices = [vertex for vertex in bm.verts if not vertex.link_edges]
+    if loose_vertices:
+        bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    panel_mesh_cleanup_after = {
+        "vertices": len(bm.verts),
+        "faces": len(bm.faces),
+        "zero_length_edges": sum(edge.calc_length() <= 1e-8 for edge in bm.edges),
+        "degenerate_faces": sum(face.calc_area() <= 1e-12 for face in bm.faces),
+        "welded_vertices_within_panels": panel_mesh_welded_vertices,
+    }
+
     rebuild_panel_edge_vertices(
         bm,
         panels,
@@ -1884,6 +1926,10 @@ def main() -> None:
             "sewing_springs_enabled": sewing_edge_count > 0,
             "vertices": len(garment.data.vertices),
             "faces": len(garment.data.polygons),
+            "panel_mesh_cleanup": {
+                "before": panel_mesh_cleanup_before,
+                "after": panel_mesh_cleanup_after,
+            },
             "seam_gap_tolerance_mm": 2.0,
             "seams": [
                 {
