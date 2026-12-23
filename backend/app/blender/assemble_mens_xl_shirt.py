@@ -32,7 +32,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 
-BODY_SEGMENT_NAMES = (
+BODICE_SURFACE_SEGMENTS = (
     "spine",
     "spine1",
     "spine2",
@@ -40,8 +40,6 @@ BODY_SEGMENT_NAMES = (
     "neck",
     "leftShoulder",
     "rightShoulder",
-    "leftUpLeg",
-    "rightUpLeg",
 )
 
 JOINT_INDICES = {
@@ -584,7 +582,7 @@ class BodySurface:
         self.neck_y = joints["neck"].y
 
         indices = set()
-        for region in BODY_SEGMENT_NAMES:
+        for region in BODICE_SURFACE_SEGMENTS:
             indices.update(segmentation.get(region, []))
         if not indices:
             raise ValueError(
@@ -632,10 +630,8 @@ class BodySurface:
         if self.body_surface_bvh is None:
             raise RuntimeError("Could not build a torso-only nearest-surface BVH.")
 
-        self.surface_ray_hits = 0
-        self.surface_ray_misses = 0
-        self.surface_nearest_fallbacks = 0
-        self.surface_unresolved_fallbacks = 0
+        self.surface_nearest_queries = 0
+        self.surface_nearest_misses = 0
 
         neck_indices = segmentation.get("neck", [])
         neck_vertices = [
@@ -773,55 +769,40 @@ class BodySurface:
         body_radius_x, z_front, z_back = self.profile_at(world_y)
         body_radius_z = max((z_front - z_back) / 2.0, 0.035)
         z_center = (z_front + z_back) / 2.0
-        world_x = self.center_x + body_radius_x * math.sin(across * math.pi / 2.0)
+        theta = across * math.pi / 2.0
+        world_x = self.center_x + body_radius_x * math.sin(theta)
 
-        if front_sign > 0:
-            origin = Vector((world_x, world_y, self.front_origin_z))
-            direction = Vector((0.0, 0.0, -1.0))
+        # Project every point with the same nearest-surface method. The
+        # expected outward direction follows the local elliptical cross-section,
+        # smoothly transitioning from front/back at the centre to the side.
+        expected_normal = Vector((
+            math.sin(theta) / max(body_radius_x, 0.035),
+            0.0,
+            front_sign * math.cos(theta) / body_radius_z,
+        ))
+        if expected_normal.length > 1e-8:
+            expected_normal.normalize()
         else:
-            origin = Vector((world_x, world_y, self.back_origin_z))
-            direction = Vector((0.0, 0.0, 1.0))
+            expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        hit = self.bvh.ray_cast(origin, direction, 10.0)
-        if hit[0] is not None:
-            body_point = hit[0]
-            body_normal = hit[1]
-            self.surface_ray_hits += 1
+        nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
+        nearest = self.body_surface_bvh.find_nearest(nearest_query)
+        if nearest[0] is not None:
+            body_point = nearest[0]
+            body_normal = nearest[1].copy()
+            self.surface_nearest_queries += 1
+            if body_normal.dot(expected_normal) < 0.0:
+                body_normal.negate()
         else:
-            self.surface_ray_misses += 1
-            # At a side silhouette, query just outside the side contour.
-            # A query at the cross-section centre can be closer to the front
-            # or back surface than to the side because torso depth is smaller
-            # than torso width.
-            if abs(across) >= 0.7:
-                side_sign = 1.0 if across > 0.0 else -1.0
-                nearest_query = Vector((
-                    world_x + side_sign * 0.05,
-                    world_y,
-                    z_center,
-                ))
-            else:
-                nearest_query = Vector((
-                    world_x,
-                    world_y,
-                    z_center + front_sign * (body_radius_z + 0.05),
-                ))
-            nearest = self.body_surface_bvh.find_nearest(nearest_query)
-            if nearest[0] is not None:
-                body_point = nearest[0]
-                body_normal = nearest[1]
-                self.surface_nearest_fallbacks += 1
-            else:
-                fallback_z = z_front if front_sign > 0 else z_back
-                body_point = Vector((world_x, world_y, fallback_z))
-                body_normal = Vector((0.0, 0.0, float(front_sign)))
-                self.surface_unresolved_fallbacks += 1
+            # Keep a safe profile fallback only if the torso BVH itself fails.
+            fallback_z = z_front if front_sign > 0 else z_back
+            body_point = Vector((world_x, world_y, fallback_z))
+            body_normal = expected_normal.copy()
+            self.surface_nearest_misses += 1
 
-        # A front bodice's flat width represents the front half of the
-        # garment circumference, not the straight left-to-right body width.
-        # Compare it with the body's half-ellipse perimeter so the placement
-        # preserves the finished garment ease without treating the flat width
-        # as a 3D diameter.
+        # The flat shoulder/neck band is landmark-driven, not a full torso
+        # circumference. Blend into circumference-based ease below the
+        # shoulder line instead of applying a large scale at the neckline.
         ellipse_perimeter = math.pi * (
             3.0 * (body_radius_x + body_radius_z)
             - math.sqrt(
@@ -831,7 +812,19 @@ class BodySurface:
         )
         body_half_perimeter = max(ellipse_perimeter / 2.0, 0.05)
         target_front_arc = (2.0 * half_width_mm) / 1000.0
-        cross_section_scale = target_front_arc / body_half_perimeter
+        raw_scale = target_front_arc / body_half_perimeter
+        transition_start = self.shoulder_slope_mm
+        transition_end = transition_start + 100.0
+        transition = max(
+            0.0,
+            min(1.0, (y_mm - transition_start) / (transition_end - transition_start)),
+        )
+        transition = transition * transition * (3.0 - 2.0 * transition)
+        top_band_scale = min(raw_scale, 1.8)
+        cross_section_scale = 1.0 + (top_band_scale - 1.0) * transition
+        if y_mm > transition_end:
+            cross_section_scale = raw_scale
+
         point = Vector((
             self.center_x + (body_point.x - self.center_x) * cross_section_scale,
             world_y,
@@ -839,8 +832,7 @@ class BodySurface:
         ))
 
         # Transform the body normal through the cross-section scaling, then
-        # offset the garment outward. A fixed Z offset pushes into the body
-        # near the sides, where the surface normal is mostly horizontal.
+        # offset the garment outward along that normal rather than fixed Z.
         normal = Vector((
             body_normal.x / cross_section_scale,
             body_normal.y,
@@ -849,7 +841,7 @@ class BodySurface:
         if normal.length > 1e-8:
             normal.normalize()
         else:
-            normal = Vector((0.0, 0.0, float(front_sign)))
+            normal = expected_normal
         point += normal * self.clearance
 
         self.cache[key] = point.copy()
@@ -1717,10 +1709,9 @@ def main() -> None:
             "shoulder_slope_mm": shoulder_slope_mm,
             "neck_surface_y_m": body_surface.neck_y,
             "shoulder_surface_y_m": body_surface.shoulder_y,
-            "surface_ray_hits": body_surface.surface_ray_hits,
-            "surface_ray_misses": body_surface.surface_ray_misses,
-            "surface_nearest_fallbacks": body_surface.surface_nearest_fallbacks,
-            "surface_unresolved_fallbacks": body_surface.surface_unresolved_fallbacks,
+            "bodice_surface_bvh_faces": body_surface.body_surface_face_count,
+            "surface_nearest_queries": body_surface.surface_nearest_queries,
+            "surface_nearest_misses": body_surface.surface_nearest_misses,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "vertices": len(garment.data.vertices),
