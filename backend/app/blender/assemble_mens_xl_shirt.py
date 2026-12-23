@@ -608,6 +608,32 @@ class BodySurface:
         if self.bvh is None:
             raise RuntimeError("Could not build a BVH tree from the mannequin OBJ.")
 
+        # Bodice projection must hit the torso/hip surface, not a nearby arm
+        # or forearm. The full mannequin BVH remains available for anatomical
+        # anchor lookup; this filtered BVH is used for front/back panel rays.
+        body_surface_indices = set(indices)
+        body_surface_faces = [
+            tuple(polygon.vertices)
+            for polygon in mannequin.data.polygons
+            if all(index in body_surface_indices for index in polygon.vertices)
+        ]
+        if len(body_surface_faces) < 1000:
+            raise RuntimeError(
+                "The torso segmentation produced too few faces for reliable "
+                f"bodice projection ({len(body_surface_faces)})."
+            )
+        all_triangles = all(len(face) == 3 for face in body_surface_faces)
+        self.body_surface_bvh = BVHTree.FromPolygons(
+            physical_vertices,
+            body_surface_faces,
+            all_triangles=all_triangles,
+        )
+        if self.body_surface_bvh is None:
+            raise RuntimeError("Could not build a torso-only surface BVH.")
+        self.body_surface_face_count = len(body_surface_faces)
+        self.surface_ray_hits = 0
+        self.surface_ray_misses = 0
+
         neck_indices = segmentation.get("neck", [])
         neck_vertices = [
             physical_vertices[index]
@@ -738,7 +764,11 @@ class BodySurface:
             origin = Vector((world_x, world_y, self.back_origin_z))
             direction = Vector((0.0, 0.0, 1.0))
 
-        hit = self.bvh.ray_cast(origin, direction, 10.0)
+        hit = self.body_surface_bvh.ray_cast(origin, direction, 10.0)
+        if hit[0] is None:
+            self.surface_ray_misses += 1
+        else:
+            self.surface_ray_hits += 1
         # A front bodice's flat width represents the front half of the
         # garment circumference, not the straight left-to-right body width.
         # Compare it with the body's half-ellipse perimeter so the placement
@@ -1640,6 +1670,9 @@ def main() -> None:
             "pattern_units": pattern["units"],
             "physical_scale_status": pattern["physical_scale"]["status"],
             "shoulder_slope_mm": shoulder_slope_mm,
+            "body_surface_bvh_faces": body_surface.body_surface_face_count,
+            "body_surface_ray_hits": body_surface.surface_ray_hits,
+            "body_surface_ray_misses": body_surface.surface_ray_misses,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "vertices": len(garment.data.vertices),
