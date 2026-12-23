@@ -210,6 +210,20 @@ jobs:
           test -s image/garments/fitted/measurement_diagnostics/back_bodice.png
           test -s image/garments/fitted/measurement_diagnostics/left_sleeve.png
           test -s image/garments/fitted/measurement_diagnostics/right_sleeve.png
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report_path = Path("image/garments/fitted/measurement_diagnostics/measurement_assembly_diagnostics.json")
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          for panel in report["panels"]:
+              metrics = panel["boundary_edge_length_ratio_world_mm_to_pattern_mm"]
+              if metrics["zero_world_length_edges"]:
+                  raise SystemExit(
+                      f"{panel['name']} has {metrics['zero_world_length_edges']} collapsed boundary edges."
+                  )
+          print("All four garment panels have non-collapsed boundary edges.")
+          PY
 
       - name: Upload initial Blender scene and OBJ
         if: always()
