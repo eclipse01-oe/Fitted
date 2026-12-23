@@ -749,6 +749,32 @@ class BodySurface:
         location, normal, _face_index, _distance = nearest
         return location + normal * self.clearance
 
+    def shoulder_surface_path(
+        self,
+        start: Vector,
+        end: Vector,
+        samples: int = 25,
+    ) -> list[tuple[float, Vector]]:
+        """Trace the shoulder seam over the mannequin instead of cutting a chord."""
+        if samples < 3:
+            raise ValueError("A shoulder surface path requires at least three samples.")
+        path = [(0.0, start.copy())]
+        for index in range(1, samples - 1):
+            t = index / (samples - 1)
+            query = start.lerp(end, t)
+            nearest = self.bvh.find_nearest(query)
+            if nearest is None or nearest[0] is None:
+                raise RuntimeError(
+                    f"Could not project shoulder path sample {index}/{samples - 1} "
+                    "onto the mannequin surface."
+                )
+            location, normal, _face_index, _distance = nearest
+            if normal.length <= 1e-8:
+                raise RuntimeError("Shoulder path projection returned a zero normal.")
+            path.append((t, location + normal.normalized() * self.clearance))
+        path.append((1.0, end.copy()))
+        return path
+
     def _build_profile(self) -> list[tuple[float, float, float, float]]:
         min_y = min(vertex.y for vertex in self.profile_vertices)
         max_y = max(vertex.y for vertex in self.profile_vertices)
@@ -986,14 +1012,12 @@ def place_shoulder_seam(
     back_edge: list[bmesh.types.BMVert],
     *,
     xy_layer: Any,
-    neck_anchor: Vector,
-    shoulder_anchor: Vector,
+    shoulder_path: list[tuple[float, Vector]],
 ) -> None:
-    """Place both shoulder seam edges on one continuous top-shoulder path."""
-    pattern_x = [
-        abs(float(vertex[xy_layer].x))
-        for vertex in front_edge
-    ]
+    """Place both shoulder edges on the same sampled mannequin surface path."""
+    if len(shoulder_path) < 3:
+        raise ValueError("Shoulder seam placement requires a sampled surface path.")
+    pattern_x = [abs(float(vertex[xy_layer].x)) for vertex in front_edge]
     min_x = min(pattern_x)
     max_x = max(pattern_x)
     span = max(max_x - min_x, 1e-6)
@@ -1002,7 +1026,7 @@ def place_shoulder_seam(
         for vertex in edge:
             x_mm = abs(float(vertex[xy_layer].x))
             factor = max(0.0, min(1.0, (x_mm - min_x) / span))
-            vertex.co = neck_anchor.lerp(shoulder_anchor, factor)
+            vertex.co = interpolate_vector(shoulder_path, factor)
 
 
 def align_body_seams(
@@ -1012,13 +1036,11 @@ def align_body_seams(
 ) -> list[bmesh.types.BMVert]:
     edge_b_aligned = orient_edge_pair(edge_a, edge_b)
 
-    side_sign = -1.0 if sum(vertex.co.x for vertex in edge_a) / len(edge_a) < 0 else 1.0
     for a, b in zip(edge_a, edge_b_aligned):
+        # Both panels already carry the garment clearance offset. Averaging
+        # coincident seam samples is sufficient; a second fixed 6 mm shift
+        # distorts the mapped panels and creates a ridge along the seam.
         point = (a.co + b.co) * 0.5
-        if seam_kind == "shoulder":
-            point.y += 0.006
-        elif seam_kind == "side":
-            point.x += side_sign * 0.006
         a.co = point
         b.co = point
     return edge_b_aligned
@@ -1846,8 +1868,10 @@ def main() -> None:
             front_shoulder,
             back_shoulder,
             xy_layer=xy_layer,
-            neck_anchor=body_surface.neck_side_points[body_side],
-            shoulder_anchor=body_surface.shoulder_surface_points[body_side],
+            shoulder_path=body_surface.shoulder_surface_path(
+                body_surface.neck_side_points[body_side],
+                body_surface.shoulder_surface_points[body_side],
+            ),
         )
         pinned_vertices.extend(front_shoulder)
         pinned_vertices.extend(back_shoulder)
