@@ -972,11 +972,13 @@ class BodySurface:
         half_width_mm: float,
         front_sign: int,
     ) -> Vector:
-        """Map a neckline edge along the neck surface, independent of chest slices."""
-        if y_mm <= 1e-3 and abs(abs(x_mm) - half_width_mm) <= 1.0:
-            side = "right" if x_mm < 0.0 else "left"
-            return self.neck_side_points[side].copy()
+        """Map neckline samples with a directional neck-surface intersection.
 
+        A nearest-point query can jump from the neck onto a nearby shoulder
+        surface when consecutive neckline samples are close to the lateral
+        neck boundary. Casting from the neck cross-section centre keeps the
+        samples on the intended front/back/lateral neck surface.
+        """
         across = max(-0.995, min(0.995, x_mm / max(half_width_mm, 1.0)))
         world_y = self.neck_y - y_mm / 1000.0
         theta = across * math.pi / 2.0
@@ -990,22 +992,25 @@ class BodySurface:
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        world_x = self.center_x + self.neck_radius_x * math.sin(theta)
         expected_surface = Vector((
-            world_x,
+            self.center_x + self.neck_radius_x * math.sin(theta),
             world_y,
             self.neck_center_z + front_sign * self.neck_radius_z * math.cos(theta),
         ))
-        nearest_query = expected_surface + expected_normal * 0.03
-        nearest = self.body_surface_bvh.find_nearest(nearest_query)
-        if nearest[0] is None:
+        ray_origin = Vector((self.center_x, world_y, self.neck_center_z))
+        hit = self.body_surface_bvh.ray_cast(
+            ray_origin,
+            expected_normal,
+            1.0,
+        )
+        if hit[0] is None:
             body_point = expected_surface
             body_normal = expected_normal
-            self.surface_nearest_misses += 1
+            self.surface_ray_misses += 1
         else:
-            body_point = nearest[0]
-            body_normal = nearest[1].copy()
-            self.surface_nearest_queries += 1
+            body_point = hit[0]
+            body_normal = hit[1].copy()
+            self.surface_ray_queries += 1
             if body_normal.dot(expected_normal) < 0.0:
                 body_normal.negate()
 
