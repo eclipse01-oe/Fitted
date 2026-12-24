@@ -129,6 +129,58 @@ def vector_distance(a: Vector, b: Vector) -> float:
     return (a - b).length
 
 
+def named_edge_distortion(
+    panel: dict[str, Any],
+    edge_name: str,
+    xy_layer: Any,
+) -> dict[str, Any]:
+    """Measure a named stitch edge against its original 2D pattern length."""
+    vertices = panel["edge_verts"].get(edge_name, [])
+    ratios = []
+    worst = None
+    for a, b in zip(vertices, vertices[1:]):
+        xy_a = a[xy_layer]
+        xy_b = b[xy_layer]
+        pattern_length = math.hypot(
+            float(xy_b.x - xy_a.x),
+            float(xy_b.y - xy_a.y),
+        )
+        if pattern_length <= 1e-8:
+            continue
+        world_length = (b.co - a.co).length * 1000.0
+        ratio = world_length / pattern_length
+        ratios.append(ratio)
+        if worst is None or ratio > worst["ratio"]:
+            worst = {
+                "ratio": ratio,
+                "pattern_a_mm": [float(xy_a.x), float(xy_a.y)],
+                "pattern_b_mm": [float(xy_b.x), float(xy_b.y)],
+                "pattern_length_mm": pattern_length,
+                "world_length_mm": world_length,
+            }
+    ratios.sort()
+    return {
+        "segment_count": len(ratios),
+        "min_ratio": ratios[0] if ratios else None,
+        "median_ratio": ratios[len(ratios) // 2] if ratios else None,
+        "max_ratio": ratios[-1] if ratios else None,
+        "worst_stretch_segment": worst,
+    }
+
+
+def snapshot_named_edge_distortion(
+    panels: dict[str, dict[str, Any]],
+    xy_layer: Any,
+) -> dict[str, Any]:
+    return {
+        panel_name: {
+            edge_name: named_edge_distortion(panel, edge_name, xy_layer)
+            for edge_name in panel["edge_verts"]
+        }
+        for panel_name, panel in panels.items()
+    }
+
+
 def resample_polyline(points: list[list[float]], count: int) -> list[tuple[float, float]]:
     if len(points) < 2:
         raise ValueError("A pattern edge requires at least two points.")
@@ -1863,6 +1915,12 @@ def main() -> None:
             1 if panel_id == 0 else -1,
         )
 
+    # Capture the direct torso projection before neckline, shoulder, or side-seam
+    # edits. This identifies whether distortion already exists in surface_point().
+    mapping_stage_diagnostics = {
+        "after_torso_projection": snapshot_named_edge_distortion(panels, xy_layer)
+    }
+
     # Map the front and back neckline edges along the neck surface. The
     # general bodice projection uses torso cross-sections and is not suitable
     # for the concave neckline rows that also contain shoulder-lobe vertices.
@@ -1906,6 +1964,12 @@ def main() -> None:
             panels["back_bodice"]["edge_verts"][edge_name],
             "side",
         )
+
+    # Record the effect of neckline/shoulder/side-seam placement separately
+    # from the initial torso projection.
+    mapping_stage_diagnostics["after_bodice_seam_placement"] = (
+        snapshot_named_edge_distortion(panels, xy_layer)
+    )
 
     # Sleeve caps are placed directly on their corresponding bodice armholes.
     assign_sleeve_cap(
@@ -1976,6 +2040,10 @@ def main() -> None:
             panels[sleeve_name]["edge_verts"]["left_underarm_seam"],
             panels[sleeve_name]["edge_verts"]["right_underarm_seam"],
         )
+
+    mapping_stage_diagnostics["after_sleeve_cap_and_underarm_alignment"] = (
+        snapshot_named_edge_distortion(panels, xy_layer)
+    )
 
     sewing_edge_count = 0
     seam_gap_report = []
@@ -2183,6 +2251,7 @@ def main() -> None:
             "surface_ray_queries": body_surface.surface_ray_queries,
             "surface_ray_misses": body_surface.surface_ray_misses,
             "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
+            "mapping_stage_edge_distortion": mapping_stage_diagnostics,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "sewing_springs_enabled": (
@@ -2198,51 +2267,3 @@ def main() -> None:
             "seams": [
                 {
                     "name": name,
-                    "mean_gap_mm": mean_gap * 1000.0,
-                    "max_gap_mm": max_gap * 1000.0,
-                }
-                for name, mean_gap, max_gap in seam_gap_report
-            ],
-            "simulation_applied": not args.no_simulate,
-            "outputs": {
-                "obj": str(output_path),
-                "blend": str(blend_output),
-                "render": str(Path(args.render).expanduser().resolve()) if args.render else None,
-            },
-        }
-        report_path.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
-
-    print("FITTED MEASUREMENT-DRIVEN GARMENT ASSEMBLY")
-    print(f"Profile: {profile_name}")
-    print(f"Mannequin height: {height_cm:.2f} cm")
-    print(f"Garment vertices: {len(export_garment.data.vertices)}")
-    print(f"Garment faces: {len(export_garment.data.polygons)}")
-    print(f"Sewing spring edges: {sewing_edge_count}")
-    print(f"OBJ: {output_path}")
-    print(f"Blend: {blend_output}")
-    print("Initial seam gaps:")
-    for name, mean_gap, max_gap in seam_gap_report:
-        print(f"  {name}: mean={mean_gap * 1000:.1f} mm, max={max_gap * 1000:.1f} mm")
-    if args.no_simulate:
-        print("Simulation skipped; the saved blend retains the cloth and sewing-spring setup.")
-    if args.render:
-        bpy.ops.render.render(write_still=True)
-        print(f"Render: {Path(args.render).expanduser().resolve()}")
-    if render_proxy is not None:
-        proxy_mesh = render_proxy.data
-        bpy.data.objects.remove(render_proxy, do_unlink=True)
-        if proxy_mesh.users == 0:
-            bpy.data.meshes.remove(proxy_mesh)
-    export_garment.hide_render = False
-    bpy.context.view_layer.update()
-    bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
-    if args.report:
-        print(f"Report: {Path(args.report).expanduser().resolve()}")
-
-
-
-if __name__ == "__main__":
-    main()
