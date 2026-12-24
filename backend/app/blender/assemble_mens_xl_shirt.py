@@ -955,20 +955,18 @@ class BodySurface:
                 if body_normal.dot(expected_normal) < 0.0:
                     body_normal.negate()
             else:
+                # Do not use an unconstrained nearest-point fallback here.
+                # At armholes and concave torso rows it can jump to a distant
+                # surface patch, creating discontinuous garment edges. Keep
+                # the sample on the same anatomical cross-section instead.
                 self.surface_ray_misses += 1
-                nearest_query = Vector((world_x, world_y, z_center)) + expected_normal * 0.05
-                nearest = self.body_surface_bvh.find_nearest(nearest_query)
-                if nearest[0] is not None:
-                    body_point = nearest[0]
-                    body_normal = nearest[1].copy()
-                    self.surface_nearest_queries += 1
-                    if body_normal.dot(expected_normal) < 0.0:
-                        body_normal.negate()
-                else:
-                    fallback_z = z_front if front_sign > 0 else z_back
-                    body_point = Vector((world_x, world_y, fallback_z))
-                    body_normal = expected_normal.copy()
-                    self.surface_nearest_misses += 1
+                body_point = Vector((
+                    world_x,
+                    world_y,
+                    z_center + front_sign * body_radius_z * math.cos(theta),
+                ))
+                body_normal = expected_normal.copy()
+                self.surface_profile_extrapolations += 1
 
         # The flat shoulder/neck band is landmark-driven, not a full torso
         # circumference. Blend into circumference-based ease below the
