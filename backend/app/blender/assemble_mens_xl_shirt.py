@@ -926,47 +926,31 @@ class BodySurface:
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        if world_y < self.profile[0][0]:
-            # The garment hem can extend below the pelvis. Extrapolate the
-            # lowest torso cross-section instead of snapping every hem point
-            # to the same lower boundary vertex of the torso mesh.
-            body_point = Vector((
-                world_x,
-                world_y,
-                z_center + front_sign * body_radius_z * math.cos(theta),
-            ))
-            body_normal = expected_normal.copy()
-            self.surface_profile_extrapolations += 1
+        # Experimental consistency pass: use one continuous analytic
+        # cross-section mapping for every bodice point. Mixing exact mesh-ray
+        # hits with analytic fallback points creates a discontinuity wherever
+        # adjacent rays alternate between hit and miss (268 misses in the
+        # previous validation). Keep ray statistics for comparison, but do
+        # not let hit/miss status change the mapped point.
+        ray_origin = Vector((self.center_x, world_y, z_center))
+        ray_hit = self.body_surface_bvh.ray_cast(
+            ray_origin,
+            expected_normal,
+            2.0,
+        )
+        if ray_hit[0] is not None:
+            self.surface_ray_queries += 1
         else:
-            # Cast outward from the torso cross-section centre. A nearest-point
-            # query can jump to a nearby shoulder/arm surface at concave rows;
-            # a directional ray keeps every sample on the intended front,
-            # back, or side of the torso.
-            ray_origin = Vector((self.center_x, world_y, z_center))
-            ray_hit = self.body_surface_bvh.ray_cast(
-                ray_origin,
-                expected_normal,
-                2.0,
-            )
-            if ray_hit[0] is not None:
-                body_point = ray_hit[0]
-                body_normal = ray_hit[1].copy()
-                self.surface_ray_queries += 1
-                if body_normal.dot(expected_normal) < 0.0:
-                    body_normal.negate()
-            else:
-                # Do not use an unconstrained nearest-point fallback here.
-                # At armholes and concave torso rows it can jump to a distant
-                # surface patch, creating discontinuous garment edges. Keep
-                # the sample on the same anatomical cross-section instead.
-                self.surface_ray_misses += 1
-                body_point = Vector((
-                    world_x,
-                    world_y,
-                    z_center + front_sign * body_radius_z * math.cos(theta),
-                ))
-                body_normal = expected_normal.copy()
-                self.surface_profile_extrapolations += 1
+            self.surface_ray_misses += 1
+
+        body_point = Vector((
+            world_x,
+            world_y,
+            z_center + front_sign * body_radius_z * math.cos(theta),
+        ))
+        body_normal = expected_normal.copy()
+        if world_y < self.profile[0][0] or world_y > self.profile[-1][0]:
+            self.surface_profile_extrapolations += 1
 
         # The flat shoulder/neck band is landmark-driven, not a full torso
         # circumference. Blend into circumference-based ease below the
