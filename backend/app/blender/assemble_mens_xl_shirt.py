@@ -2267,3 +2267,51 @@ def main() -> None:
             "seams": [
                 {
                     "name": name,
+                    "mean_gap_mm": mean_gap * 1000.0,
+                    "max_gap_mm": max_gap * 1000.0,
+                }
+                for name, mean_gap, max_gap in seam_gap_report
+            ],
+            "simulation_applied": not args.no_simulate,
+            "outputs": {
+                "obj": str(output_path),
+                "blend": str(blend_output),
+                "render": str(Path(args.render).expanduser().resolve()) if args.render else None,
+            },
+        }
+        report_path.write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    print("FITTED MEASUREMENT-DRIVEN GARMENT ASSEMBLY")
+    print(f"Profile: {profile_name}")
+    print(f"Mannequin height: {height_cm:.2f} cm")
+    print(f"Garment vertices: {len(export_garment.data.vertices)}")
+    print(f"Garment faces: {len(export_garment.data.polygons)}")
+    print(f"Sewing spring edges: {sewing_edge_count}")
+    print(f"OBJ: {output_path}")
+    print(f"Blend: {blend_output}")
+    print("Initial seam gaps:")
+    for name, mean_gap, max_gap in seam_gap_report:
+        print(f"  {name}: mean={mean_gap * 1000:.1f} mm, max={max_gap * 1000:.1f} mm")
+    if args.no_simulate:
+        print("Simulation skipped; the saved blend retains the cloth and sewing-spring setup.")
+    if args.render:
+        bpy.ops.render.render(write_still=True)
+        print(f"Render: {Path(args.render).expanduser().resolve()}")
+    if render_proxy is not None:
+        proxy_mesh = render_proxy.data
+        bpy.data.objects.remove(render_proxy, do_unlink=True)
+        if proxy_mesh.users == 0:
+            bpy.data.meshes.remove(proxy_mesh)
+    export_garment.hide_render = False
+    bpy.context.view_layer.update()
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_output))
+    if args.report:
+        print(f"Report: {Path(args.report).expanduser().resolve()}")
+
+
+
+if __name__ == "__main__":
+    main()
