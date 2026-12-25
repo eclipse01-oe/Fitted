@@ -181,6 +181,138 @@ def snapshot_named_edge_distortion(
     }
 
 
+def snapshot_panel_positions(
+    bm: bmesh.types.BMesh,
+    panels: dict[str, dict[str, Any]],
+    panel_layer: Any,
+    panel_names: tuple[str, ...] | None = None,
+) -> None:
+    """Save each panel's mapped surface before its seam constraints are edited."""
+    selected = set(panel_names) if panel_names is not None else set(panels)
+    for panel_name, panel in panels.items():
+        if panel_name not in selected:
+            continue
+        panel["pre_constraint_positions"] = {
+            vertex.index: vertex.co.copy()
+            for vertex in bm.verts
+            if vertex[panel_layer] == panel["panel_id"]
+        }
+
+
+def propagate_boundary_displacements(
+    bm: bmesh.types.BMesh,
+    panels: dict[str, dict[str, Any]],
+    xy_layer: Any,
+    panel_layer: Any,
+    *,
+    max_iterations: int = 1200,
+    tolerance: float = 1e-6,
+) -> dict[str, dict[str, Any]]:
+    """Spread seam/landmark corrections smoothly through each panel interior.
+
+    Boundary vertices remain fixed at their sewn positions. Interior vertices
+    receive a harmonic displacement field, weighted by inverse pattern-edge
+    length, so moving only a neckline/shoulder/underarm boundary cannot create
+    a sharp crease against an otherwise unmoved interior surface.
+    """
+    report: dict[str, dict[str, Any]] = {}
+    for panel_name, panel in panels.items():
+        initial = panel.get("pre_constraint_positions")
+        if not initial:
+            raise RuntimeError(
+                f"Missing pre-constraint surface snapshot for panel '{panel_name}'."
+            )
+        panel_vertices = [
+            vertex for vertex in bm.verts
+            if vertex[panel_layer] == panel["panel_id"]
+        ]
+        boundary = {
+            vertex.index: vertex
+            for edge_vertices in panel["edge_verts"].values()
+            for vertex in edge_vertices
+        }
+        boundary_ids = set(boundary)
+        if not boundary_ids.issubset(initial):
+            raise RuntimeError(
+                f"Panel '{panel_name}' has boundary vertices missing from its surface snapshot."
+            )
+
+        displacement = {
+            vertex.index: (
+                vertex.co - initial[vertex.index]
+                if vertex.index in boundary_ids
+                else Vector((0.0, 0.0, 0.0))
+            )
+            for vertex in panel_vertices
+        }
+        neighbours: dict[int, list[tuple[int, float]]] = {}
+        for vertex in panel_vertices:
+            links = []
+            for edge in vertex.link_edges:
+                other = edge.other_vert(vertex)
+                if other[panel_layer] != panel["panel_id"]:
+                    continue
+                pattern_length = (
+                    vertex[xy_layer] - other[xy_layer]
+                ).length
+                links.append((other.index, 1.0 / max(pattern_length, 1.0)))
+            neighbours[vertex.index] = links
+
+        interior_ids = [
+            vertex.index for vertex in panel_vertices
+            if vertex.index not in boundary_ids
+        ]
+        iterations = 0
+        converged = not interior_ids
+        for iteration in range(max_iterations):
+            next_values = {}
+            max_change = 0.0
+            for vertex_id in interior_ids:
+                links = neighbours[vertex_id]
+                total_weight = sum(weight for _other_id, weight in links)
+                if total_weight <= 0.0:
+                    next_values[vertex_id] = displacement[vertex_id]
+                    continue
+                value = sum(
+                    (
+                        displacement[other_id] * weight
+                        for other_id, weight in links
+                    ),
+                    Vector((0.0, 0.0, 0.0)),
+                ) / total_weight
+                next_values[vertex_id] = value
+                max_change = max(
+                    max_change,
+                    (value - displacement[vertex_id]).length,
+                )
+            displacement.update(next_values)
+            iterations = iteration + 1
+            if max_change <= tolerance:
+                converged = True
+                break
+
+        for vertex in panel_vertices:
+            vertex.co = initial[vertex.index] + displacement[vertex.index]
+
+        max_boundary_mm = max(
+            (displacement[index].length for index in boundary_ids),
+            default=0.0,
+        ) * 1000.0
+        max_interior_mm = max(
+            (displacement[index].length for index in interior_ids),
+            default=0.0,
+        ) * 1000.0
+        report[panel_name] = {
+            "boundary_vertices": len(boundary_ids),
+            "interior_vertices": len(interior_ids),
+            "max_boundary_displacement_mm": max_boundary_mm,
+            "max_interior_displacement_mm": max_interior_mm,
+            "iterations": iterations,
+            "converged": converged,
+        }
+    return report
+
+
 def resample_polyline(points: list[list[float]], count: int) -> list[tuple[float, float]]:
     if len(points) < 2:
         raise ValueError("A pattern edge requires at least two points.")
@@ -1903,6 +2035,10 @@ def main() -> None:
         "after_torso_projection": snapshot_named_edge_distortion(panels, xy_layer)
     }
 
+    snapshot_panel_positions(
+        bm, panels, panel_layer, ("front_bodice", "back_bodice")
+    )
+
     # Map the front and back neckline edges along the neck surface. The
     # general bodice projection uses torso cross-sections and is not suitable
     # for the concave neckline rows that also contain shoulder-lobe vertices.
@@ -2001,6 +2137,10 @@ def main() -> None:
             sleeve_length=sleeve_length_m,
         )
 
+    snapshot_panel_positions(
+        bm, panels, panel_layer, ("left_sleeve", "right_sleeve")
+    )
+
     sewing_pairs = [
         ("front_bodice", "left_shoulder", "back_bodice", "left_shoulder"),
         ("front_bodice", "right_shoulder", "back_bodice", "right_shoulder"),
@@ -2022,6 +2162,10 @@ def main() -> None:
             panels[sleeve_name]["edge_verts"]["left_underarm_seam"],
             panels[sleeve_name]["edge_verts"]["right_underarm_seam"],
         )
+
+    boundary_deformation_report = propagate_boundary_displacements(
+        bm, panels, xy_layer, panel_layer
+    )
 
     mapping_stage_diagnostics["after_sleeve_cap_and_underarm_alignment"] = (
         snapshot_named_edge_distortion(panels, xy_layer)
@@ -2234,6 +2378,7 @@ def main() -> None:
             "surface_ray_misses": body_surface.surface_ray_misses,
             "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
             "mapping_stage_edge_distortion": mapping_stage_diagnostics,
+            "boundary_deformation": boundary_deformation_report,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "sewing_springs_enabled": (
