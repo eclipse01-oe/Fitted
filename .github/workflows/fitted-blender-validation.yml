@@ -182,6 +182,7 @@ jobs:
         env:
           MEASUREMENT_PATTERN_PATH: image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
           MEASUREMENT_GARMENT_OUTPUT_BASE: image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt
+          MEASUREMENT_RENDER_MANNEQUIN: "1"
         run: bash scripts/run_measurement_profile_fit.sh
 
       - name: Diagnose mapped bodice and sleeve geometry
@@ -221,6 +222,7 @@ jobs:
           MEASUREMENT_SIMULATE: "1"
           MEASUREMENT_SIMULATION_FRAMES: "24"
           MEASUREMENT_GRAVITY_SCALE: "0.2"
+          MEASUREMENT_RENDER_MANNEQUIN: "1"
         run: bash scripts/run_measurement_profile_fit.sh
 
       - name: Upload initial Blender scene and OBJ
