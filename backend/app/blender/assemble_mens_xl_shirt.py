@@ -1051,7 +1051,10 @@ class BodySurface:
         samples on the intended front/back/lateral neck surface.
         """
         across = max(-0.995, min(0.995, x_mm / max(half_width_mm, 1.0)))
-        world_y = self.neck_y - y_mm / 1000.0
+        # Use the same vertical pattern-to-body transform as the bodice.
+        # A separate linear offset from neck_y made the neckline drift away
+        # from the torso projection near the shoulder-slope transition.
+        world_y = self.pattern_y_to_world(y_mm)
         theta = across * math.pi / 2.0
         expected_normal = Vector((
             math.sin(theta) / self.neck_radius_x,
