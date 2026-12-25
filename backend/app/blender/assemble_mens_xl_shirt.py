@@ -997,7 +997,8 @@ class BodySurface:
         body_half_perimeter = max(ellipse_perimeter / 2.0, 0.05)
         target_front_arc = (2.0 * half_width_mm) / 1000.0
         raw_scale = target_front_arc / body_half_perimeter
-        transition_start = self.shoulder_slope_mm        transition_end = transition_start + 100.0
+        transition_start = self.shoulder_slope_mm
+        transition_end = transition_start + 100.0
         transition = max(
             0.0,
             min(1.0, (y_mm - transition_start) / (transition_end - transition_start)),
