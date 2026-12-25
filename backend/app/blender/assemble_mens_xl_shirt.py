@@ -809,11 +809,18 @@ class BodySurface:
         end: Vector,
         samples: int = 25,
     ) -> list[tuple[float, Vector]]:
-        """Trace the shoulder seam over the mannequin instead of cutting a chord."""
+        """Trace the complete shoulder seam on the mannequin surface.
+
+        The front/back shoulder endpoints are averaged before this call.
+        That midpoint can lie inside the mannequin, so projecting only the
+        intermediate samples leaves an artificial chord at both ends. Project
+        every sample, including the endpoints, onto the same body surface.
+        """
         if samples < 3:
             raise ValueError("A shoulder surface path requires at least three samples.")
-        path = [(0.0, start.copy())]
-        for index in range(1, samples - 1):
+
+        path = []
+        for index in range(samples):
             t = index / (samples - 1)
             query = start.lerp(end, t)
             nearest = self.bvh.find_nearest(query)
@@ -822,11 +829,18 @@ class BodySurface:
                     f"Could not project shoulder path sample {index}/{samples - 1} "
                     "onto the mannequin surface."
                 )
-            location, normal, _face_index, _distance = nearest
+            location, normal, _face_index, distance = nearest
             if normal.length <= 1e-8:
                 raise RuntimeError("Shoulder path projection returned a zero normal.")
-            path.append((t, location + normal.normalized() * self.clearance))
-        path.append((1.0, end.copy()))
+            if distance > 0.08:
+                raise RuntimeError(
+                    "Shoulder path sample is too far from the mannequin surface: "
+                    f"{distance * 1000.0:.1f} mm at sample {index}/{samples - 1}."
+                )
+            path.append((
+                t,
+                location + normal.normalized() * self.clearance,
+            ))
         return path
 
     def _build_profile(self) -> list[tuple[float, float, float, float]]:
