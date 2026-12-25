@@ -1144,26 +1144,111 @@ def edge_vertex_movement_diagnostics(
     }
 
 
+def interpolate_polyline_by_arc_length(
+    points: list[tuple[float, Vector]],
+    factor: float,
+) -> Vector:
+    """Sample a 3D polyline by travelled distance, not its source parameter."""
+    if len(points) < 2:
+        raise ValueError("Arc-length interpolation requires at least two points.")
+    vectors = [point for _parameter, point in points]
+    segment_lengths = [
+        vector_distance(start, end)
+        for start, end in zip(vectors, vectors[1:])
+    ]
+    total_length = sum(segment_lengths)
+    if total_length <= 1e-9:
+        raise ValueError("Cannot interpolate a zero-length shoulder path.")
+
+    target = max(0.0, min(1.0, factor)) * total_length
+    travelled = 0.0
+    for index, segment_length in enumerate(segment_lengths):
+        if target <= travelled + segment_length or index == len(segment_lengths) - 1:
+            local_factor = (
+                (target - travelled) / segment_length
+                if segment_length > 1e-9 else 0.0
+            )
+            return vectors[index].lerp(vectors[index + 1], local_factor)
+        travelled += segment_length
+    return vectors[-1].copy()
+
+
 def place_shoulder_seam(
     front_edge: list[bmesh.types.BMVert],
     back_edge: list[bmesh.types.BMVert],
     *,
     xy_layer: Any,
     shoulder_path: list[tuple[float, Vector]],
-) -> None:
-    """Place both shoulder edges on the same sampled mannequin surface path."""
+) -> dict[str, Any]:
+    """Map shoulder-edge samples onto the body path by matching arc length.
+
+    The BVH-projected path is not uniformly parameterized in 3D. Mapping
+    samples by pattern X therefore bunches points in some regions and stretches
+    them in others. Match cumulative 2D edge length to cumulative 3D path
+    length so every panel sample follows the same physical path proportionally.
+    """
     if len(shoulder_path) < 3:
         raise ValueError("Shoulder seam placement requires a sampled surface path.")
-    pattern_x = [abs(float(vertex[xy_layer].x)) for vertex in front_edge]
-    min_x = min(pattern_x)
-    max_x = max(pattern_x)
-    span = max(max_x - min_x, 1e-6)
 
-    for edge in (front_edge, back_edge):
-        for vertex in edge:
-            x_mm = abs(float(vertex[xy_layer].x))
-            factor = max(0.0, min(1.0, (x_mm - min_x) / span))
-            vertex.co = interpolate_vector(shoulder_path, factor)
+    path_vectors = [point for _parameter, point in shoulder_path]
+    path_length_mm = sum(
+        vector_distance(start, end) * 1000.0
+        for start, end in zip(path_vectors, path_vectors[1:])
+    )
+    if path_length_mm <= 1e-6:
+        raise ValueError("Shoulder seam placement received a zero-length path.")
+
+    edge_metrics: dict[str, Any] = {}
+    for edge_name, edge in (("front", front_edge), ("back", back_edge)):
+        if len(edge) < 2:
+            raise ValueError(f"The {edge_name} shoulder edge has fewer than two samples.")
+
+        # Parameterize from the neck junction towards the armhole junction.
+        neck_index = min(
+            range(len(edge)),
+            key=lambda index: abs(float(edge[index][xy_layer].x)),
+        )
+        if neck_index == 0:
+            ordered_edge = list(edge)
+        elif neck_index == len(edge) - 1:
+            ordered_edge = list(reversed(edge))
+        else:
+            raise ValueError(
+                f"The {edge_name} shoulder neckline junction is not at an edge endpoint."
+            )
+
+        pattern_segment_lengths = [
+            math.hypot(
+                float(second[xy_layer].x - first[xy_layer].x),
+                float(second[xy_layer].y - first[xy_layer].y),
+            )
+            for first, second in zip(ordered_edge, ordered_edge[1:])
+        ]
+        pattern_length_mm = sum(pattern_segment_lengths)
+        if pattern_length_mm <= 1e-6:
+            raise ValueError(f"The {edge_name} shoulder edge has zero pattern length.")
+
+        travelled_pattern_mm = 0.0
+        for index, vertex in enumerate(ordered_edge):
+            factor = travelled_pattern_mm / pattern_length_mm
+            vertex.co = interpolate_polyline_by_arc_length(
+                shoulder_path,
+                factor,
+            )
+            if index < len(pattern_segment_lengths):
+                travelled_pattern_mm += pattern_segment_lengths[index]
+
+        edge_metrics[edge_name] = {
+            "pattern_edge_length_mm": pattern_length_mm,
+            "projected_path_length_mm": path_length_mm,
+            "projected_to_pattern_length_ratio": path_length_mm / pattern_length_mm,
+            "sample_count": len(ordered_edge),
+        }
+
+    return {
+        "path_length_mm": path_length_mm,
+        "edges": edge_metrics,
+    }
 
 
 def align_body_seams(
@@ -2037,7 +2122,7 @@ def main() -> None:
             path_start,
             path_end,
         )
-        place_shoulder_seam(
+        placement_metrics = place_shoulder_seam(
             front_shoulder,
             back_shoulder,
             xy_layer=xy_layer,
@@ -2054,6 +2139,7 @@ def main() -> None:
                 [round(float(component) * 1000.0, 3) for component in point]
                 for _factor, point in shoulder_path
             ],
+            "placement_metrics": placement_metrics,
             "pair_gap_before": pair_gap_before,
             "pair_gap_after": pair_gap_after,
             "front_edge_movement": edge_vertex_movement_diagnostics(
