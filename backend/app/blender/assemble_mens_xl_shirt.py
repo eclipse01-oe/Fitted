@@ -2307,6 +2307,10 @@ def main() -> None:
             upper_radius=sleeve_upper_radius,
             cuff_radius=sleeve_cuff_radius,
             sleeve_length=sleeve_length_m,
+            arm_surface_vertices=[
+                physical_vertices[index]
+                for index in segmentation.get(f"{body_side}Arm", [])
+            ],
         )
 
     sewing_pairs = [
