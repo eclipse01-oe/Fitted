@@ -33,6 +33,10 @@ SIMULATION_ARGS=()
 if [[ "${MEASUREMENT_SIMULATE:-0}" != "1" ]]; then
     SIMULATION_ARGS+=(--no-simulate)
 fi
+RENDER_ARGS=()
+if [[ "${MEASUREMENT_RENDER_MANNEQUIN:-0}" == "1" ]]; then
+    RENDER_ARGS+=(--render-mannequin)
+fi
 
 blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
     --mannequin "image/blender/$UUID.obj" \
@@ -45,7 +49,8 @@ blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
     --render "${OUTPUT_BASE}.png" \
     --frames "$FRAMES" \
     --gravity-scale "$GRAVITY_SCALE" \
-    "${SIMULATION_ARGS[@]}"
+    "${SIMULATION_ARGS[@]}" \
+    "${RENDER_ARGS[@]}"
 
 
 python - "$PATTERN_PATH" "$OUTPUT_BASE" <<'PY'
