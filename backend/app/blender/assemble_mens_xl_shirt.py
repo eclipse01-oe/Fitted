@@ -823,11 +823,15 @@ class BodySurface:
         for index in range(samples):
             t = index / (samples - 1)
             query = start.lerp(end, t)
-            nearest = self.bvh.find_nearest(query)
+            # Restrict the shoulder trace to the torso/shoulder segmentation.
+            # The full mannequin BVH also contains the upper arms; near the
+            # shoulder joint its nearest hit can jump onto an arm surface and
+            # pull the seam away from the bodice shoulder curve.
+            nearest = self.body_surface_bvh.find_nearest(query)
             if nearest is None or nearest[0] is None:
                 raise RuntimeError(
                     f"Could not project shoulder path sample {index}/{samples - 1} "
-                    "onto the mannequin surface."
+                    "onto the torso/shoulder surface."
                 )
             location, normal, _face_index, distance = nearest
             if normal.length <= 1e-8:
