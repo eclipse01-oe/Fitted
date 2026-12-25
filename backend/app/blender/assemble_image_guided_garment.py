@@ -545,6 +545,8 @@ def _map_image_guided_sleeve(
     xy_layer: Any,
     panel_layer: Any,
     joints: dict[str, Vector],
+    physical_vertices: list[Vector],
+    segmentation: dict[str, list[int]],
 ) -> None:
     cap_names = _role_edges(panel, "sleeve_cap")
     cuff_names = _role_edges(panel, "cuff")
@@ -606,6 +608,10 @@ def _map_image_guided_sleeve(
         upper_radius=upper_radius,
         cuff_radius=cuff_radius,
         sleeve_length=sleeve_length,
+        arm_surface_vertices=[
+            physical_vertices[index]
+            for index in segmentation.get(f"{body_side}Arm", [])
+        ],
     )
 
 
@@ -885,6 +891,8 @@ def main() -> None:
             xy_layer=xy_layer,
             panel_layer=panel_layer,
             joints=joints,
+            physical_vertices=physical_vertices,
+            segmentation=segmentation,
         )
 
     for seam in seams:
