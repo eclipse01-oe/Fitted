@@ -1439,6 +1439,13 @@ def map_sleeve_vertices(
         elbow,
         arm_surface_vertices,
     )
+    arm_path_length = sum(
+        (arm_path[index + 1][1] - arm_path[index][1]).length
+        for index in range(len(arm_path) - 1)
+    )
+    if arm_path_length <= 1e-6:
+        raise ValueError(f"Invalid segmented arm path for {panel['name']}.")
+    sleeve_reach = min(1.0, sleeve_length / arm_path_length)
 
     cap_vertex_indices = {
         vertex.index
@@ -1467,7 +1474,7 @@ def map_sleeve_vertices(
         t = max(0.0, min(1.0, (y_mm - cap_y) / max(cuff_y - cap_y, 1e-6)))
         # The centreline follows the segmented upper-arm surface. Its local
         # tangent also rotates the sleeve cross-section along a curved arm.
-        center, axis = sample_arm_centerline(arm_path, t)
+        center, axis = sample_arm_centerline(arm_path, t * sleeve_reach)
         front = Vector((0.0, 0.0, 1.0))
         front -= axis * front.dot(axis)
         if front.length < 1e-6:
