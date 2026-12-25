@@ -497,8 +497,7 @@ def import_obj(path: Path, name: str) -> bpy.types.Object:
     imported = [
         obj for obj in bpy.context.selected_objects
         if obj.type == "MESH"
-    ]
-    if not imported:
+    ]    if not imported:
         raise RuntimeError(f"Blender imported no mesh from '{path}'.")
 
     bpy.context.view_layer.objects.active = imported[0]
@@ -997,8 +996,7 @@ class BodySurface:
         body_half_perimeter = max(ellipse_perimeter / 2.0, 0.05)
         target_front_arc = (2.0 * half_width_mm) / 1000.0
         raw_scale = target_front_arc / body_half_perimeter
-        transition_start = self.shoulder_slope_mm
-        transition_end = transition_start + 100.0
+        transition_start = self.shoulder_slope_mm        transition_end = transition_start + 100.0
         transition = max(
             0.0,
             min(1.0, (y_mm - transition_start) / (transition_end - transition_start)),
@@ -1497,8 +1495,7 @@ def configure_garment_render(
 
     # Workbench renders reliably in headless Blender without depending on
     # EGL/GPU initialization. The same engine is already used by FITTED's
-    # successful 2D pattern-layout render.
-    scene.render.engine = "BLENDER_WORKBENCH"
+    # successful 2D pattern-layout render.    scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
     scene.display.shading.color_type = "MATERIAL"
     scene.display.shading.background_type = "WORLD"
@@ -1969,14 +1966,14 @@ def main() -> None:
             front_shoulder[shoulder_index].co
             + back_shoulder[shoulder_index].co
         ) * 0.5
-        place_shoulder_seam(
+        # Both panels have already been mapped onto the mannequin surface.
+        # Preserve those measured curves and align the two seam edges directly.
+        # Replacing the complete edges with a newly projected endpoint-to-endpoint
+        # path discards their local curvature and can stretch the adjacent armhole.
+        align_body_seams(
             front_shoulder,
             back_shoulder,
-            xy_layer=xy_layer,
-            shoulder_path=body_surface.shoulder_surface_path(
-                path_start,
-                path_end,
-            ),
+            "shoulder",
         )
         pinned_vertices.extend(front_shoulder)
         pinned_vertices.extend(back_shoulder)
@@ -1997,8 +1994,7 @@ def main() -> None:
     # Sleeve caps are placed directly on their corresponding bodice armholes.
     assign_sleeve_cap(
         panels["left_sleeve"]["edge_verts"]["front_sleeve_cap"],
-        panels["front_bodice"]["edge_verts"]["left_armhole"],
-        reverse_bodice=False,
+        panels["front_bodice"]["edge_verts"]["left_armhole"],        reverse_bodice=False,
     )
     assign_sleeve_cap(
         panels["left_sleeve"]["edge_verts"]["back_sleeve_cap"],
