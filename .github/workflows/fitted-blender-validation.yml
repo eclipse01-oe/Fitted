@@ -1,3 +1,4 @@
+# Blender validation runs on every push to dev.
 name: FITTED geometry and Blender validation
 
 on:
