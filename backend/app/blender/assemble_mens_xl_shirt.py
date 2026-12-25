@@ -1928,13 +1928,35 @@ def main() -> None:
     for body_side, edge_name in (("right", "left_shoulder"), ("left", "right_shoulder")):
         front_shoulder = panels["front_bodice"]["edge_verts"][edge_name]
         back_shoulder = panels["back_bodice"]["edge_verts"][edge_name]
+        # Preserve the already-mapped neckline/armhole junctions. The
+        # anatomical anchors are useful guides, but they do not necessarily
+        # coincide with the endpoints produced by the measured bodice mapping.
+        # Starting the shoulder path at the current shared junctions prevents
+        # the shoulder operation from pulling those vertices away and
+        # stretching the neighbouring neckline and armhole edges.
+        neck_index = min(
+            range(len(front_shoulder)),
+            key=lambda index: abs(float(front_shoulder[index][xy_layer].x)),
+        )
+        shoulder_index = max(
+            range(len(front_shoulder)),
+            key=lambda index: abs(float(front_shoulder[index][xy_layer].x)),
+        )
+        path_start = (
+            front_shoulder[neck_index].co
+            + back_shoulder[neck_index].co
+        ) * 0.5
+        path_end = (
+            front_shoulder[shoulder_index].co
+            + back_shoulder[shoulder_index].co
+        ) * 0.5
         place_shoulder_seam(
             front_shoulder,
             back_shoulder,
             xy_layer=xy_layer,
             shoulder_path=body_surface.shoulder_surface_path(
-                body_surface.neck_side_points[body_side],
-                body_surface.shoulder_surface_points[body_side],
+                path_start,
+                path_end,
             ),
         )
         pinned_vertices.extend(front_shoulder)
