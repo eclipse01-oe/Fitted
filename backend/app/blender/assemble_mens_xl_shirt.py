@@ -497,7 +497,8 @@ def import_obj(path: Path, name: str) -> bpy.types.Object:
     imported = [
         obj for obj in bpy.context.selected_objects
         if obj.type == "MESH"
-    ]    if not imported:
+    ]
+    if not imported:
         raise RuntimeError(f"Blender imported no mesh from '{path}'.")
 
     bpy.context.view_layer.objects.active = imported[0]
