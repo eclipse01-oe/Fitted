@@ -101,6 +101,10 @@ jobs:
         working-directory: backend
         run: python -m unittest app.mannequin.test_physical_mesh -v
 
+      - name: Test semantic body-to-garment landmark correspondence
+        working-directory: backend
+        run: python -m unittest app.garment.landmark.test_body_garment_correspondence -v
+
       - name: Test two-axis coordinate calibration
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_coordinate_calibration -v
