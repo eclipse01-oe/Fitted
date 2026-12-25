@@ -2236,6 +2236,15 @@ def main() -> None:
                 "x": body_surface.neck_radius_x,
                 "z": body_surface.neck_radius_z,
             },
+            "body_surface_profile": [
+                {
+                    "y_m": y,
+                    "radius_x_m": radius_x,
+                    "z_front_m": z_front,
+                    "z_back_m": z_back,
+                }
+                for y, radius_x, z_front, z_back in body_surface.profile
+            ],
             "bodice_surface_bvh_faces": body_surface.body_surface_face_count,
             "surface_nearest_queries": body_surface.surface_nearest_queries,
             "surface_nearest_misses": body_surface.surface_nearest_misses,
