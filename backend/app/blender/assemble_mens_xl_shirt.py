@@ -860,7 +860,25 @@ class BodySurface:
             z_back = min(vertex.z for vertex in row)
             samples.append((y, radius_x, z_front, z_back))
 
-        return samples
+        # The source mannequin is a triangulated body mesh. A row-wise
+        # percentile profile can jump when the selected vertex set changes
+        # between adjacent heights. Smooth only the sampled cross-section
+        # values (not their heights) with a short weighted window so those
+        # mesh-density changes do not become visible ridges on the garment.
+        weights = (1.0, 2.0, 3.0, 2.0, 1.0)
+        weight_total = sum(weights)
+        smoothed = []
+        for index, sample in enumerate(samples):
+            values = []
+            for column in (1, 2, 3):
+                value = sum(
+                    samples[min(max(index + offset, 0), len(samples) - 1)][column]
+                    * weight
+                    for offset, weight in zip(range(-2, 3), weights)
+                ) / weight_total
+                values.append(value)
+            smoothed.append((sample[0], *values))
+        return smoothed
 
     def profile_at(self, y: float) -> tuple[float, float, float]:
         if y <= self.profile[0][0]:
