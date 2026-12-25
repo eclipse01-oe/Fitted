@@ -84,7 +84,6 @@ def deform_vertices_by_landmarks(
         return mesh.copy()
 
     distances = np.linalg.norm(mesh[:, None, :] - source[None, :, :], axis=2)
-    nearest = np.argmin(distances, axis=1)
     exact = distances <= exact_tolerance
     weights = 1.0 / np.maximum(distances, exact_tolerance or np.finfo(float).eps) ** power
     weights /= weights.sum(axis=1, keepdims=True)
@@ -95,10 +94,6 @@ def deform_vertices_by_landmarks(
         exact_indices = np.flatnonzero(exact[vertex_index])
         if exact_indices.size:
             interpolated[vertex_index] = displacement[exact_indices].mean(axis=0)
-
-    # The nearest array is deliberately computed above to make tie behaviour
-    # deterministic for diagnostics/extensions; exact anchors are handled first.
-    _ = nearest
     return mesh + interpolated
 
 
