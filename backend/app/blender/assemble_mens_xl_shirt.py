@@ -2096,41 +2096,16 @@ def main() -> None:
     for body_side, edge_name in (("right", "left_shoulder"), ("left", "right_shoulder")):
         front_shoulder = panels["front_bodice"]["edge_verts"][edge_name]
         back_shoulder = panels["back_bodice"]["edge_verts"][edge_name]
-        # Anchor the shared shoulder path to the already-mapped neck and
-        # armhole junctions. Keep the projected path separate from direct
-        # front/back averaging: those two edges are mapped from opposite sides
-        # of the torso and their midpoint can pass through the mannequin.
-        neck_index = min(
-            range(len(front_shoulder)),
-            key=lambda index: abs(float(front_shoulder[index][xy_layer].x)),
-        )
-        shoulder_index = max(
-            range(len(front_shoulder)),
-            key=lambda index: abs(float(front_shoulder[index][xy_layer].x)),
-        )
-        path_start = (
-            front_shoulder[neck_index].co
-            + back_shoulder[neck_index].co
-        ) * 0.5
-        path_end = (
-            front_shoulder[shoulder_index].co
-            + back_shoulder[shoulder_index].co
-        ) * 0.5
+        # Controlled shoulder ablation: preserve the front/back edges after
+        # torso projection instead of replacing them with a newly projected
+        # surface path. The measured pre-alignment gap is already below the
+        # assembly's 2 mm seam tolerance; path placement previously moved
+        # interior vertices by more than 60 mm despite that small initial gap.
         front_before = [vertex.co.copy() for vertex in front_shoulder]
         back_before = [vertex.co.copy() for vertex in back_shoulder]
         pair_gap_before = edge_pair_gap_diagnostics(
             front_shoulder,
             back_shoulder,
-        )
-        shoulder_path = body_surface.shoulder_surface_path(
-            path_start,
-            path_end,
-        )
-        placement_metrics = place_shoulder_seam(
-            front_shoulder,
-            back_shoulder,
-            xy_layer=xy_layer,
-            shoulder_path=shoulder_path,
         )
         pair_gap_after = edge_pair_gap_diagnostics(
             front_shoulder,
@@ -2139,11 +2114,7 @@ def main() -> None:
         shoulder_seam_mapping_diagnostics.append({
             "body_side": body_side,
             "edge_name": edge_name,
-            "path_points_world_mm": [
-                [round(float(component) * 1000.0, 3) for component in point]
-                for _factor, point in shoulder_path
-            ],
-            "placement_metrics": placement_metrics,
+            "projection_mode": "preserve_torso_projected_edges",
             "pair_gap_before": pair_gap_before,
             "pair_gap_after": pair_gap_after,
             "front_edge_movement": edge_vertex_movement_diagnostics(
