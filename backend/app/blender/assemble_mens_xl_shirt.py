@@ -73,7 +73,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--surface-clearance", type=float, default=0.008, help="Initial fabric offset from the body in metres.")
     parser.add_argument("--subdivision-cuts", type=int, default=3, help="BMesh subdivision cuts after triangulation (3 gives the cloth solver finer interior geometry).")
     parser.add_argument("--no-simulate", action="store_true", help="Build and save the sewn scene without running cloth physics.")
-    parser.add_argument("--render", help="Optional PNG render of the assembled garment shell; mannequin stays hidden in the render.")
+    parser.add_argument("--render", help="Optional PNG render of the assembled garment.")
+    parser.add_argument("--render-mannequin", action="store_true", help="Include the mannequin in the render for visual fit inspection.")
     parser.add_argument("--report", help="Optional JSON assembly report with seam-gap measurements.")
 
     args = parser.parse_args(argv)
@@ -1498,13 +1499,15 @@ def configure_garment_render(
     garment: bpy.types.Object,
     mannequin: bpy.types.Object,
     output_path: Path,
+    *,
+    show_mannequin: bool = False,
 ) -> bpy.types.Object:
     """Create a modifier-free render proxy for the initial sewn garment mesh."""
     # The actual garment object remains editable with its Cloth modifier.
     # Rendering a separate mesh-only proxy avoids asking Blender to evaluate
     # an uncached cloth simulation when --no-simulate is active.
-    mannequin.hide_render = True
-    mannequin.display_type = "WIRE"
+    mannequin.hide_render = not show_mannequin
+    mannequin.display_type = "SOLID" if show_mannequin else "WIRE"
     garment.hide_render = True
 
     cloth_modifier = garment.modifiers.get("FITTED_Cloth")
@@ -1555,15 +1558,24 @@ def configure_garment_render(
     if not points:
         raise RuntimeError("Cannot render the garment: its mesh contains no vertices.")
 
+    framing_points = list(points)
+    if show_mannequin:
+        framing_points.extend(
+            mannequin.matrix_world @ vertex.co
+            for vertex in mannequin.data.vertices
+        )
+        if not framing_points:
+            raise RuntimeError("Cannot frame the garment and mannequin: both meshes are empty.")
+
     minimum = Vector((
-        min(point.x for point in points),
-        min(point.y for point in points),
-        min(point.z for point in points),
+        min(point.x for point in framing_points),
+        min(point.y for point in framing_points),
+        min(point.z for point in framing_points),
     ))
     maximum = Vector((
-        max(point.x for point in points),
-        max(point.y for point in points),
-        max(point.z for point in points),
+        max(point.x for point in framing_points),
+        max(point.y for point in framing_points),
+        max(point.z for point in framing_points),
     ))
     center = (minimum + maximum) * 0.5
     span = max(
@@ -1588,7 +1600,7 @@ def configure_garment_render(
 
     bpy.context.view_layer.update()
     camera_inverse = camera.matrix_world.inverted()
-    camera_points = [camera_inverse @ point for point in points]
+    camera_points = [camera_inverse @ point for point in framing_points]
     normalized_x = [
         0.5 + point.x / camera_data.ortho_scale
         for point in camera_points
@@ -2354,6 +2366,7 @@ def main() -> None:
             export_garment,
             mannequin,
             Path(args.render).expanduser().resolve(),
+            show_mannequin=args.render_mannequin,
         )
 
     # In validation mode, export the initial sewn pattern surfaces without
