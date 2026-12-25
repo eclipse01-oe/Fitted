@@ -26,7 +26,14 @@ rm -f -- "${OUTPUT_BASE}_draped.obj" "${OUTPUT_BASE}_draped.blend" "${OUTPUT_BAS
 echo "==> Exporting physical mannequin $UUID"
 python -m app.mannequin.export_physical_mesh --uuid "$UUID"
 
-echo "==> Building initial sewn 3D garment from measurement profile"
+echo "==> Building 3D garment from measurement profile"
+FRAMES="${MEASUREMENT_SIMULATION_FRAMES:-24}"
+GRAVITY_SCALE="${MEASUREMENT_GRAVITY_SCALE:-0.2}"
+SIMULATION_ARGS=()
+if [[ "${MEASUREMENT_SIMULATE:-0}" != "1" ]]; then
+    SIMULATION_ARGS+=(--no-simulate)
+fi
+
 blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
     --mannequin "image/blender/$UUID.obj" \
     --metadata "metadata/$UUID.json" \
@@ -36,7 +43,9 @@ blender --background --python app/blender/assemble_mens_xl_shirt.py -- \
     --blend-output "${OUTPUT_BASE}.blend" \
     --report "${OUTPUT_BASE}.assembly.json" \
     --render "${OUTPUT_BASE}.png" \
-    --no-simulate
+    --frames "$FRAMES" \
+    --gravity-scale "$GRAVITY_SCALE" \
+    "${SIMULATION_ARGS[@]}"
 
 
 python - "$PATTERN_PATH" "$OUTPUT_BASE" <<'PY'
