@@ -1084,6 +1084,66 @@ def orient_edge_pair(
     return list(reversed(edge_b)) if reverse < direct else edge_b
 
 
+def edge_pair_gap_diagnostics(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> dict[str, Any]:
+    aligned_b = orient_edge_pair(edge_a, edge_b)
+    gaps = [
+        vector_distance(a.co, b.co) * 1000.0
+        for a, b in zip(edge_a, aligned_b)
+    ]
+    return {
+        "sample_count": len(gaps),
+        "mean_gap_mm": sum(gaps) / len(gaps) if gaps else 0.0,
+        "max_gap_mm": max(gaps, default=0.0),
+        "sample_gaps_mm": [round(gap, 3) for gap in gaps],
+    }
+
+
+def edge_vertex_movement_diagnostics(
+    edge: list[bmesh.types.BMVert],
+    before_positions: list[Vector],
+    xy_layer: Any,
+) -> dict[str, Any]:
+    samples = []
+    for index, (vertex, before) in enumerate(zip(edge, before_positions)):
+        displacement_mm = vector_distance(vertex.co, before) * 1000.0
+        xy = vertex[xy_layer]
+        samples.append({
+            "index": index,
+            "pattern_xy_mm": [
+                round(float(xy.x), 3),
+                round(float(xy.y), 3),
+            ],
+            "displacement_mm": round(displacement_mm, 3),
+            "before_world_mm": [
+                round(float(component) * 1000.0, 3)
+                for component in before
+            ],
+            "after_world_mm": [
+                round(float(component) * 1000.0, 3)
+                for component in vertex.co
+            ],
+        })
+    displacements = [sample["displacement_mm"] for sample in samples]
+    worst = max(samples, key=lambda sample: sample["displacement_mm"], default=None)
+    return {
+        "sample_count": len(samples),
+        "mean_displacement_mm": (
+            sum(displacements) / len(displacements)
+            if displacements else 0.0
+        ),
+        "max_displacement_mm": max(displacements, default=0.0),
+        "endpoint_displacements_mm": (
+            [samples[0]["displacement_mm"], samples[-1]["displacement_mm"]]
+            if samples else []
+        ),
+        "worst_vertex": worst,
+        "samples": samples,
+    }
+
+
 def place_shoulder_seam(
     front_edge: list[bmesh.types.BMVert],
     back_edge: list[bmesh.types.BMVert],
@@ -1940,18 +2000,17 @@ def main() -> None:
     # The shoulder and side seams are one physical line on the mannequin.
     # Align their two pattern edges before creating the sewing springs.
     pinned_vertices = []
+    shoulder_seam_mapping_diagnostics = []
     # Pattern-side names describe the flat front-view layout. With the
     # mannequin facing +Z, negative pattern X is the wearer's anatomical
     # right (negative HMR2 X), and positive pattern X is anatomical left.
     for body_side, edge_name in (("right", "left_shoulder"), ("left", "right_shoulder")):
         front_shoulder = panels["front_bodice"]["edge_verts"][edge_name]
         back_shoulder = panels["back_bodice"]["edge_verts"][edge_name]
-        # Preserve the already-mapped neckline/armhole junctions. The
-        # anatomical anchors are useful guides, but they do not necessarily
-        # coincide with the endpoints produced by the measured bodice mapping.
-        # Starting the shoulder path at the current shared junctions prevents
-        # the shoulder operation from pulling those vertices away and
-        # stretching the neighbouring neckline and armhole edges.
+        # Anchor the shared shoulder path to the already-mapped neck and
+        # armhole junctions. Keep the projected path separate from direct
+        # front/back averaging: those two edges are mapped from opposite sides
+        # of the torso and their midpoint can pass through the mannequin.
         neck_index = min(
             range(len(front_shoulder)),
             key=lambda index: abs(float(front_shoulder[index][xy_layer].x)),
@@ -1968,15 +2027,46 @@ def main() -> None:
             front_shoulder[shoulder_index].co
             + back_shoulder[shoulder_index].co
         ) * 0.5
-        # Both panels have already been mapped onto the mannequin surface.
-        # Preserve those measured curves and align the two seam edges directly.
-        # Replacing the complete edges with a newly projected endpoint-to-endpoint
-        # path discards their local curvature and can stretch the adjacent armhole.
-        align_body_seams(
+        front_before = [vertex.co.copy() for vertex in front_shoulder]
+        back_before = [vertex.co.copy() for vertex in back_shoulder]
+        pair_gap_before = edge_pair_gap_diagnostics(
             front_shoulder,
             back_shoulder,
-            "shoulder",
         )
+        shoulder_path = body_surface.shoulder_surface_path(
+            path_start,
+            path_end,
+        )
+        place_shoulder_seam(
+            front_shoulder,
+            back_shoulder,
+            xy_layer=xy_layer,
+            shoulder_path=shoulder_path,
+        )
+        pair_gap_after = edge_pair_gap_diagnostics(
+            front_shoulder,
+            back_shoulder,
+        )
+        shoulder_seam_mapping_diagnostics.append({
+            "body_side": body_side,
+            "edge_name": edge_name,
+            "path_points_world_mm": [
+                [round(float(component) * 1000.0, 3) for component in point]
+                for _factor, point in shoulder_path
+            ],
+            "pair_gap_before": pair_gap_before,
+            "pair_gap_after": pair_gap_after,
+            "front_edge_movement": edge_vertex_movement_diagnostics(
+                front_shoulder,
+                front_before,
+                xy_layer,
+            ),
+            "back_edge_movement": edge_vertex_movement_diagnostics(
+                back_shoulder,
+                back_before,
+                xy_layer,
+            ),
+        })
         pinned_vertices.extend(front_shoulder)
         pinned_vertices.extend(back_shoulder)
 
@@ -2282,6 +2372,7 @@ def main() -> None:
             "surface_ray_misses": body_surface.surface_ray_misses,
             "surface_profile_extrapolations": body_surface.surface_profile_extrapolations,
             "mapping_stage_edge_distortion": mapping_stage_diagnostics,
+            "shoulder_seam_mapping_diagnostics": shoulder_seam_mapping_diagnostics,
             "sleeve_length_mm": sleeve_length_m * 1000.0,
             "sewing_spring_edges": sewing_edge_count,
             "sewing_springs_enabled": (
