@@ -207,6 +207,17 @@ jobs:
           print("All four garment panels have non-collapsed boundary edges.")
           PY
 
+      - name: Simulate measurement-profile garment on the mannequin
+        continue-on-error: true
+        working-directory: backend
+        env:
+          MEASUREMENT_PATTERN_PATH: image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
+          MEASUREMENT_GARMENT_OUTPUT_BASE: image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt_simulated
+          MEASUREMENT_SIMULATE: "1"
+          MEASUREMENT_SIMULATION_FRAMES: "24"
+          MEASUREMENT_GRAVITY_SCALE: "0.2"
+        run: bash scripts/run_measurement_profile_fit.sh
+
       - name: Upload initial Blender scene and OBJ
         if: always()
         uses: actions/upload-artifact@v4
