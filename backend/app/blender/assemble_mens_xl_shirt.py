@@ -2094,12 +2094,28 @@ def main() -> None:
         half_neck_width_mm = max(neckline_x, default=100.0)
         for vertex in neckline_vertices:
             xy = vertex[xy_layer]
-            vertex.co = body_surface.neckline_point(
-                float(xy.x),
-                float(xy.y),
-                half_neck_width_mm,
-                front_sign,
-            )
+            x_mm = float(xy.x)
+            y_mm = float(xy.y)
+            if abs(abs(x_mm) - half_neck_width_mm) <= 1e-4:
+                # The neckline endpoints are shared with the shoulder edges.
+                # Keep those junction vertices on the same torso projection
+                # used by the adjacent shoulder segment; mapping them only to
+                # the analytic neck surface creates a large 3D jump at this
+                # shared boundary.
+                panel = panels[panel_name]
+                vertex.co = body_surface.surface_point(
+                    x_mm,
+                    y_mm,
+                    panel["polygon"],
+                    front_sign,
+                )
+            else:
+                vertex.co = body_surface.neckline_point(
+                    x_mm,
+                    y_mm,
+                    half_neck_width_mm,
+                    front_sign,
+                )
 
     # The shoulder and side seams are one physical line on the mannequin.
     # Align their two pattern edges before creating the sewing springs.
