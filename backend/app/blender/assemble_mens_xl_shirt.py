@@ -1031,24 +1031,11 @@ class BodySurface:
             world_y,
             self.neck_center_z + front_sign * self.neck_radius_z * math.cos(theta),
         ))
-        ray_origin = Vector((self.center_x, world_y, self.neck_center_z))
-        hit = self.body_surface_bvh.ray_cast(
-            ray_origin,
-            expected_normal,
-            1.0,
-        )
-        if hit[0] is None:
-            body_point = expected_surface
-            body_normal = expected_normal
-            self.surface_ray_misses += 1
-        else:
-            body_point = hit[0]
-            body_normal = hit[1].copy()
-            self.surface_ray_queries += 1
-            if body_normal.dot(expected_normal) < 0.0:
-                body_normal.negate()
-
-        return body_point + body_normal.normalized() * self.clearance
+        # Keep the entire neckline on one continuous analytic neck surface.
+        # Ray hits against the full mannequin can switch from the neck to an
+        # adjacent shoulder/back face between neighbouring samples, creating
+        # large local jumps even when the 2D neckline is smooth.
+        return expected_surface + expected_normal * self.clearance
 
 
 def orient_edge_pair(
