@@ -1329,6 +1329,91 @@ def build_sleeve_cap_profile(
     return cap_y, cap_3d
 
 
+def build_arm_centerline_profile(
+    shoulder: Vector,
+    elbow: Vector,
+    arm_surface_vertices: list[Vector] | None,
+    station_count: int = 9,
+) -> list[tuple[float, Vector]]:
+    """Estimate a curved upper-arm centreline from the segmented mannequin mesh.
+
+    Joint landmarks define the path endpoints and longitudinal direction. Mesh
+    cross-sections refine the interior path, allowing the sleeve to follow the
+    actual upper-arm contour instead of assuming a perfectly straight cylinder.
+    """
+    axis = elbow - shoulder
+    length = axis.length
+    if length < 1e-6:
+        raise ValueError("Cannot build an arm path from coincident shoulder/elbow landmarks.")
+    axis.normalize()
+
+    profile: list[tuple[float, Vector]] = [(0.0, shoulder.copy())]
+    if arm_surface_vertices:
+        half_slice = max(0.012, length * 0.045)
+        for station in range(1, station_count - 1):
+            t = station / (station_count - 1)
+            target = shoulder.lerp(elbow, t)
+            axial_offsets = [
+                (point - target).dot(axis)
+                for point in arm_surface_vertices
+            ]
+            selected = [
+                point for point, offset in zip(arm_surface_vertices, axial_offsets)
+                if abs(offset) <= half_slice
+            ]
+            if len(selected) < 8:
+                nearest = sorted(
+                    zip(arm_surface_vertices, axial_offsets),
+                    key=lambda item: abs(item[1]),
+                )[:max(8, min(24, len(arm_surface_vertices)))]
+                selected = [point for point, _offset in nearest]
+
+            if selected:
+                radial_offsets = [
+                    point - target - axis * (point - target).dot(axis)
+                    for point in selected
+                ]
+                # Coordinate-wise median is robust to uneven mesh sampling and
+                # isolated vertices from the shoulder/elbow transition.
+                components = [
+                    sorted(offset[i] for offset in radial_offsets)
+                    for i in range(3)
+                ]
+                median_offset = Vector(tuple(
+                    values[len(values) // 2] for values in components
+                ))
+                target += median_offset
+            profile.append((t, target))
+
+    profile.append((1.0, elbow.copy()))
+    return profile
+
+
+def sample_arm_centerline(
+    profile: list[tuple[float, Vector]],
+    t: float,
+) -> tuple[Vector, Vector]:
+    """Return the centre and tangent of an arm path at normalized distance t."""
+    t = max(0.0, min(1.0, t))
+    index = min(
+        len(profile) - 2,
+        int(t * (len(profile) - 1)),
+    )
+    local_t = t * (len(profile) - 1) - index
+    start_t, start = profile[index]
+    end_t, end = profile[index + 1]
+    span = max(end_t - start_t, 1e-8)
+    factor = max(0.0, min(1.0, (t - start_t) / span))
+    center = start.lerp(end, factor)
+    before = profile[max(0, index - 1)][1]
+    after = profile[min(len(profile) - 1, index + 2)][1]
+    tangent = after - before
+    if tangent.length < 1e-8:
+        tangent = end - start
+    tangent.normalize()
+    return center, tangent
+
+
 def map_sleeve_vertices(
     bm: bmesh.types.BMesh,
     panel: dict[str, Any],
@@ -1349,23 +1434,11 @@ def map_sleeve_vertices(
     ]
     cuff_y = sum(cuff_points) / len(cuff_points)
 
-    axis = elbow - shoulder
-    if axis.length < 1e-6:
-        raise ValueError(f"Invalid shoulder-to-elbow axis for {panel['name']}.")
-    axis.normalize()
-
-    front = Vector((0.0, 0.0, 1.0))
-    front -= axis * front.dot(axis)
-    if front.length < 1e-6:
-        front = Vector((1.0, 0.0, 0.0)) - axis * axis.x
-    front.normalize()
-
-    up = Vector((0.0, 1.0, 0.0))
-    up -= axis * up.dot(axis)
-    up -= front * up.dot(front)
-    if up.length < 1e-6:
-        up = axis.cross(front)
-    up.normalize()
+    arm_path = build_arm_centerline_profile(
+        shoulder,
+        elbow,
+        arm_surface_vertices,
+    )
 
     cap_vertex_indices = {
         vertex.index
@@ -1392,12 +1465,26 @@ def map_sleeve_vertices(
         cap_position = interpolate_vector(cap_3d_profile, u_global)
 
         t = max(0.0, min(1.0, (y_mm - cap_y) / max(cuff_y - cap_y, 1e-6)))
+        # The centreline follows the segmented upper-arm surface. Its local
+        # tangent also rotates the sleeve cross-section along a curved arm.
+        center, axis = sample_arm_centerline(arm_path, t)
+        front = Vector((0.0, 0.0, 1.0))
+        front -= axis * front.dot(axis)
+        if front.length < 1e-6:
+            front = Vector((1.0, 0.0, 0.0)) - axis * axis.x
+        front.normalize()
+        up = Vector((0.0, 1.0, 0.0))
+        up -= axis * up.dot(axis)
+        up -= front * up.dot(front)
+        if up.length < 1e-6:
+            up = axis.cross(front)
+        up.normalize()
+
         # The pattern centreline (u=0.5) is the top of the sleeve;
         # both underarm edges (u=0 and u=1) meet beneath the arm.
         angle = 2.0 * math.pi * u_local - math.pi / 2.0
         radial = front * math.cos(angle) + up * math.sin(angle)
         radius = upper_radius + (cuff_radius - upper_radius) * t
-        center = shoulder + axis * (sleeve_length * t)
         cuff_position = center + radial * radius
 
         vertex.co = cap_position.lerp(cuff_position, t)
