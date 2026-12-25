@@ -1,31 +1,11 @@
 name: FITTED geometry and Blender validation
 
 on:
+  # Validate every push to dev so changes to scripts, fixtures, and Blender
+  # assembly code cannot silently bypass the garment validation run.
   push:
     branches:
       - dev
-    paths:
-      - "backend/app/mannequin/**"
-      - "backend/app/garment/**"
-      - "backend/app/blender/**"
-      - "backend/scripts/run_mens_xl_shirt_fit.sh"
-      - "backend/scripts/run_image_guided_garment.sh"
-      - "backend/scripts/build_image_guided_pattern.py"
-      - "backend/scripts/fetch_reference_garment.py"
-      - "backend/scripts/validate_image_guided_garment.py"
-      - "backend/scripts/validate_garment_input.py"
-      - "backend/scripts/build_garment_pattern.py"
-      - "backend/scripts/build_measurement_pattern.py"
-      - "backend/schemas/**"
-      - "backend/docs/**"
-      - "backend/references/short-sleeve-shirt-input.example.json"
-      - "backend/references/my-shirt-input.json"
-      - "backend/references/back-flat-lay-estimated.jpg"
-      - "backend/images/reference/next_level_nl3600_reference.md"
-      - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
-      - "backend/image/test/measurement_pattern/mens_xl_pattern_geometry.json"
-      - "backend/image/test/pattern_geometry/calibrated_pattern_geometry.json"
-      - ".github/workflows/fitted-blender-validation.yml"
   workflow_dispatch:
 
 permissions:
