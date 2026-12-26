@@ -963,12 +963,11 @@ class BodySurface:
         else:
             expected_normal = Vector((0.0, 0.0, float(front_sign)))
 
-        # Experimental consistency pass: use one continuous analytic
-        # cross-section mapping for every bodice point. Mixing exact mesh-ray
-        # hits with analytic fallback points creates a discontinuity wherever
-        # adjacent rays alternate between hit and miss (268 misses in the
-        # previous validation). Keep ray statistics for comparison, but do
-        # not let hit/miss status change the mapped point.
+        # Intersect the mannequin's actual torso surface along the expected
+        # cross-section direction. The previous implementation calculated this
+        # hit but discarded it, placing every vertex on an ideal ellipse instead
+        # of the scanned body. That approximation is especially inaccurate at
+        # the chest, waist, shoulder transition and asymmetric torso contours.
         ray_origin = Vector((self.center_x, world_y, z_center))
         ray_hit = self.body_surface_bvh.ray_cast(
             ray_origin,
@@ -977,15 +976,32 @@ class BodySurface:
         )
         if ray_hit[0] is not None:
             self.surface_ray_queries += 1
+            body_point = ray_hit[0].copy()
+            body_normal = ray_hit[1].copy()
         else:
             self.surface_ray_misses += 1
+            # A ray can miss around irregular or concave scan regions. In that
+            # case, query the torso-only BVH near the analytic estimate rather
+            # than snapping to the full mannequin (which could select an arm).
+            analytic_point = Vector((
+                world_x,
+                world_y,
+                z_center + front_sign * body_radius_z * math.cos(theta),
+            ))
+            nearest = self.body_surface_bvh.find_nearest(analytic_point)
+            if nearest is not None and nearest[0] is not None and nearest[3] <= 0.05:
+                body_point = nearest[0].copy()
+                body_normal = nearest[1].copy()
+            else:
+                body_point = analytic_point
+                body_normal = expected_normal.copy()
 
-        body_point = Vector((
-            world_x,
-            world_y,
-            z_center + front_sign * body_radius_z * math.cos(theta),
-        ))
-        body_normal = expected_normal.copy()
+        if body_normal.dot(expected_normal) < 0.0:
+            body_normal.negate()
+        if body_normal.length > 1e-8:
+            body_normal.normalize()
+        else:
+            body_normal = expected_normal.copy()
         if world_y < self.profile[0][0] or world_y > self.profile[-1][0]:
             self.surface_profile_extrapolations += 1
 
