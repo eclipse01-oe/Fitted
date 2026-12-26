@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 def parse_args():
@@ -33,8 +33,17 @@ def world_bounds(objects):
 
 
 def aim_camera(camera, target):
-    direction = target - camera.location
-    camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    """Aim the camera with an explicit Y-up basis for every view direction."""
+    direction = (target - camera.location).normalized()
+    world_up = Vector((0.0, 1.0, 0.0))
+    right = direction.cross(world_up)
+    if right.length < 1e-8:
+        world_up = Vector((0.0, 0.0, 1.0))
+        right = direction.cross(world_up)
+    right.normalize()
+    camera_up = right.cross(direction).normalized()
+    rotation = Matrix((right, camera_up, -direction)).transposed()
+    camera.rotation_euler = rotation.to_euler()
 
 
 def set_preview_material(obj, name, color, roughness=0.82):

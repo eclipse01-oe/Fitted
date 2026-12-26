@@ -76,6 +76,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--collision-distance", type=float, default=0.006)
     parser.add_argument("--surface-clearance", type=float, default=0.008)
     parser.add_argument("--edge-snap-tolerance-mm", type=float, default=10.0)
+    parser.add_argument("--seam-weld-tolerance-mm", type=float, default=5.0)
     parser.add_argument("--seam-length-tolerance", type=float, default=0.15)
     parser.add_argument("--subdivision-cuts", type=int, default=2)
     parser.add_argument("--no-simulate", action="store_true")
@@ -96,6 +97,8 @@ def parse_args() -> argparse.Namespace:
         parser.error("Collision distance must be positive and clearance non-negative.")
     if args.edge_snap_tolerance_mm <= 0:
         parser.error("--edge-snap-tolerance-mm must be positive.")
+    if args.seam_weld_tolerance_mm <= 0:
+        parser.error("--seam-weld-tolerance-mm must be positive.")
     if not 0 <= args.seam_length_tolerance < 1:
         parser.error("--seam-length-tolerance must be in [0, 1).")
     if not 0 <= args.subdivision_cuts <= 3:
@@ -693,6 +696,117 @@ def _mesh_face_component_report(mesh: bpy.types.Mesh) -> dict[str, Any]:
         bm.free()
 
 
+def _weld_sewing_vertex_pairs(
+    mesh: bpy.types.Mesh,
+    vertex_pairs: list[tuple[int, int]],
+    *,
+    tolerance_m: float,
+) -> dict[str, Any]:
+    """Weld corresponding seam vertices after cloth relaxation.
+
+    Sewing springs keep independently cut panels together during simulation.
+    Once the solver has brought every pair within tolerance, those pairs are
+    merged into shared mesh vertices so the exported garment is one connected
+    surface rather than four overlapping islands.
+    """
+    if not vertex_pairs:
+        raise ValueError("Cannot weld a garment without recorded sewing vertex pairs.")
+
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(mesh)
+        bm.verts.ensure_lookup_table()
+        bm.verts.index_update()
+        vertex_count = len(bm.verts)
+        parent = list(range(vertex_count))
+
+        def find(index: int) -> int:
+            while parent[index] != index:
+                parent[index] = parent[parent[index]]
+                index = parent[index]
+            return index
+
+        def union(first: int, second: int) -> None:
+            root_a, root_b = find(first), find(second)
+            if root_a != root_b:
+                parent[max(root_a, root_b)] = min(root_a, root_b)
+
+        max_gap_m = 0.0
+        for first, second in vertex_pairs:
+            if (
+                first < 0 or second < 0
+                or first >= vertex_count or second >= vertex_count
+            ):
+                raise ValueError(
+                    "A recorded sewing pair references a vertex outside the "
+                    "post-simulation garment mesh."
+                )
+            gap = (bm.verts[first].co - bm.verts[second].co).length
+            max_gap_m = max(max_gap_m, gap)
+            if gap > tolerance_m:
+                raise ValueError(
+                    "Cannot weld a seam whose simulated vertices have separated "
+                    f"by {gap * 1000:.2f} mm; limit is {tolerance_m * 1000:.2f} mm."
+                )
+            union(first, second)
+
+        groups: dict[int, list[int]] = {}
+        for first, second in vertex_pairs:
+            groups.setdefault(find(first), [])
+            groups.setdefault(find(second), [])
+        for index in range(vertex_count):
+            root = find(index)
+            if root in groups:
+                groups[root].append(index)
+
+        target_map: dict[bmesh.types.BMVert, bmesh.types.BMVert] = {}
+        for members in groups.values():
+            if len(members) < 2:
+                continue
+            target_index = min(members)
+            target = bm.verts[target_index]
+            average = sum(
+                (bm.verts[index].co for index in members),
+                Vector((0.0, 0.0, 0.0)),
+            ) / len(members)
+            target.co = average
+            for index in members:
+                if index != target_index:
+                    target_map[bm.verts[index]] = target
+
+        if not target_map:
+            raise ValueError("No distinct seam vertices were available to weld.")
+
+        bmesh.ops.weld_verts(bm, targetmap=target_map)
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+        bm.normal_update()
+        merged_vertex_count = len(target_map)
+        bm.to_mesh(mesh)
+        mesh.update()
+    finally:
+        bm.free()
+
+    topology = _mesh_face_component_report(mesh)
+    if topology["face_component_count"] != 1:
+        raise ValueError(
+            "Welding did not produce one connected garment surface: "
+            f"{topology['face_component_count']} face components remain."
+        )
+    if topology["non_manifold_edge_count"] != 0:
+        raise ValueError(
+            "Welding produced non-manifold garment edges: "
+            f"{topology['non_manifold_edge_count']}."
+        )
+
+    return {
+        "welded_pair_count": len(vertex_pairs),
+        "merged_vertex_count": merged_vertex_count,
+        "max_gap_before_weld_mm": max_gap_m * 1000.0,
+        "tolerance_mm": tolerance_m * 1000.0,
+        "topology": topology,
+    }
+
+
 def _write_json(path: Path, document: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
@@ -970,6 +1084,7 @@ def main() -> None:
 
     seam_gap_report = []
     sewing_edge_count = 0
+    sewing_vertex_pairs: list[tuple[int, int]] = []
     for seam in seams:
         vertices_a = _edge_vertices(panels, seam["edge_a"])
         vertices_b = _edge_vertices(panels, seam["edge_b"])
@@ -990,9 +1105,14 @@ def main() -> None:
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
         })
-        # Keep the four fabric panels as separate surface islands. Blender's
-        # sewing springs retain the stitch correspondence without creating
-        # non-manifold shared edges at multi-seam junctions.
+        aligned_b = orient_edge_pair(vertices_a, vertices_b)
+        sewing_vertex_pairs.extend(
+            (vertex_a.index, vertex_b.index)
+            for vertex_a, vertex_b in zip(vertices_a, aligned_b)
+            if vertex_a is not vertex_b
+        )
+        # Separate vertices are required while cloth sewing springs relax the
+        # cut panels. They are welded into shared topology after simulation.
         sewing_edge_count += connect_sewing_spring(bm, vertices_a, aligned_b)
 
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
@@ -1028,7 +1148,7 @@ def main() -> None:
     garment["panel_count"] = len(pieces)
     garment["seam_count"] = len(seams)
     garment["sewing_spring_edges"] = sewing_edge_count
-    garment["seam_vertex_pairs_welded"] = 0
+    garment["seam_vertex_pairs_welded"] = seam_weld_report["welded_pair_count"]
     garment["seams_coincident_before_simulation"] = True
     garment["body_height_cm"] = height_cm
     garment["seam_allowances_included"] = False
@@ -1082,20 +1202,21 @@ def main() -> None:
         garment.select_set(True)
         bpy.context.view_layer.objects.active = garment
         bpy.ops.object.modifier_apply(modifier=cloth_modifier.name)
+    else:
+        garment.modifiers.remove(cloth_modifier)
 
-    topology_after_assembly = _mesh_face_component_report(garment.data)
-    if topology_after_assembly["face_component_count"] != expected_panel_components:
-        raise ValueError(
-            "The garment build changed the fabric-panel topology: "
-            f"{topology_after_assembly['face_component_count']} components for "
-            f"{expected_panel_components} panels."
-        )
+    seam_weld_report = _weld_sewing_vertex_pairs(
+        garment.data,
+        sewing_vertex_pairs,
+        tolerance_m=args.seam_weld_tolerance_mm / 1000.0,
+    )
+    topology_after_assembly = seam_weld_report["topology"]
     if topology_after_assembly["non_manifold_edge_count"] != 0:
         raise ValueError(
             "The garment build produced non-manifold edges: "
             f"{topology_after_assembly['non_manifold_edge_count']}."
         )
-    garment["seam_topology_welded"] = False
+    garment["seam_topology_welded"] = True
     garment["face_component_count"] = topology_after_assembly["face_component_count"]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1118,8 +1239,13 @@ def main() -> None:
         "panel_count": len(pieces),
         "seam_count": len(seams),
         "sewing_spring_edges": sewing_edge_count,
-        "seam_vertex_pairs_welded": 0,
-        "seams_remain_separate_panel_boundaries": True,
+        "seam_vertex_pairs_welded": seam_weld_report["welded_pair_count"],
+        "seams_remain_separate_panel_boundaries": False,
+        "seam_weld": {
+            key: value
+            for key, value in seam_weld_report.items()
+            if key != "topology"
+        },
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
         "arm_mapping": arm_mapping_report,
@@ -1149,7 +1275,14 @@ def main() -> None:
     print(f"Panels: {len(pieces)}")
     print(f"Sewing seams: {len(seams)}")
     print(f"Sewing spring edges: {sewing_edge_count}")
-    print("Fabric panels remain separate, with coincident seam boundaries")
+    print(
+        "Welded seam vertex pairs:",
+        seam_weld_report["welded_pair_count"],
+    )
+    print(
+        "Maximum simulated seam gap before welding:",
+        f"{seam_weld_report['max_gap_before_weld_mm']:.3f} mm",
+    )
     print(f"Connected face components: {topology_after_assembly['face_component_count']}")
     print(f"Physical scale: {scale_status}")
     print(f"Simulation: {'skipped' if args.no_simulate else 'completed'}")
