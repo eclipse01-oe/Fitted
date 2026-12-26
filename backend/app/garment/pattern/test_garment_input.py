@@ -110,6 +110,18 @@ class GarmentInputTests(unittest.TestCase):
             normalized.measurements["pattern"]["front_chest_width"]["value_mm"],
             275.0,
         )
+        self.assertEqual(
+            normalized.measurements["finished_garment"]["flat_chest_width"]["measurement_kind"],
+            "flat_width",
+        )
+        self.assertEqual(
+            normalized.measurements["body"]["chest_circumference"]["measurement_kind"],
+            "circumference",
+        )
+        self.assertEqual(
+            normalized.measurements["pattern"]["front_chest_width"]["measurement_basis"],
+            "pattern",
+        )
         self.assertEqual(len(normalized.scale_references), 6)
         validation = normalized.to_document()["validation"]
         self.assertFalse(validation["can_reconstruct"])
@@ -241,6 +253,46 @@ class GarmentInputTests(unittest.TestCase):
             "images.back.garment_face must be 'back'",
         ):
             normalize_garment_manifest(self.manifest)
+
+
+    def test_canonicalizes_measurement_names_from_existing_tshirt_profile(self):
+        self.document["measurements"]["finished_garment"] = [
+            {"name": "chest_flat_width", "value": 55, "unit": "cm", "source": "tape_measure"},
+            {"name": "front_body_length", "value": 72, "unit": "cm", "source": "tape_measure"},
+        ]
+        self.document["scale_references"] = [
+            {
+                "view": view,
+                "start_landmark": "armpit_l",
+                "end_landmark": "armpit_r",
+                "measurement_name": "chest_flat_width",
+                "physical_axis": "horizontal",
+            }
+            for view in ("front", "back")
+        ] + [
+            {
+                "view": view,
+                "start_landmark": "collar_center_outer",
+                "end_landmark": "hem_center",
+                "measurement_name": "body_length",
+                "physical_axis": "vertical",
+            }
+            for view in ("front", "back")
+        ]
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        self.assertIn(
+            "flat_chest_width",
+            normalized.measurements["finished_garment"],
+        )
+        self.assertIn(
+            "front_body_length",
+            normalized.measurements["finished_garment"],
+        )
+        self.assertEqual(
+            normalized.measurements["finished_garment"]["flat_chest_width"]["value_mm"],
+            550.0,
+        )
 
     def test_rejects_unknown_image_source_type(self):
         self.document["images"]["front"]["source_type"] = "product_catalog"
