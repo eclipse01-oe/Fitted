@@ -29,6 +29,7 @@ from app.garment.pattern.image_guided_pattern_bridge import (
 from app.garment.pattern.image_guided_reconstruction import (
     ImageGuidedGarmentReconstructor,
 )
+from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 
 
@@ -42,13 +43,17 @@ def parse_args() -> argparse.Namespace:
             "a physically calibrated millimetre pattern document."
         )
     )
-    parser.add_argument("--front", required=True, type=Path, help="Front-view garment photograph.")
-    parser.add_argument("--back", required=True, type=Path, help="Back-view photograph of the same garment.")
+    parser.add_argument(
+        "--input",
+        type=Path,
+        help="Versioned FITTED garment input JSON; supplies images, scale references and measurements.",
+    )
+    parser.add_argument("--front", type=Path, help="Front-view garment photograph (legacy input mode).")
+    parser.add_argument("--back", type=Path, help="Back-view photograph of the same garment (legacy input mode).")
     parser.add_argument(
         "--references",
-        required=True,
         type=Path,
-        help="JSON file containing at least two physical landmark spans per view.",
+        help="JSON file containing at least two physical landmark spans per view (legacy input mode).",
     )
     parser.add_argument(
         "--output",
@@ -188,16 +193,91 @@ def save_document(document: dict[str, Any], output_path: Path) -> Path:
     return destination
 
 
-def main() -> None:
-    args = parse_args()
-    front_path = args.front.expanduser().resolve()
-    back_path = args.back.expanduser().resolve()
-    model_path = args.model.expanduser().resolve()
-    references = load_references(args.references.expanduser().resolve())
-    feature_paths = load_feature_paths(
-        args.feature_paths.expanduser().resolve() if args.feature_paths else None
+def _manifest_feature_paths(normalized) -> dict[str, tuple[ObservedFeaturePath, ...]]:
+    result: dict[str, tuple[ObservedFeaturePath, ...]] = {}
+    for view in ("front", "back"):
+        paths = normalized.images[view].get("feature_paths", [])
+        if paths:
+            result[view] = tuple(
+                ObservedFeaturePath(
+                    name=item["name"],
+                    points=tuple(
+                        (float(point[0]), float(point[1]))
+                        for point in item["points"]
+                    ),
+                    source=item["source"],
+                    confidence=item.get("confidence"),
+                )
+                for item in paths
+            )
+    return result
+
+
+def _manifest_references(normalized) -> tuple[ViewScaleReference, ...]:
+    return tuple(
+        ViewScaleReference(
+            view=item["view"],
+            start_landmark=item["start_landmark"],
+            end_landmark=item["end_landmark"],
+            physical_length=float(item["physical_length_mm"]),
+            unit="mm",
+            label=item["label"],
+            physical_axis=item["physical_axis"],
+            physical_direction=int(item["physical_direction"]),
+        )
+        for item in normalized.scale_references
     )
 
+
+def main() -> None:
+    args = parse_args()
+    normalized_input = None
+    measurements_mm = None
+    source_types_by_view = None
+    synthetic_back_landmarks = None
+
+    if args.input is not None:
+        if any(value is not None for value in (args.front, args.back, args.references, args.feature_paths)):
+            raise SystemExit(
+                "--input cannot be combined with --front, --back, --references or --feature-paths."
+            )
+        normalized_input = normalize_garment_manifest(args.input.expanduser().resolve())
+        front_path = normalized_input.images["front"]["path"]
+        back_path = normalized_input.images["back"]["path"]
+        references = _manifest_references(normalized_input)
+        feature_paths = _manifest_feature_paths(normalized_input)
+        measurements_mm = normalized_input.measurements["finished_garment"]
+        source_types_by_view = {
+            view: data["source_type"]
+            for view, data in normalized_input.images.items()
+        }
+        synthetic_back_landmarks = normalized_input.images["back"].get(
+            "semantic_landmarks"
+        )
+        profile_name = normalized_input.profile_name
+    else:
+        missing = [
+            option for option, value in (
+                ("--front", args.front),
+                ("--back", args.back),
+                ("--references", args.references),
+            )
+            if value is None
+        ]
+        if missing:
+            raise SystemExit(
+                "Legacy mode requires " + ", ".join(missing) + "; "
+                "or supply --input with a garment manifest."
+            )
+        front_path = args.front.expanduser().resolve()
+        back_path = args.back.expanduser().resolve()
+        references = load_references(args.references.expanduser().resolve())
+        feature_paths = load_feature_paths(
+            args.feature_paths.expanduser().resolve() if args.feature_paths else None
+        )
+        profile_name = "short_sleeve_shirt"
+
+    model_path = args.model.expanduser().resolve()
     for label, path in (
         ("Front image", front_path),
         ("Back image", back_path),
@@ -221,7 +301,8 @@ def main() -> None:
     garment = creator.create(
         front_image=front_path,
         back_image=back_path,
-        profile_name="short_sleeve_shirt",
+        profile_name=profile_name,
+        synthetic_back_landmarks=synthetic_back_landmarks,
     )
     reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
         garment,
@@ -242,7 +323,19 @@ def main() -> None:
         reconstruction,
         construction,
         references,
+        measurements_mm=measurements_mm,
+        source_types_by_view=source_types_by_view,
     )
+    if normalized_input is not None:
+        input_validation = normalized_input.to_document()["validation"]
+        document["input_manifest"] = {
+            "garment_id": normalized_input.garment_id,
+            "profile_name": normalized_input.profile_name,
+            "garment_spec": normalized_input.garment_spec,
+            "image_sources": source_types_by_view,
+            "measurement_completeness": input_validation["measurement_completeness"],
+            "missing_feature_seams": input_validation["missing_feature_seams"],
+        }
     output_path = save_document(document, args.output)
 
     physical_scale = document["physical_scale"]
@@ -263,6 +356,30 @@ def main() -> None:
         f"vertical={physical_scale['back_vertical_pixels_per_mm']:.6f} px/mm",
     )
     print("Independent scale validation:", physical_scale["independently_validated"])
+    if normalized_input is not None:
+        completeness = document["input_manifest"]["measurement_completeness"]
+        print(
+            "2D reconstruction measurements ready:",
+            completeness["two_dimensional_reconstruction"]["measurements_ready"],
+        )
+        print(
+            "Mannequin fitting measurements ready:",
+            completeness["mannequin_fitting"]["measurements_ready"],
+        )
+        measurement_validation = document["measurement_validation"]
+        print("Measurement validation:", measurement_validation["status"])
+        for check in measurement_validation["checks"]:
+            print(
+                f"  {check['name']}: {check['status']} "
+                f"(measured={check['measured_mm']:.1f} mm; "
+                f"observed={check['observed_mm']:.1f} mm; "
+                f"difference={check['relative_difference']:.1%})"
+            )
+        for skipped in document["measurement_normalization"]["skipped_constraints"]:
+            print(
+                f"  {skipped['measurement_name']}: geometry adjustment not applied - "
+                f"{skipped['reason']}"
+            )
     print("Pattern pieces:", len(document["pieces"]))
     print("Inferred edges:", document["inferred_edge_count"])
     print(
