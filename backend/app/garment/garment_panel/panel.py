@@ -130,6 +130,7 @@ def create_panel(
         )
 
     return {
+        "garment_face": view,
         "view": view,
         "garmentiq_class": garment_class,
         "boundary": boundary_result,
