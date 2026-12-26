@@ -1425,7 +1425,7 @@ def map_sleeve_vertices(
     cuff_radius: float,
     sleeve_length: float,
     arm_surface_vertices: list[Vector] | None = None,
-) -> None:
+) -> dict[str, Any]:
     cap_y_profile, cap_3d_profile = build_sleeve_cap_profile(panel, xy_layer)
     cap_min_x = min(point[0] for point in panel["polygon"])
     cap_max_x = max(point[0] for point in panel["polygon"])
@@ -1447,6 +1447,23 @@ def map_sleeve_vertices(
     if arm_path_length <= 1e-6:
         raise ValueError(f"Invalid segmented arm path for {panel['name']}.")
     sleeve_reach = min(1.0, sleeve_length / arm_path_length)
+    straight_arm_length = (elbow - shoulder).length
+    arm_axis = (elbow - shoulder).normalized()
+    centreline_deviations = [
+        ((centre - shoulder) - arm_axis * (centre - shoulder).dot(arm_axis)).length
+        for _t, centre in arm_path
+    ]
+    arm_mapping_diagnostics = {
+        "profile_source": "segmented_upper_arm" if arm_surface_vertices else "joint_landmark_fallback",
+        "segmented_upper_arm_vertex_count": len(arm_surface_vertices or []),
+        "profile_station_count": len(arm_path),
+        "straight_shoulder_elbow_length_mm": straight_arm_length * 1000.0,
+        "profile_path_length_mm": arm_path_length * 1000.0,
+        "curvature_ratio": arm_path_length / max(straight_arm_length, 1e-9),
+        "max_centerline_deviation_from_joint_axis_mm": max(centreline_deviations, default=0.0) * 1000.0,
+        "measured_sleeve_length_mm": sleeve_length * 1000.0,
+        "sleeve_reach_fraction": sleeve_reach,
+    }
 
     cap_vertex_indices = {
         vertex.index
@@ -1496,6 +1513,8 @@ def map_sleeve_vertices(
         cuff_position = center + radial * radius
 
         vertex.co = cap_position.lerp(cuff_position, t)
+
+    return arm_mapping_diagnostics
 
 
 def align_sleeve_underarm_seam(
