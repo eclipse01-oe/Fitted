@@ -442,7 +442,7 @@ def _normalize_measurement_groups(
             group[name] = {
                 "value_mm": value_mm,
                 "measurement_kind": semantic[0] if semantic else "unspecified",
-                "measurement_basis": semantic[1] if semantic else group_name,
+                "measurement_basis": group_name,
                 "original_value": float(raw_value),
                 "original_unit": unit,
                 "source": source,
