@@ -37,6 +37,18 @@ def aim_camera(camera, target):
     camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
 
+def set_preview_material(obj, name, color, roughness=0.82):
+    material = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    material.diffuse_color = (*color, 1.0)
+    material.use_nodes = True
+    shader = material.node_tree.nodes.get("Principled BSDF")
+    if shader:
+        shader.inputs["Base Color"].default_value = (*color, 1.0)
+        shader.inputs["Roughness"].default_value = roughness
+    obj.data.materials.clear()
+    obj.data.materials.append(material)
+
+
 def main():
     args = parse_args()
     output_dir = Path(args.output_dir).resolve()
@@ -53,7 +65,15 @@ def main():
 
     garment.hide_render = False
     mannequin.hide_render = False
+    garment.hide_set(False)
+    mannequin.hide_set(False)
     mannequin.display_type = "TEXTURED"
+
+    # Explicit preview materials prevent the garment/mannequin from blending
+    # into the world or inheriting unusable materials from the source scene.
+    set_preview_material(mannequin, "FITTED_Diagnostic_Mannequin", (0.24, 0.31, 0.39))
+    set_preview_material(garment, "FITTED_Diagnostic_Garment", (0.78, 0.20, 0.075))
+
     render_objects = [garment, mannequin]
     minimum, maximum = world_bounds(render_objects)
     target = (minimum + maximum) * 0.5
@@ -72,13 +92,23 @@ def main():
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "Medium High Contrast"
     scene.render.image_settings.color_mode = "RGBA"
-    scene.world.color = (0.055, 0.055, 0.055)
+
+    # Set both legacy and node-based world backgrounds. world.color alone is
+    # ignored when the World shader nodes are enabled.
+    world = scene.world or bpy.data.worlds.new("FITTED_Diagnostic_World")
+    scene.world = world
+    world.color = (0.025, 0.025, 0.025)
+    world.use_nodes = True
+    background = world.node_tree.nodes.get("Background")
+    if background:
+        background.inputs["Color"].default_value = (0.025, 0.025, 0.025, 1.0)
+        background.inputs["Strength"].default_value = 0.8
 
     camera_data = bpy.data.cameras.new("FITTED_Diagnostic_Camera")
     camera = bpy.data.objects.new("FITTED_Diagnostic_Camera", camera_data)
     scene.collection.objects.link(camera)
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = max(max_dimension * 1.28, 1.9)
+    camera.data.ortho_scale = max(max_dimension * 1.28, 1.25)
     scene.camera = camera
 
     light_data = bpy.data.lights.new("FITTED_Diagnostic_Key", type="AREA")
@@ -104,6 +134,12 @@ def main():
         output = Path(scene.render.filepath)
         if not output.is_file() or output.stat().st_size == 0:
             raise RuntimeError(f"Blender did not produce {output}")
+        image = bpy.data.images.load(str(output), check_existing=False)
+        pixels = list(image.pixels)
+        image_size = len(pixels)
+        if not image_size or max(pixels) - min(pixels) < 0.05:
+            raise RuntimeError(f"Diagnostic render is visually uniform: {output}")
+        bpy.data.images.remove(image)
 
     print(f"FITTED_IMAGE_GUIDED_RENDERS={output_dir}")
 
