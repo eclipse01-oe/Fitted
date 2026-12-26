@@ -4,6 +4,7 @@
   "profile_name": "short_sleeve_shirt",
   "images": {
     "front": {
+      "garment_face": "front",
       "path": "../image/shirt.jpeg",
       "source_type": "catalog_product_image",
       "capture": {},
@@ -14,6 +15,7 @@
       }
     },
     "back": {
+      "garment_face": "back",
       "path": "generated:plain_short_sleeve_crew_neck_v1",
       "source_type": "synthetic_estimated",
       "capture": {},
