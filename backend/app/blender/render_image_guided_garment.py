@@ -83,6 +83,12 @@ def main():
         raise RuntimeError("Invalid garment/mannequin bounds.")
 
     scene = bpy.context.scene
+    # Saved assembly scenes may contain a default Cube or stale preview objects.
+    # Hide everything except the mannequin and garment before adding render rig.
+    for obj in scene.objects:
+        if obj not in (garment, mannequin):
+            obj.hide_render = True
+
     scene.render.engine = "BLENDER_EEVEE"
     scene.render.resolution_x = 1000
     scene.render.resolution_y = 1000
