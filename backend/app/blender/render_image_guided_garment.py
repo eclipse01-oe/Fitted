@@ -43,11 +43,11 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.open_mainfile(filepath=str(Path(args.blend).resolve()))
 
-    garment = bpy.data.objects.get("FITTED_short_sleeve_shirt")
+    garment = bpy.data.objects.get("FITTED_ImageGuided_Garment")
     mannequin = bpy.data.objects.get("FITTED_Physical_Mannequin")
     if garment is None or mannequin is None:
         raise RuntimeError(
-            "Expected FITTED_short_sleeve_shirt and FITTED_Physical_Mannequin "
+            "Expected FITTED_ImageGuided_Garment and FITTED_Physical_Mannequin "
             "objects in the saved Blender scene."
         )
 
