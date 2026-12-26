@@ -1424,6 +1424,7 @@ def map_sleeve_vertices(
     upper_radius: float,
     cuff_radius: float,
     sleeve_length: float,
+    arm_surface_vertices: list[Vector] | None = None,
 ) -> None:
     cap_y_profile, cap_3d_profile = build_sleeve_cap_profile(panel, xy_layer)
     cap_min_x = min(point[0] for point in panel["polygon"])
