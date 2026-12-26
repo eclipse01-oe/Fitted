@@ -124,6 +124,7 @@ class NormalizedGarmentInput:
             "profile_name": self.profile_name,
             "image_capture": {
                 view: {
+                    "garment_face": data["garment_face"],
                     "source_type": data["source_type"],
                     "width_px": data["width_px"],
                     "height_px": data["height_px"],
@@ -438,6 +439,13 @@ def normalize_garment_manifest(
             issues.append(f"images.{view} is required and must be an object.")
             continue
 
+        garment_face = item.get("garment_face")
+        if garment_face != view:
+            issues.append(
+                f"images.{view}.garment_face must be {view!r}; "
+                "the image face must be explicit and match its input slot."
+            )
+
         source_type = item.get("source_type")
         allowed_source_types = {
             "front": {"flat_lay", "catalog_product_image"},
@@ -625,6 +633,7 @@ def normalize_garment_manifest(
 
         images[view] = {
             **technical,
+            "garment_face": view,
             "feature_paths": normalized_feature_paths,
             "source_type": source_type,
             "capture": {
