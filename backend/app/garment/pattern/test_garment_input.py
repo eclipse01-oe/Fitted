@@ -259,6 +259,7 @@ class GarmentInputTests(unittest.TestCase):
         self.document["measurements"]["finished_garment"] = [
             {"name": "chest_flat_width", "value": 55, "unit": "cm", "source": "tape_measure"},
             {"name": "front_body_length", "value": 72, "unit": "cm", "source": "tape_measure"},
+            {"name": "body_length", "value": 72, "unit": "cm", "source": "tape_measure"},
         ]
         self.document["scale_references"] = [
             {
