@@ -172,6 +172,19 @@ jobs:
             --obj image/garments/fitted/image_guided_garment.obj \
             --report image/garments/fitted/image_guided_garment_assembly.json
 
+      - name: Render image-guided garment on mannequin
+        working-directory: backend
+        run: |
+          mkdir -p image/garments/fitted/image_guided_diagnostics
+          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
+            image/garments/fitted/image_guided_garment.blend \
+            --python app/blender/render_image_guided_garment.py -- \
+            --blend image/garments/fitted/image_guided_garment.blend \
+            --output-dir image/garments/fitted/image_guided_diagnostics
+          test -s image/garments/fitted/image_guided_diagnostics/front.png
+          test -s image/garments/fitted/image_guided_diagnostics/side.png
+          test -s image/garments/fitted/image_guided_diagnostics/rear.png
+
       - name: Validate final draped garment (legacy simulation)
         working-directory: backend
         continue-on-error: true
@@ -238,6 +251,7 @@ jobs:
             backend/image/garments/fitted/image_guided_garment.obj
             backend/image/garments/fitted/image_guided_garment.blend
             backend/image/garments/fitted/image_guided_garment_assembly.json
+            backend/image/garments/fitted/image_guided_diagnostics/**
             backend/image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*
             backend/image/garments/fitted/measurement_diagnostics/**
             backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
