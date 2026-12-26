@@ -71,6 +71,57 @@ _NAME_ALIASES = {
     "garment_length": "body_length",
     "shoulder_span": "shoulder_width",
     "arm_length": "sleeve_length",
+    "chest_flat_width": "flat_chest_width",
+    "flat_waist_width": "waist_flat_width",
+    "flat_hem_width": "hem_flat_width",
+    "upper_sleeve_width_flat": "upper_sleeve_flat_width",
+    "sleeve_opening_width_flat": "sleeve_opening_flat_width",
+}
+
+# Measurement semantics are deliberately descriptive. They do not imply that a
+# value is present, required, or safe to apply to geometry.
+_MEASUREMENT_SEMANTICS = {
+    "chest_circumference": ("circumference", "body_or_garment"),
+    "waist_circumference": ("circumference", "body_or_garment"),
+    "hip_circumference": ("circumference", "body"),
+    "neck_circumference": ("circumference", "body"),
+    "upper_arm_circumference": ("circumference", "body"),
+    "elbow_circumference": ("circumference", "body"),
+    "wrist_circumference": ("circumference", "body"),
+    "shoulder_width": ("width", "body_or_garment"),
+    "back_width": ("width", "body"),
+    "armhole_depth": ("vertical_depth", "body_or_garment"),
+    "front_torso_length": ("length", "body"),
+    "back_torso_length": ("length", "body"),
+    "shoulder_to_elbow": ("length", "body"),
+    "shoulder_to_wrist": ("length", "body"),
+    "flat_chest_width": ("flat_width", "finished_garment"),
+    "waist_flat_width": ("flat_width", "finished_garment"),
+    "hem_flat_width": ("flat_width", "finished_garment"),
+    "front_body_length": ("length", "finished_garment"),
+    "back_body_length": ("length", "finished_garment"),
+    "body_length": ("length", "finished_garment"),
+    "side_seam_length": ("length", "finished_garment"),
+    "shoulder_slope": ("vertical_drop", "finished_garment"),
+    "neck_opening_width": ("width", "finished_garment"),
+    "front_neck_depth": ("vertical_depth", "finished_garment"),
+    "back_neck_depth": ("vertical_depth", "finished_garment"),
+    "finished_neck_ribbing_width": ("width", "finished_garment"),
+    "approximate_neckline_circumference": ("circumference", "finished_garment"),
+    "upper_sleeve_flat_width": ("flat_width", "finished_garment"),
+    "upper_sleeve_circumference": ("circumference", "finished_garment"),
+    "sleeve_opening_flat_width": ("flat_width", "finished_garment"),
+    "sleeve_opening_circumference": ("circumference", "finished_garment"),
+    "sleeve_length": ("length", "finished_garment"),
+    "sleeve_cap_height": ("vertical_depth", "finished_garment_or_pattern"),
+    "sleeve_underarm_length": ("length", "finished_garment_or_pattern"),
+    "front_chest_width": ("pattern_width", "pattern"),
+    "back_chest_width": ("pattern_width", "pattern"),
+    "front_armhole_seam_length": ("seam_length", "pattern"),
+    "back_armhole_seam_length": ("seam_length", "pattern"),
+    "sleeve_cap_seam_length": ("seam_length", "pattern"),
+    "sleeve_underarm_seam_length": ("seam_length", "pattern"),
+    "seam_allowance": ("allowance_width", "pattern"),
 }
 
 
@@ -373,8 +424,11 @@ def _normalize_measurement_groups(
                 continue
 
             value_mm = float(raw_value) * UNITS_TO_MM[unit]
+            semantic = _MEASUREMENT_SEMANTICS.get(name)
             group[name] = {
                 "value_mm": value_mm,
+                "measurement_kind": semantic[0] if semantic else "unspecified",
+                "measurement_basis": semantic[1] if semantic else group_name,
                 "original_value": float(raw_value),
                 "original_unit": unit,
                 "source": source,
