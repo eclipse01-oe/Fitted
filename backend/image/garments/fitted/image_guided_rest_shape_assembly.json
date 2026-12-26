@@ -427,13 +427,13 @@
     },
     {
       "name": "left_shoulder",
-      "mean_gap_mm": 0.0,
-      "max_gap_mm": 0.0
+      "mean_gap_mm": 1.541873047035652e-05,
+      "max_gap_mm": 6.188917057900187e-05
     },
     {
       "name": "right_shoulder",
-      "mean_gap_mm": 0.0,
-      "max_gap_mm": 0.0
+      "mean_gap_mm": 1.6512042097388167e-05,
+      "max_gap_mm": 6.006850114687196e-05
     },
     {
       "name": "left_side",
