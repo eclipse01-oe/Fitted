@@ -29,6 +29,11 @@ def _manifest(front: str, back: str) -> dict:
         "schema_version": 1,
         "garment_id": "fixture-shirt",
         "profile_name": "short_sleeve_shirt",
+        "garment_spec": {
+            "category": "t_shirt",
+            "style": "crew_neck_short_sleeve",
+            "fabric": {"construction": "knit"},
+        },
         "images": {
             "front": {"garment_face": "front", "path": front, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
             "back": {"garment_face": "back", "path": back, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
@@ -294,6 +299,31 @@ class GarmentInputTests(unittest.TestCase):
             normalized.measurements["finished_garment"]["flat_chest_width"]["value_mm"],
             550.0,
         )
+
+
+    def test_preserves_tshirt_style_and_known_fabric_construction(self):
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        self.assertEqual(normalized.garment_spec["category"], "t_shirt")
+        self.assertEqual(
+            normalized.garment_spec["style"],
+            "crew_neck_short_sleeve",
+        )
+        self.assertEqual(
+            normalized.garment_spec["fabric"]["construction"],
+            "knit",
+        )
+        self.assertNotIn("fiber_content", normalized.garment_spec["fabric"])
+        self.assertNotIn("weight_gsm", normalized.garment_spec["fabric"])
+
+    def test_rejects_invalid_fabric_stretch_percentage(self):
+        self.document["garment_spec"]["fabric"]["stretch_percentage"] = 125
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "stretch_percentage must be between 0 and 100",
+        ):
+            normalize_garment_manifest(self.manifest)
 
     def test_rejects_unknown_image_source_type(self):
         self.document["images"]["front"]["source_type"] = "product_catalog"
