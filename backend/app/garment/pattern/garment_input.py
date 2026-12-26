@@ -122,6 +122,18 @@ _MEASUREMENT_SEMANTICS = {
     "sleeve_cap_seam_length": ("seam_length", "pattern"),
     "sleeve_underarm_seam_length": ("seam_length", "pattern"),
     "seam_allowance": ("allowance_width", "pattern"),
+    "shoulder_seam_allowance": ("allowance_width", "pattern"),
+    "side_seam_allowance": ("allowance_width", "pattern"),
+    "armhole_seam_allowance": ("allowance_width", "pattern"),
+    "neckline_seam_allowance": ("allowance_width", "pattern"),
+    "sleeve_underarm_seam_allowance": ("allowance_width", "pattern"),
+    "sleeve_hem_allowance": ("hem_allowance_width", "pattern"),
+    "bottom_hem_allowance": ("hem_allowance_width", "pattern"),
+    "chest_ease": ("ease", "pattern"),
+    "waist_ease": ("ease", "pattern"),
+    "hem_or_hip_ease": ("ease", "pattern"),
+    "shoulder_ease": ("ease", "pattern"),
+    "upper_arm_ease": ("ease", "pattern"),
 }
 
 
