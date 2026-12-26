@@ -32,10 +32,24 @@
       ],
       "properties": {
         "front": {
-          "$ref": "#/$defs/image"
+          "allOf": [
+            { "$ref": "#/$defs/image" },
+            {
+              "properties": {
+                "garment_face": { "const": "front" }
+              }
+            }
+          ]
         },
         "back": {
-          "$ref": "#/$defs/image"
+          "allOf": [
+            { "$ref": "#/$defs/image" },
+            {
+              "properties": {
+                "garment_face": { "const": "back" }
+              }
+            }
+          ]
         }
       }
     },
@@ -225,11 +239,15 @@
       "type": "object",
       "additionalProperties": true,
       "required": [
+        "garment_face",
         "path",
         "source_type",
         "capture"
       ],
       "properties": {
+        "garment_face": {
+          "enum": ["front", "back"]
+        },
         "path": {
           "type": "string",
           "minLength": 1
