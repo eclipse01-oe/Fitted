@@ -154,6 +154,25 @@ jobs:
         continue-on-error: true
         run: bash scripts/run_mens_xl_shirt_fit.sh --simulate
 
+      - name: Capture the pre-simulation image-guided garment baseline
+        working-directory: backend
+        env:
+          PATTERN_PATH: image/test/pattern_geometry/calibrated_pattern_geometry.json
+          GARMENT_OUTPUT: image/garments/fitted/image_guided_rest_shape.obj
+          GARMENT_BLEND_OUTPUT: image/garments/fitted/image_guided_rest_shape.blend
+          GARMENT_REPORT_OUTPUT: image/garments/fitted/image_guided_rest_shape_assembly.json
+        run: |
+          bash scripts/run_image_guided_garment.sh --no-simulate --confirm-pattern-review
+          mkdir -p image/garments/fitted/image_guided_rest_shape_diagnostics
+          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
+            image/garments/fitted/image_guided_rest_shape.blend \
+            --python app/blender/render_image_guided_garment.py -- \
+            --blend image/garments/fitted/image_guided_rest_shape.blend \
+            --output-dir image/garments/fitted/image_guided_rest_shape_diagnostics
+          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/front.png
+          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/side.png
+          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/rear.png
+
       - name: Assemble and validate the four-panel image-guided garment
         working-directory: backend
         env:
@@ -193,6 +212,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f \
+            backend/image/garments/fitted/image_guided_rest_shape.blend \
+            backend/image/garments/fitted/image_guided_rest_shape.obj \
+            backend/image/garments/fitted/image_guided_rest_shape_assembly.json \
+            backend/image/garments/fitted/image_guided_rest_shape_diagnostics/front.png \
+            backend/image/garments/fitted/image_guided_rest_shape_diagnostics/side.png \
+            backend/image/garments/fitted/image_guided_rest_shape_diagnostics/rear.png \
             backend/image/garments/fitted/image_guided_garment.blend \
             backend/image/garments/fitted/image_guided_garment.obj \
             backend/image/garments/fitted/image_guided_garment_assembly.json \
