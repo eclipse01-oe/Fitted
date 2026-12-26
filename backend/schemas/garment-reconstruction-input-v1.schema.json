@@ -378,6 +378,16 @@
         },
         "reference_marker": {
           "type": "object"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "method": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       },
       "allOf": [
@@ -421,6 +431,65 @@
                   },
                   "no_overlap_or_occlusion": {
                     "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "enum": [
+                  "catalog_product_image",
+                  "synthetic_estimated"
+                ]
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "provenance"
+            ],
+            "properties": {
+              "provenance": {
+                "required": [
+                  "method"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "const": "synthetic_estimated"
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "provenance": {
+                "required": [
+                  "is_photographic_observation"
+                ],
+                "properties": {
+                  "is_photographic_observation": {
+                    "const": false
                   }
                 }
               }
