@@ -294,6 +294,10 @@ jobs:
             backend/image/garments/fitted/mens_xl_shirt.blend
             backend/image/garments/fitted/mens_xl_shirt_draped.obj
             backend/image/garments/fitted/mens_xl_shirt_draped.blend
+            backend/image/garments/fitted/image_guided_rest_shape.obj
+            backend/image/garments/fitted/image_guided_rest_shape.blend
+            backend/image/garments/fitted/image_guided_rest_shape_assembly.json
+            backend/image/garments/fitted/image_guided_rest_shape_diagnostics/**
             backend/image/garments/fitted/image_guided_garment.obj
             backend/image/garments/fitted/image_guided_garment.blend
             backend/image/garments/fitted/image_guided_garment_assembly.json
