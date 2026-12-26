@@ -547,7 +547,7 @@ def _map_image_guided_sleeve(
     joints: dict[str, Vector],
     physical_vertices: list[Vector],
     segmentation: dict[str, list[int]],
-) -> None:
+) -> dict[str, Any]:
     cap_names = _role_edges(panel, "sleeve_cap")
     cuff_names = _role_edges(panel, "cuff")
     if len(cap_names) != 2 or not cuff_names:
@@ -598,7 +598,12 @@ def _map_image_guided_sleeve(
     # The profile's left/right names follow the image-view convention. The
     # HMR2 body uses anatomical left/right, so the original mapping is retained.
     body_side = "right" if panel["name"] == "left_sleeve" else "left"
-    map_sleeve_vertices(
+    arm_surface_vertices = [
+        physical_vertices[index]
+        for index in segmentation.get(f"{body_side}Arm", [])
+        if 0 <= index < len(physical_vertices)
+    ]
+    return map_sleeve_vertices(
         bm=bm,
         panel=adapter,
         xy_layer=xy_layer,
@@ -608,10 +613,7 @@ def _map_image_guided_sleeve(
         upper_radius=upper_radius,
         cuff_radius=cuff_radius,
         sleeve_length=sleeve_length,
-        arm_surface_vertices=[
-            physical_vertices[index]
-            for index in segmentation.get(f"{body_side}Arm", [])
-        ],
+        arm_surface_vertices=arm_surface_vertices,
     )
 
 
@@ -884,8 +886,9 @@ def main() -> None:
         for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
             sleeve_vertex.co = body_vertex.co.copy()
 
+    arm_mapping_report = {}
     for sleeve_name in ("left_sleeve", "right_sleeve"):
-        _map_image_guided_sleeve(
+        arm_mapping_report[sleeve_name] = _map_image_guided_sleeve(
             bm=bm,
             panel=panels[sleeve_name],
             xy_layer=xy_layer,
@@ -1065,6 +1068,7 @@ def main() -> None:
         "seams_remain_separate_panel_boundaries": True,
         "edge_snap_tolerance_mm": args.edge_snap_tolerance_mm,
         "edge_projection": edge_projection_report,
+        "arm_mapping": arm_mapping_report,
         "sewing_seam_lengths": seam_checks,
         "seam_gaps_before_simulation": seam_gap_report,
         "seam_topology_before_simulation": topology_before_simulation,
