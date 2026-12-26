@@ -30,8 +30,8 @@ def _manifest(front: str, back: str) -> dict:
         "garment_id": "fixture-shirt",
         "profile_name": "short_sleeve_shirt",
         "images": {
-            "front": {"path": front, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
-            "back": {"path": back, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
+            "front": {"garment_face": "front", "path": front, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
+            "back": {"garment_face": "back", "path": back, "source_type": "flat_lay", "capture": dict(_CAPTURE)},
         },
         "measurements": {
             "body": [
@@ -232,6 +232,16 @@ class GarmentInputTests(unittest.TestCase):
         with self.assertRaisesRegex(GarmentInputValidationError, "finished_garment.*body_length"):
             normalize_garment_manifest(self.manifest)
 
+
+    def test_rejects_face_identity_that_does_not_match_the_image_slot(self):
+        self.document["images"]["back"]["garment_face"] = "front"
+        self._write()
+        with self.assertRaisesRegex(
+            GarmentInputValidationError,
+            "images.back.garment_face must be 'back'",
+        ):
+            normalize_garment_manifest(self.manifest)
+
     def test_rejects_unknown_image_source_type(self):
         self.document["images"]["front"]["source_type"] = "product_catalog"
         self._write()
@@ -240,12 +250,14 @@ class GarmentInputTests(unittest.TestCase):
 
     def test_accepts_catalog_front_and_synthetic_back_with_explicit_provenance(self):
         self.document["images"]["front"] = {
+            "garment_face": "front",
             "path": "front.png",
             "source_type": "catalog_product_image",
             "capture": {},
             "provenance": {"method": "existing_project_asset"},
         }
         self.document["images"]["back"] = {
+            "garment_face": "back",
             "path": "generated:plain_short_sleeve_crew_neck_v1",
             "source_type": "synthetic_estimated",
             "capture": {},
