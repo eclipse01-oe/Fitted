@@ -18,11 +18,29 @@ MeasurementUnit = Literal["mm", "cm", "m", "in"]
 
 
 @dataclass(frozen=True)
-class GarmentImages:
-    """The original front and back image inputs for one garment."""
+class GarmentFaceInput:
+    """One source image with its explicit garment face identity."""
 
-    front: ImageInput
-    back: ImageInput
+    garment_face: GarmentView
+    image: ImageInput
+
+    def __post_init__(self) -> None:
+        if self.garment_face not in ("front", "back"):
+            raise ValueError("garment_face must be either 'front' or 'back'.")
+
+
+@dataclass(frozen=True)
+class GarmentImages:
+    """The separately identified front and back source images."""
+
+    front: GarmentFaceInput
+    back: GarmentFaceInput
+
+    def __post_init__(self) -> None:
+        if self.front.garment_face != "front":
+            raise ValueError("The front image input must have garment_face='front'.")
+        if self.back.garment_face != "back":
+            raise ValueError("The back image input must have garment_face='back'.")
 
 
 @dataclass(frozen=True)
@@ -196,6 +214,7 @@ class GarmentInstance:
 
 __all__ = [
     "GarmentImages",
+    "GarmentFaceInput",
     "GarmentInput",
     "GarmentPanelInstance",
     "GarmentInstance",
