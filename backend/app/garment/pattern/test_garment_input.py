@@ -140,9 +140,9 @@ class GarmentInputTests(unittest.TestCase):
 
         reconstruction = completeness["two_dimensional_reconstruction"]
         fitting = completeness["mannequin_fitting"]
-        self.assertTrue(reconstruction["ready"])
+        self.assertTrue(reconstruction["measurements_ready"])
         self.assertEqual(reconstruction["missing_required"], [])
-        self.assertFalse(fitting["ready"])
+        self.assertFalse(fitting["measurements_ready"])
         self.assertIn("body.shoulder_width", fitting["missing_required"])
         self.assertIn("body.upper_arm_circumference", fitting["missing_required"])
         self.assertIn("finished_garment.upper_sleeve_flat_width", fitting["missing_required"])
@@ -167,7 +167,7 @@ class GarmentInputTests(unittest.TestCase):
         completeness = normalize_garment_manifest(self.manifest).to_document()[
             "validation"
         ]["measurement_completeness"]
-        self.assertTrue(completeness["mannequin_fitting"]["ready"])
+        self.assertTrue(completeness["mannequin_fitting"]["measurements_ready"])
         self.assertEqual(completeness["mannequin_fitting"]["missing_required"], [])
 
     def test_complete_internal_seam_traces_make_the_input_reconstruction_ready(self):

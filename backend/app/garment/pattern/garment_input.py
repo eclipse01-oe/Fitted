@@ -183,9 +183,7 @@ class NormalizedGarmentInput:
                         f"{view}: {' or '.join(pair)}"
                     )
 
-        measurement_completeness = _measurement_completeness(
-            self.measurements, self.garment_spec
-        )
+        measurement_completeness = _measurement_completeness(self.measurements)
 
         return {
             "schema_version": SCHEMA_VERSION,
@@ -224,9 +222,8 @@ class NormalizedGarmentInput:
 
 def _measurement_completeness(
     measurements: dict[str, dict[str, dict[str, Any]]],
-    garment_spec: dict[str, Any],
 ) -> dict[str, Any]:
-    """Report measurement sufficiency for 2D reconstruction and mannequin fitting."""
+    """Report measurement sufficiency separately from image/geometry readiness."""
     requirements = {
         "two_dimensional_reconstruction": {
             "required": {"finished_garment": ("flat_chest_width", "body_length")},
@@ -293,7 +290,7 @@ def _measurement_completeness(
         recommended = stage_requirements["recommended"]
         missing_required = missing_names(required)
         result[stage] = {
-            "ready": not missing_required,
+            "measurements_ready": not missing_required,
             "required_measurements": qualified_names(required),
             "missing_required": missing_required,
             "recommended_measurements": qualified_names(recommended),
