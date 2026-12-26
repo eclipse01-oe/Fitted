@@ -133,6 +133,43 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(validation["status"], "feature_traces_required")
         self.assertEqual(len(validation["missing_feature_seams"]), 4)
 
+    def test_measurement_completeness_separates_2d_reconstruction_from_fitting(self):
+        self._write()
+        document = normalize_garment_manifest(self.manifest).to_document()
+        completeness = document["validation"]["measurement_completeness"]
+
+        reconstruction = completeness["two_dimensional_reconstruction"]
+        fitting = completeness["mannequin_fitting"]
+        self.assertTrue(reconstruction["ready"])
+        self.assertEqual(reconstruction["missing_required"], [])
+        self.assertFalse(fitting["ready"])
+        self.assertIn("body.shoulder_width", fitting["missing_required"])
+        self.assertIn("body.upper_arm_circumference", fitting["missing_required"])
+        self.assertIn("finished_garment.upper_sleeve_flat_width", fitting["missing_required"])
+        self.assertIn("finished_garment.front_neck_depth", fitting["missing_required"])
+        self.assertNotIn("body.chest_circumference", fitting["missing_required"])
+        self.assertEqual(len(completeness["conditional"]), 2)
+
+    def test_complete_core_tshirt_measurements_enable_mannequin_fitting_readiness(self):
+        self.document["measurements"]["body"].extend([
+            {"name": "shoulder_width", "value": 44, "unit": "cm", "source": "tape_measure"},
+            {"name": "upper_arm_circumference", "value": 31, "unit": "cm", "source": "tape_measure"},
+            {"name": "armhole_depth", "value": 22, "unit": "cm", "source": "tape_measure"},
+        ])
+        self.document["measurements"]["finished_garment"].extend([
+            {"name": "upper_sleeve_flat_width", "value": 19, "unit": "cm", "source": "tape_measure"},
+            {"name": "sleeve_opening_flat_width", "value": 16, "unit": "cm", "source": "tape_measure"},
+            {"name": "neck_opening_width", "value": 18, "unit": "cm", "source": "tape_measure"},
+            {"name": "front_neck_depth", "value": 8, "unit": "cm", "source": "tape_measure"},
+            {"name": "back_neck_depth", "value": 2, "unit": "cm", "source": "tape_measure"},
+        ])
+        self._write()
+        completeness = normalize_garment_manifest(self.manifest).to_document()[
+            "validation"
+        ]["measurement_completeness"]
+        self.assertTrue(completeness["mannequin_fitting"]["ready"])
+        self.assertEqual(completeness["mannequin_fitting"]["missing_required"], [])
+
     def test_complete_internal_seam_traces_make_the_input_reconstruction_ready(self):
         self.document["images"]["front"]["feature_paths"] = [
             {

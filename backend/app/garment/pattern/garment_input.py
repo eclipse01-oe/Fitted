@@ -86,6 +86,7 @@ _MEASUREMENT_SEMANTICS = {
     "hip_circumference": ("circumference", "body"),
     "neck_circumference": ("circumference", "body"),
     "upper_arm_circumference": ("circumference", "body"),
+    "armhole_circumference": ("circumference", "body"),
     "elbow_circumference": ("circumference", "body"),
     "wrist_circumference": ("circumference", "body"),
     "shoulder_width": ("width", "body_or_garment"),
@@ -182,6 +183,10 @@ class NormalizedGarmentInput:
                         f"{view}: {' or '.join(pair)}"
                     )
 
+        measurement_completeness = _measurement_completeness(
+            self.measurements, self.garment_spec
+        )
+
         return {
             "schema_version": SCHEMA_VERSION,
             "garment_id": self.garment_id,
@@ -210,10 +215,112 @@ class NormalizedGarmentInput:
                 ),
                 "can_reconstruct": not missing_feature_seams,
                 "missing_feature_seams": missing_feature_seams,
+                "measurement_completeness": measurement_completeness,
                 "blocking_issues": [],
                 "warnings": list(self.warnings),
             },
         }
+
+
+def _measurement_completeness(
+    measurements: dict[str, dict[str, dict[str, Any]]],
+    garment_spec: dict[str, Any],
+) -> dict[str, Any]:
+    """Report measurement sufficiency for 2D reconstruction and mannequin fitting."""
+    requirements = {
+        "two_dimensional_reconstruction": {
+            "required": {"finished_garment": ("flat_chest_width", "body_length")},
+            "recommended": {
+                "finished_garment": ("shoulder_width", "sleeve_length"),
+                "body": ("chest_circumference",),
+            },
+        },
+        "mannequin_fitting": {
+            "required": {
+                "body": (
+                    "chest_circumference",
+                    "shoulder_width",
+                    "upper_arm_circumference",
+                    "armhole_depth",
+                ),
+                "finished_garment": (
+                    "flat_chest_width",
+                    "shoulder_width",
+                    "body_length",
+                    "sleeve_length",
+                    "upper_sleeve_flat_width",
+                    "sleeve_opening_flat_width",
+                    "neck_opening_width",
+                    "front_neck_depth",
+                    "back_neck_depth",
+                ),
+            },
+            "recommended": {
+                "body": ("back_width", "neck_circumference", "armhole_circumference"),
+                "finished_garment": (
+                    "waist_flat_width",
+                    "hem_flat_width",
+                    "front_body_length",
+                    "back_body_length",
+                    "armhole_depth",
+                    "finished_neck_ribbing_width",
+                    "upper_sleeve_circumference",
+                    "sleeve_opening_circumference",
+                    "side_seam_length",
+                ),
+            },
+        },
+    }
+
+    def qualified_names(grouped_names: dict[str, tuple[str, ...]]) -> list[str]:
+        return [
+            f"{group}.{name}"
+            for group, names in grouped_names.items()
+            for name in names
+        ]
+
+    def missing_names(grouped_names: dict[str, tuple[str, ...]]) -> list[str]:
+        return [
+            f"{group}.{name}"
+            for group, names in grouped_names.items()
+            for name in names
+            if name not in measurements.get(group, {})
+        ]
+
+    result: dict[str, Any] = {}
+    for stage, stage_requirements in requirements.items():
+        required = stage_requirements["required"]
+        recommended = stage_requirements["recommended"]
+        missing_required = missing_names(required)
+        result[stage] = {
+            "ready": not missing_required,
+            "required_measurements": qualified_names(required),
+            "missing_required": missing_required,
+            "recommended_measurements": qualified_names(recommended),
+            "missing_recommended": missing_names(recommended),
+        }
+
+    result["conditional"] = [
+        {
+            "measurements": [
+                "body.waist_circumference",
+                "finished_garment.waist_flat_width",
+            ],
+            "condition": "Required when the T-shirt is intentionally shaped or tapered at the waist.",
+        },
+        {
+            "measurements": [
+                "body.hip_circumference",
+                "finished_garment.hem_flat_width",
+            ],
+            "condition": "Required when the T-shirt is longline, hip-shaped or has a deliberately shaped hem.",
+        },
+    ]
+    result["measurement_accuracy_note"] = (
+        "Readiness checks presence only. Source, confidence, specimen identity and "
+        "measurement accuracy must still be reviewed."
+    )
+    return result
 
 
 def canonical_measurement_name(name: str) -> str:
