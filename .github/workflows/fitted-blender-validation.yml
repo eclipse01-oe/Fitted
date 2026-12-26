@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: fitted-blender-validation-${{ github.ref }}
@@ -184,6 +184,25 @@ jobs:
           test -s image/garments/fitted/image_guided_diagnostics/front.png
           test -s image/garments/fitted/image_guided_diagnostics/side.png
           test -s image/garments/fitted/image_guided_diagnostics/rear.png
+
+      - name: Save image-guided Blender scene and views to dev
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f \
+            backend/image/garments/fitted/image_guided_garment.blend \
+            backend/image/garments/fitted/image_guided_garment.obj \
+            backend/image/garments/fitted/image_guided_garment_assembly.json \
+            backend/image/garments/fitted/image_guided_diagnostics/front.png \
+            backend/image/garments/fitted/image_guided_diagnostics/side.png \
+            backend/image/garments/fitted/image_guided_diagnostics/rear.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Save image-guided Blender scene and diagnostic views"
+            git push origin HEAD:dev
+          else
+            echo "No generated Blender files changed."
+          fi
 
       - name: Validate final draped garment (legacy simulation)
         working-directory: backend
