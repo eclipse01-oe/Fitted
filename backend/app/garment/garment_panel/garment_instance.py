@@ -104,6 +104,12 @@ class GarmentPanelInstance:
         if not isinstance(result, Mapping):
             raise TypeError("Panel result must be a mapping.")
 
+        result_face = result.get("garment_face")
+        if result_face != expected_view:
+            raise ValueError(
+                f"Expected garment_face={expected_view!r}, got {result_face!r}."
+            )
+
         result_view = result.get("view")
         if result_view != expected_view:
             raise ValueError(
