@@ -4,10 +4,11 @@
   "units": "metres",
   "physical_scale_status": "affine_estimated",
   "pattern_visual_review_required": true,
+  "pattern_review_signoff": "operator_confirmed",
   "body_height_cm": 160.0,
   "panel_count": 4,
   "seam_count": 10,
-  "sewing_spring_edges": 310,
+  "sewing_spring_edges": 0,
   "seam_vertex_pairs_welded": 0,
   "seams_remain_separate_panel_boundaries": true,
   "edge_snap_tolerance_mm": 10.0,
@@ -101,7 +102,7 @@
       },
       "back_right_side": {
         "max_distance_mm": 7.218571308146753,
-        "mean_distance_mm": 1.5745088212728477,
+        "mean_distance_mm": 1.5745088212728486,
         "backtrack_fraction": 0.0,
         "direction": "forward",
         "projected_length_mm": 509.42186600773925
@@ -138,52 +139,38 @@
       },
       "left_sleeve_back_cap": {
         "max_distance_mm": 2.9054287643923526,
-        "mean_distance_mm": 1.3999047930491326,
+        "mean_distance_mm": 1.3999047930491324,
         "backtrack_fraction": 0.0,
         "direction": "forward",
         "projected_length_mm": 158.95601571204804
       },
-      "left_sleeve_front_outline": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 2.0724163126336257e-15,
+      "left_sleeve_front_underarm": {
+        "max_distance_mm": 0.002577123739733153,
+        "mean_distance_mm": 0.001076441773532009,
         "backtrack_fraction": 0.0,
-        "direction": "forward",
-        "projected_length_mm": 261.69382228831466
+        "direction": "reverse",
+        "projected_length_mm": 125.13041139754728
       },
-      "left_sleeve_back_outline": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 2.0724163126336257e-15,
+      "left_sleeve_back_underarm": {
+        "max_distance_mm": 0.0025771237397191264,
+        "mean_distance_mm": 0.0010764417735305446,
         "backtrack_fraction": 0.0,
         "direction": "forward",
-        "projected_length_mm": 261.69382228831466
+        "projected_length_mm": 125.13041139754728
       },
       "left_sleeve_front_cuff": {
-        "max_distance_mm": 7.105427357601002e-15,
-        "mean_distance_mm": 2.0539125955565396e-15,
+        "max_distance_mm": 0.004754462054343326,
+        "mean_distance_mm": 0.0015403758139720964,
         "backtrack_fraction": 0.0,
         "direction": "forward",
         "projected_length_mm": 153.69376879350511
       },
       "left_sleeve_back_cuff": {
-        "max_distance_mm": 7.105427357601002e-15,
-        "mean_distance_mm": 2.349972068789915e-15,
+        "max_distance_mm": 0.004754462054402601,
+        "mean_distance_mm": 0.0015403758139721482,
         "backtrack_fraction": 0.0,
         "direction": "reverse",
         "projected_length_mm": 153.69376879350511
-      },
-      "left_sleeve_front_underarm": {
-        "max_distance_mm": 2.7240533570204284,
-        "mean_distance_mm": 1.4582145956869754,
-        "backtrack_fraction": 0.0,
-        "direction": "reverse",
-        "projected_length_mm": 119.7360032737098
-      },
-      "left_sleeve_back_underarm": {
-        "max_distance_mm": 2.9054287643923526,
-        "mean_distance_mm": 1.3967096689418501,
-        "backtrack_fraction": 0.0,
-        "direction": "forward",
-        "projected_length_mm": 131.61121521502935
       }
     },
     "right_sleeve": {
@@ -196,53 +183,63 @@
       },
       "right_sleeve_back_cap": {
         "max_distance_mm": 7.40701966213417,
-        "mean_distance_mm": 2.9675314484083786,
+        "mean_distance_mm": 2.967531448408378,
         "backtrack_fraction": 0.0,
         "direction": "forward",
         "projected_length_mm": 150.03317510985346
       },
-      "right_sleeve_front_outline": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 1.7763568394002505e-15,
+      "right_sleeve_front_underarm": {
+        "max_distance_mm": 0.026120994394776966,
+        "mean_distance_mm": 0.008948673113278113,
         "backtrack_fraction": 0.0,
-        "direction": "forward",
-        "projected_length_mm": 296.8464251610094
+        "direction": "reverse",
+        "projected_length_mm": 155.961942678073
       },
-      "right_sleeve_back_outline": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 1.7763568394002505e-15,
+      "right_sleeve_back_underarm": {
+        "max_distance_mm": 0.026120994394776966,
+        "mean_distance_mm": 0.008948673113276646,
         "backtrack_fraction": 0.0,
         "direction": "forward",
-        "projected_length_mm": 296.8464251610094
+        "projected_length_mm": 155.961942678073
       },
       "right_sleeve_front_cuff": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 7.031412489292658e-16,
+        "max_distance_mm": 0.04912999322939144,
+        "mean_distance_mm": 0.007354305118532456,
         "backtrack_fraction": 0.0,
         "direction": "forward",
         "projected_length_mm": 161.90196345244613
       },
       "right_sleeve_back_cuff": {
-        "max_distance_mm": 1.4210854715202004e-14,
-        "mean_distance_mm": 6.661338147750939e-16,
+        "max_distance_mm": 0.04912999322939144,
+        "mean_distance_mm": 0.007354305118534913,
         "backtrack_fraction": 0.0,
         "direction": "reverse",
         "projected_length_mm": 161.90196345244613
-      },
-      "right_sleeve_front_underarm": {
-        "max_distance_mm": 7.664290173502423,
-        "mean_distance_mm": 3.0963833986166076,
-        "backtrack_fraction": 0.0,
-        "direction": "reverse",
-        "projected_length_mm": 153.19509692381826
-      },
-      "right_sleeve_back_underarm": {
-        "max_distance_mm": 7.40701966213417,
-        "mean_distance_mm": 3.055682765240982,
-        "backtrack_fraction": 0.0,
-        "direction": "forward",
-        "projected_length_mm": 157.5703919355734
       }
+    }
+  },
+  "arm_mapping": {
+    "left_sleeve": {
+      "profile_source": "segmented_upper_arm",
+      "segmented_upper_arm_vertex_count": 284,
+      "profile_station_count": 9,
+      "straight_shoulder_elbow_length_mm": 232.42546828080867,
+      "profile_path_length_mm": 275.9518237479988,
+      "curvature_ratio": 1.1872701635889706,
+      "max_centerline_deviation_from_joint_axis_mm": 31.59848145947381,
+      "measured_sleeve_length_mm": 218.64596605274727,
+      "sleeve_reach_fraction": 0.7923338323446499
+    },
+    "right_sleeve": {
+      "profile_source": "segmented_upper_arm",
+      "segmented_upper_arm_vertex_count": 284,
+      "profile_station_count": 9,
+      "straight_shoulder_elbow_length_mm": 240.12917836044952,
+      "profile_path_length_mm": 303.42843030258837,
+      "curvature_ratio": 1.2636049995020704,
+      "max_centerline_deviation_from_joint_axis_mm": 32.29190852228479,
+      "measured_sleeve_length_mm": 251.75508286478154,
+      "sleeve_reach_fraction": 0.8297016947743606
     }
   },
   "sewing_seam_lengths": [
@@ -257,8 +254,8 @@
         "left_sleeve",
         "left_sleeve_front_cap"
       ],
-      "length_a_mm": 164.65648420503405,
-      "length_b_mm": 164.65648420503405,
+      "length_a_mm": 164.65648420503408,
+      "length_b_mm": 164.65648420503408,
       "relative_difference": 0.0,
       "status": "within_tolerance"
     },
@@ -289,9 +286,9 @@
         "right_sleeve",
         "right_sleeve_front_cap"
       ],
-      "length_a_mm": 152.1986908048284,
-      "length_b_mm": 152.19869080482843,
-      "relative_difference": 1.8674082727065316e-16,
+      "length_a_mm": 152.19869080482843,
+      "length_b_mm": 152.19869080482846,
+      "relative_difference": 1.867408272706531e-16,
       "status": "within_tolerance"
     },
     {
@@ -306,8 +303,8 @@
         "right_sleeve_back_cap"
       ],
       "length_a_mm": 153.81049654795154,
-      "length_b_mm": 150.11232642353002,
-      "relative_difference": 0.024336244894438475,
+      "length_b_mm": 150.11232642353,
+      "relative_difference": 0.024336244894438662,
       "status": "within_tolerance"
     },
     {
@@ -354,8 +351,8 @@
         "back_left_side"
       ],
       "length_a_mm": 494.7040586855352,
-      "length_b_mm": 503.06874238236406,
-      "relative_difference": 0.016766710192693764,
+      "length_b_mm": 503.068742382364,
+      "relative_difference": 0.01676671019269365,
       "status": "within_tolerance"
     },
     {
@@ -369,9 +366,9 @@
         "back_bodice",
         "back_right_side"
       ],
-      "length_a_mm": 544.8418403033911,
+      "length_a_mm": 544.8418403033912,
       "length_b_mm": 512.7875323435915,
-      "relative_difference": 0.060615389074484015,
+      "relative_difference": 0.06061538907448423,
       "status": "within_tolerance"
     },
     {
@@ -462,20 +459,20 @@
   "seam_topology_before_simulation": {
     "face_component_count": 4,
     "largest_face_components": [
-      3091,
+      3101,
       2757,
-      703,
-      602
+      524,
+      507
     ],
     "non_manifold_edge_count": 0
   },
   "seam_topology_after_assembly": {
     "face_component_count": 4,
     "largest_face_components": [
-      3091,
+      3101,
       2757,
-      703,
-      602
+      524,
+      507
     ],
     "non_manifold_edge_count": 0
   },
@@ -485,8 +482,8 @@
     "gravity_scale": 0.2
   },
   "outputs": {
-    "obj": "/workspace/backend/image/garments/fitted/image_guided_garment.obj",
-    "blend": "/workspace/backend/image/garments/fitted/image_guided_garment.blend"
+    "obj": "/home/runner/work/Fitted/Fitted/backend/image/garments/fitted/image_guided_garment.obj",
+    "blend": "/home/runner/work/Fitted/Fitted/backend/image/garments/fitted/image_guided_garment.blend"
   },
   "limitations": [
     "The HMR2 mannequin and garment images do not encode fabric-specific mechanical properties.",
