@@ -178,6 +178,7 @@ def create_synthetic_panel(
         )
 
     return {
+        "garment_face": view,
         "view": view,
         "garmentiq_class": profile.garmentiq_class,
         "boundary": boundary,
