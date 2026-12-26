@@ -11,6 +11,7 @@ from .garment_config.garment_types import (
     ImageInput,
 )
 from .garment_panel.garment_instance import (
+    GarmentFaceInput,
     GarmentImages,
     GarmentInput,
     GarmentInstance,
@@ -61,8 +62,8 @@ class CreateGarment:
 
         garment_input = GarmentInput(
             images=GarmentImages(
-                front=front_image,
-                back=back_image,
+                front=GarmentFaceInput(garment_face="front", image=front_image),
+                back=GarmentFaceInput(garment_face="back", image=back_image),
             ),
             profile=profile,
             measurements=measurements or {},
@@ -82,8 +83,8 @@ class CreateGarment:
         timestamp = created_at.strftime("%Y-%m-%d_%H-%M-%S")
 
         front_result = create_panel(
-            image=garment_input.images.front,
-            view="front",
+            image=garment_input.images.front.image,
+            view=garment_input.images.front.garment_face,
             garment_class=garmentiq_class,
             landmark_service=self.landmark_service,
             **self._panel_output_options(garment_id, timestamp, "front"),
@@ -93,16 +94,16 @@ class CreateGarment:
 
         if synthetic_back_landmarks is not None:
             back_result = create_synthetic_panel(
-                image=garment_input.images.back,
-                view="back",
+                image=garment_input.images.back.image,
+                view=garment_input.images.back.garment_face,
                 profile=profile,
                 semantic_landmarks=synthetic_back_landmarks,
                 **self._panel_output_options(garment_id, timestamp, "back"),
             )
         else:
             back_result = create_panel(
-                image=garment_input.images.back,
-                view="back",
+                image=garment_input.images.back.image,
+                view=garment_input.images.back.garment_face,
                 garment_class=garmentiq_class,
                 landmark_service=self.landmark_service,
                 **self._panel_output_options(garment_id, timestamp, "back"),
@@ -129,8 +130,8 @@ class CreateGarment:
             )
 
         image_inputs: tuple[tuple[GarmentView, ImageInput], ...] = (
-            ("front", garment_input.images.front),
-            ("back", garment_input.images.back),
+            (garment_input.images.front.garment_face, garment_input.images.front.image),
+            (garment_input.images.back.garment_face, garment_input.images.back.image),
         )
 
         local_image_paths: dict[GarmentView, str] = {}
