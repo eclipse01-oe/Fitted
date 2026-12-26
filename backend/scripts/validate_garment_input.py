@@ -57,6 +57,29 @@ def main() -> None:
     print("Scale references:", len(normalized.scale_references))
     print("Status:", document["validation"]["status"].upper())
     print("Can reconstruct:", document["validation"]["can_reconstruct"])
+    completeness = document["validation"]["measurement_completeness"]
+    for stage, label in (
+        ("two_dimensional_reconstruction", "2D reconstruction"),
+        ("mannequin_fitting", "Mannequin fitting"),
+    ):
+        stage_report = completeness[stage]
+        print(f"{label} measurement-ready:", stage_report["measurements_ready"])
+        if stage_report["missing_required"]:
+            print(
+                f"{label} missing required measurements:",
+                ", ".join(stage_report["missing_required"]),
+            )
+        if stage_report["missing_recommended"]:
+            print(
+                f"{label} missing recommended measurements:",
+                ", ".join(stage_report["missing_recommended"]),
+            )
+    for item in completeness["conditional"]:
+        print(
+            "CONDITIONAL:",
+            ", ".join(item["measurements"]),
+            "-", item["condition"],
+        )
     for warning in normalized.warnings:
         print("WARNING:", warning)
 
