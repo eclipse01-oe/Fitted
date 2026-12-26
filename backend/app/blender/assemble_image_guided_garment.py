@@ -894,11 +894,22 @@ def main() -> None:
         back_vertices = _edge_vertices(panels, back_ref)
         front_name = front_ref["name"]
         body_side = "right" if "_left_" in front_name else "left"
-        _place_image_guided_shoulder_seam(
+        neck_anchor = body_surface.neck_side_points[body_side]
+        shoulder_anchor = body_surface.shoulder_surface_points[body_side]
+        shoulder_path = body_surface.shoulder_surface_path(
+            neck_anchor,
+            shoulder_anchor,
+            samples=33,
+        )
+        # Follow the actual torso/shoulder surface instead of drawing a straight
+        # 3D chord between the neck and shoulder anchors. The chord cut through
+        # the mannequin and pulled the shoulder panels inward, creating folds
+        # before cloth simulation even began.
+        place_shoulder_seam(
             front_vertices,
             back_vertices,
-            neck_anchor=body_surface.neck_side_points[body_side],
-            shoulder_anchor=body_surface.shoulder_surface_points[body_side],
+            xy_layer=xy_layer,
+            shoulder_path=shoulder_path,
         )
         pinned_vertices.extend(front_vertices)
         pinned_vertices.extend(back_vertices)
