@@ -1537,11 +1537,13 @@ def connect_sewing_spring(
     aligned_b = orient_edge_pair(edge_a, edge_b)
     created = 0
     for a, b in zip(edge_a, aligned_b):
-        if a is b or vector_distance(a.co, b.co) <= 1e-6:
-            # Coincident seam vertices need no sewing spring. A zero-length
-            # loose edge is redundant and can destabilise cloth relaxation.
+        if a is b:
+            # A shared vertex is already stitched topologically.
             continue
         try:
+            # Sewing springs are constraints between distinct panel vertices.
+            # Their positions may be coincident at initialization; that is the
+            # desired starting state, not a reason to omit the constraint.
             bm.edges.new((a, b))
             created += 1
         except ValueError:
