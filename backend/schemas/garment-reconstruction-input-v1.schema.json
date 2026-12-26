@@ -26,21 +26,57 @@
     "garment_spec": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["category", "style", "fabric"],
+      "required": [
+        "category",
+        "style",
+        "fabric"
+      ],
       "properties": {
-        "category": { "const": "t_shirt" },
-        "style": { "const": "crew_neck_short_sleeve" },
-        "fit": { "enum": ["slim", "regular", "relaxed", "oversized"] },
+        "category": {
+          "const": "t_shirt"
+        },
+        "style": {
+          "const": "crew_neck_short_sleeve"
+        },
+        "fit": {
+          "enum": [
+            "slim",
+            "regular",
+            "relaxed",
+            "oversized"
+          ]
+        },
         "fabric": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["construction"],
+          "required": [
+            "construction"
+          ],
           "properties": {
-            "construction": { "const": "knit" },
-            "fiber_content": { "type": "string", "minLength": 1 },
-            "weight_gsm": { "type": "number", "exclusiveMinimum": 0 },
-            "stretch_percentage": { "type": "number", "minimum": 0, "maximum": 100 },
-            "stretch_direction": { "enum": ["course", "wale", "both", "unknown"] }
+            "construction": {
+              "const": "knit"
+            },
+            "fiber_content": {
+              "type": "string",
+              "minLength": 1
+            },
+            "weight_gsm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "stretch_percentage": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "stretch_direction": {
+              "enum": [
+                "course",
+                "wale",
+                "both",
+                "unknown"
+              ]
+            }
           }
         }
       }
@@ -55,20 +91,40 @@
       "properties": {
         "front": {
           "allOf": [
-            { "$ref": "#/$defs/image" },
+            {
+              "$ref": "#/$defs/image"
+            },
             {
               "properties": {
-                "garment_face": { "const": "front" }
+                "garment_face": {
+                  "const": "front"
+                },
+                "source_type": {
+                  "enum": [
+                    "flat_lay",
+                    "catalog_product_image"
+                  ]
+                }
               }
             }
           ]
         },
         "back": {
           "allOf": [
-            { "$ref": "#/$defs/image" },
+            {
+              "$ref": "#/$defs/image"
+            },
             {
               "properties": {
-                "garment_face": { "const": "back" }
+                "garment_face": {
+                  "const": "back"
+                },
+                "source_type": {
+                  "enum": [
+                    "flat_lay",
+                    "synthetic_estimated"
+                  ]
+                }
               }
             }
           ]
@@ -268,44 +324,44 @@
       ],
       "properties": {
         "garment_face": {
-          "enum": ["front", "back"]
+          "enum": [
+            "front",
+            "back"
+          ]
         },
         "path": {
           "type": "string",
           "minLength": 1
         },
         "source_type": {
-          "const": "flat_lay"
+          "enum": [
+            "flat_lay",
+            "catalog_product_image",
+            "synthetic_estimated"
+          ]
         },
         "capture": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "garment_laid_flat",
-            "not_stretched",
-            "no_major_folds",
-            "whole_garment_visible",
-            "camera_perpendicular",
-            "no_overlap_or_occlusion"
-          ],
+          "required": [],
           "properties": {
             "garment_laid_flat": {
-              "const": true
+              "type": "boolean"
             },
             "not_stretched": {
-              "const": true
+              "type": "boolean"
             },
             "no_major_folds": {
-              "const": true
+              "type": "boolean"
             },
             "whole_garment_visible": {
-              "const": true
+              "type": "boolean"
             },
             "camera_perpendicular": {
-              "const": true
+              "type": "boolean"
             },
             "no_overlap_or_occlusion": {
-              "const": true
+              "type": "boolean"
             }
           }
         },
@@ -323,7 +379,55 @@
         "reference_marker": {
           "type": "object"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "const": "flat_lay"
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "capture": {
+                "required": [
+                  "garment_laid_flat",
+                  "not_stretched",
+                  "no_major_folds",
+                  "whole_garment_visible",
+                  "camera_perpendicular",
+                  "no_overlap_or_occlusion"
+                ],
+                "properties": {
+                  "garment_laid_flat": {
+                    "const": true
+                  },
+                  "not_stretched": {
+                    "const": true
+                  },
+                  "no_major_folds": {
+                    "const": true
+                  },
+                  "whole_garment_visible": {
+                    "const": true
+                  },
+                  "camera_perpendicular": {
+                    "const": true
+                  },
+                  "no_overlap_or_occlusion": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "measurement": {
       "type": "object",
