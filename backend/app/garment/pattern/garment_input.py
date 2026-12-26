@@ -140,6 +140,7 @@ class NormalizedGarmentInput:
     manifest_path: Path
     garment_id: str
     profile_name: str
+    garment_spec: dict[str, Any]
     images: dict[str, dict[str, Any]]
     measurements: dict[str, dict[str, dict[str, Any]]]
     scale_references: tuple[dict[str, Any], ...]
@@ -173,6 +174,7 @@ class NormalizedGarmentInput:
             "schema_version": SCHEMA_VERSION,
             "garment_id": self.garment_id,
             "profile_name": self.profile_name,
+            "garment_spec": self.garment_spec,
             "image_capture": {
                 view: {
                     "garment_face": data["garment_face"],
@@ -442,6 +444,87 @@ def _normalize_measurement_groups(
     return normalized
 
 
+
+def _normalize_garment_spec(raw_spec: Any, issues: list[str]) -> dict[str, Any]:
+    """Validate optional style and material facts without guessing unknown values."""
+    if raw_spec is None:
+        return {}
+    if not isinstance(raw_spec, dict):
+        issues.append("'garment_spec' must be an object when supplied.")
+        return {}
+
+    category = raw_spec.get("category")
+    style = raw_spec.get("style")
+    if category != "t_shirt":
+        issues.append("garment_spec.category must be 't_shirt' for short_sleeve_shirt.")
+    if style != "crew_neck_short_sleeve":
+        issues.append(
+            "garment_spec.style must be 'crew_neck_short_sleeve' for this input profile."
+        )
+
+    result: dict[str, Any] = {"category": category, "style": style}
+    fit = raw_spec.get("fit")
+    if fit is not None:
+        if fit not in {"slim", "regular", "relaxed", "oversized"}:
+            issues.append("garment_spec.fit must be slim, regular, relaxed or oversized.")
+        else:
+            result["fit"] = fit
+
+    fabric = raw_spec.get("fabric")
+    if not isinstance(fabric, dict):
+        issues.append("garment_spec.fabric must be an object.")
+        fabric = {}
+    construction = fabric.get("construction")
+    if construction != "knit":
+        issues.append("garment_spec.fabric.construction must be 'knit' for a T-shirt.")
+    normalized_fabric: dict[str, Any] = {"construction": construction}
+
+    fiber_content = fabric.get("fiber_content")
+    if fiber_content is not None:
+        if not isinstance(fiber_content, str) or not fiber_content.strip():
+            issues.append("garment_spec.fabric.fiber_content must be a non-empty string.")
+        else:
+            normalized_fabric["fiber_content"] = fiber_content.strip()
+
+    weight_gsm = fabric.get("weight_gsm")
+    if weight_gsm is not None:
+        if (
+            isinstance(weight_gsm, bool)
+            or not isinstance(weight_gsm, (int, float))
+            or not math.isfinite(float(weight_gsm))
+            or float(weight_gsm) <= 0
+        ):
+            issues.append("garment_spec.fabric.weight_gsm must be a positive finite number.")
+        else:
+            normalized_fabric["weight_gsm"] = float(weight_gsm)
+
+    stretch_percentage = fabric.get("stretch_percentage")
+    if stretch_percentage is not None:
+        if (
+            isinstance(stretch_percentage, bool)
+            or not isinstance(stretch_percentage, (int, float))
+            or not math.isfinite(float(stretch_percentage))
+            or not 0 <= float(stretch_percentage) <= 100
+        ):
+            issues.append(
+                "garment_spec.fabric.stretch_percentage must be between 0 and 100."
+            )
+        else:
+            normalized_fabric["stretch_percentage"] = float(stretch_percentage)
+
+    stretch_direction = fabric.get("stretch_direction")
+    if stretch_direction is not None:
+        if stretch_direction not in {"course", "wale", "both", "unknown"}:
+            issues.append(
+                "garment_spec.fabric.stretch_direction must be course, wale, both or unknown."
+            )
+        else:
+            normalized_fabric["stretch_direction"] = stretch_direction
+
+    result["fabric"] = normalized_fabric
+    return result
+
+
 def normalize_garment_manifest(
     manifest_path: str | Path,
     *,
@@ -475,6 +558,8 @@ def normalize_garment_manifest(
             + ", ".join(sorted(SUPPORTED_PROFILES))
             + "."
         )
+
+    garment_spec = _normalize_garment_spec(raw.get("garment_spec"), issues)
 
     garment_id = raw.get("garment_id")
     if not isinstance(garment_id, str) or not garment_id.strip():
@@ -877,6 +962,7 @@ def normalize_garment_manifest(
         manifest_path=path,
         garment_id=garment_id.strip(),
         profile_name=str(profile_name),
+        garment_spec=garment_spec,
         images=images,
         measurements=measurements,
         scale_references=tuple(scale_references),
