@@ -23,6 +23,28 @@
     "profile_name": {
       "const": "short_sleeve_shirt"
     },
+    "garment_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "style", "fabric"],
+      "properties": {
+        "category": { "const": "t_shirt" },
+        "style": { "const": "crew_neck_short_sleeve" },
+        "fit": { "enum": ["slim", "regular", "relaxed", "oversized"] },
+        "fabric": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["construction"],
+          "properties": {
+            "construction": { "const": "knit" },
+            "fiber_content": { "type": "string", "minLength": 1 },
+            "weight_gsm": { "type": "number", "exclusiveMinimum": 0 },
+            "stretch_percentage": { "type": "number", "minimum": 0, "maximum": 100 },
+            "stretch_direction": { "enum": ["course", "wale", "both", "unknown"] }
+          }
+        }
+      }
+    },
     "images": {
       "type": "object",
       "additionalProperties": false,
