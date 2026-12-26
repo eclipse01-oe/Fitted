@@ -722,6 +722,49 @@ def main() -> None:
     )
 
     pattern = read_json(pattern_path)
+
+    # A generated pattern carries its original input provenance. Never allow a
+    # catalogue front image, synthetic back proxy, or unverified scale to be
+    # promoted into a physical 3D garment merely by passing the review flag.
+    garment_input = pattern.get("garment_input")
+    if isinstance(garment_input, dict):
+        input_images = garment_input.get("images", {})
+        invalid_views = [
+            view for view in ("front", "back")
+            if input_images.get(view, {}).get("source_type") != "flat_lay"
+        ]
+        if invalid_views:
+            details = ", ".join(
+                f"{view}={input_images.get(view, {}).get('source_type', 'missing')}"
+                for view in invalid_views
+            )
+            raise ValueError(
+                "3D fitting requires real front and back flat-lay photographs of "
+                "the same physical garment. Rejected input provenance: "
+                f"{details}. A catalogue image or synthetic back proxy may be used "
+                "for exploratory 2D work, but not as physical fitting evidence."
+            )
+        scale = pattern.get("physical_scale", {})
+        if (
+            scale.get("status") != "calibrated"
+            or scale.get("independently_validated") is not True
+        ):
+            raise ValueError(
+                "3D fitting requires independently validated physical scale. "
+                "The current pattern scale is estimated or insufficiently checked."
+            )
+        measurement_validation = pattern.get("measurement_validation", {})
+        if measurement_validation.get("status") != "passed":
+            raise ValueError(
+                "3D fitting requires all applicable finished-garment measurement "
+                "checks to pass; inspect the 2D pattern and measurement diagnostics first."
+            )
+        sewing_validation = pattern.get("sewing_validation", {})
+        if sewing_validation.get("length_compatibility_passed") is not True:
+            raise ValueError(
+                "3D fitting requires compatible sewing-edge lengths across all panels."
+            )
+
     if not args.confirm_pattern_review:
         raise ValueError(
             "3D fitting is blocked until the 2D pattern has been visually reviewed. "
