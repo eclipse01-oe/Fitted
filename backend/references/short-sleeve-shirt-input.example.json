@@ -4,6 +4,7 @@
   "profile_name": "short_sleeve_shirt",
   "images": {
     "front": {
+      "garment_face": "front",
       "path": "../images/reference/next_level_nl3600_front.jpg",
       "source_type": "flat_lay",
       "capture": {
@@ -16,6 +17,7 @@
       }
     },
     "back": {
+      "garment_face": "back",
       "path": "../images/reference/next_level_nl3600_back.jpg",
       "source_type": "flat_lay",
       "capture": {
