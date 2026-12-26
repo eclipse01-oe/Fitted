@@ -106,5 +106,12 @@
       "physical_axis": "vertical",
       "label": "Synthetic back proxy vertical scale reference: measured finished-garment body length"
     }
-  ]
+  ],
+  "garment_spec": {
+    "category": "t_shirt",
+    "style": "crew_neck_short_sleeve",
+    "fabric": {
+      "construction": "knit"
+    }
+  }
 }
