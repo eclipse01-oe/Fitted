@@ -1184,17 +1184,6 @@ def main() -> None:
         for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
             sleeve_vertex.co = body_vertex.co.copy()
 
-    for seam in seams:
-        if seam["type"] != "sleeve_underarm":
-            continue
-        sleeve_name = seam["edge_a"]["piece"]
-        _align_sleeve_underarm_preserving_cap(
-            panels[sleeve_name],
-            _edge_vertices(panels, seam["edge_a"]),
-            _edge_vertices(panels, seam["edge_b"]),
-            xy_layer=xy_layer,
-        )
-
     seam_gap_report = []
     sewing_edge_count = 0
     sewing_vertex_pairs: list[tuple[int, int]] = []
