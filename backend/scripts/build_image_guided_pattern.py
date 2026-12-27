@@ -21,6 +21,9 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import cv2
+import numpy as np
+
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
@@ -38,6 +41,7 @@ from app.garment.pattern.image_guided_reconstruction import (
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 from app.garment.pattern.landmark_quality import LandmarkQualityAssessor
+from app.garment.pattern.feature_path_detection import trace_dark_ridge_path
 from app.garment.pattern.panel_geometry_reconstruction import PatternGeometryIncompleteError
 
 
@@ -289,6 +293,108 @@ def _landmark_quality_documents(reconstruction) -> dict[str, dict[str, Any]]:
     return documents
 
 
+def _auto_trace_front_armholes(
+    garment,
+    feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
+    debug_output_dir: Path | None,
+) -> list[dict[str, Any]]:
+    """Trace visible front armhole seams and retain their evidence and scores."""
+    panel = garment.panels["front"]
+    image_path = garment.source_images["front"]
+    source = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    if source is None:
+        raise ValueError(f"Could not read front source image for seam tracing: {image_path}")
+
+    processed_height, processed_width = panel.boundary.processed_shape
+    if source.shape[:2] != (processed_height, processed_width):
+        source = cv2.resize(
+            source,
+            (processed_width, processed_height),
+            interpolation=cv2.INTER_AREA,
+        )
+
+    image_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
+    mask = np.asarray(panel.boundary.mask)
+    if mask.dtype == np.bool_ or (mask.size and float(mask.max()) <= 1.0):
+        mask = mask.astype(np.uint8) * 255
+
+    scale_x = float(panel.boundary.scale_x)
+    scale_y = float(panel.boundary.scale_y)
+    candidates: list[dict[str, Any]] = []
+    accepted_paths: list[ObservedFeaturePath] = []
+    overlay = source.copy()
+
+    for side in ("l", "r"):
+        start = panel.mapped_landmarks[f"shoulder_{side}"]
+        end = panel.mapped_landmarks[f"armpit_{side}"]
+        name = f"front_{'left' if side == 'l' else 'right'}_armhole"
+        candidate = trace_dark_ridge_path(
+            image_rgb,
+            mask,
+            name=name,
+            start=start,
+            end=end,
+        )
+        original_points = tuple(
+            (point[0] * scale_x, point[1] * scale_y)
+            for point in candidate.points
+        )
+        candidate_document = {
+            "name": candidate.name,
+            "source": "image_trace",
+            "method": candidate.method,
+            "confidence": candidate.confidence,
+            "confidence_semantics": "heuristic quality score; not a calibrated probability",
+            "accepted": candidate.accepted,
+            "mean_ridge_contrast": candidate.mean_ridge_contrast,
+            "ridge_continuity": candidate.ridge_continuity,
+            "offset_std_px": candidate.offset_std_px,
+            "mask_coverage": candidate.mask_coverage,
+            "points_processed_image_px": [list(point) for point in candidate.points],
+            "points_original_image_px": [list(point) for point in original_points],
+        }
+        candidates.append(candidate_document)
+
+        points = np.rint(np.asarray(candidate.points)).astype(np.int32)
+        colour = (0, 0, 255) if candidate.accepted else (0, 165, 255)
+        cv2.polylines(overlay, [points], False, colour, 3, cv2.LINE_AA)
+        cv2.circle(overlay, tuple(points[0]), 6, (255, 0, 0), -1)
+        cv2.circle(overlay, tuple(points[-1]), 6, (0, 255, 0), -1)
+        cv2.putText(
+            overlay,
+            f"{name}: {candidate.confidence:.2f} {'accepted' if candidate.accepted else 'review'}",
+            (max(5, int(start[0]) - 80), max(20, int(start[1]) - 12)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.48,
+            colour,
+            1,
+            cv2.LINE_AA,
+        )
+
+        if candidate.accepted:
+            accepted_paths.append(ObservedFeaturePath(
+                name=candidate.name,
+                points=original_points,
+                source="image_trace",
+                confidence=candidate.confidence,
+            ))
+
+    if accepted_paths:
+        feature_paths["front"] = (
+            *feature_paths.get("front", ()),
+            *accepted_paths,
+        )
+
+    if debug_output_dir is not None:
+        debug_output_dir.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(
+            str(debug_output_dir / "auto-traced-front-seams.png"),
+            overlay,
+        )
+
+    return candidates
+
+
 def main() -> None:
     args = parse_args()
     normalized_input = None
@@ -364,6 +470,11 @@ def main() -> None:
         profile_name=profile_name,
         synthetic_back_landmarks=synthetic_back_landmarks,
     )
+    auto_traced_feature_paths = _auto_trace_front_armholes(
+        garment,
+        feature_paths,
+        args.debug_output_dir,
+    )
     reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
         garment,
         feature_paths_by_view=feature_paths,
@@ -415,6 +526,7 @@ def main() -> None:
             },
             "landmark_quality": landmark_quality_documents,
             "landmark_quality_requires_review": quality_requires_review,
+            "auto_traced_feature_paths": auto_traced_feature_paths,
             "unresolved_edges": unresolved_edges,
             "garment_input": input_document,
             "input_manifest": {
@@ -431,13 +543,11 @@ def main() -> None:
                 "can_start_3d_fitting": False,
                 "reasons": [
                     "HRNet landmark detection completed, but complete panel geometry was not reconstructed.",
+                    "Front armhole candidates were traced from visible image evidence; review is still required.",
+                    "The back view is synthetic, so its internal seam traces remain unobserved.",
                     *[
                         f"{edge['name']}: {edge['reason']}"
                         for edge in unresolved_edges
-                    ],
-                    *[
-                        f"Missing observed feature trace: {name}"
-                        for name in input_validation.get("missing_feature_seams", [])
                     ],
                     *input_validation.get("warnings", []),
                     (
