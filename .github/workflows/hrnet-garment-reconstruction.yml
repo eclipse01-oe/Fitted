@@ -184,7 +184,7 @@ jobs:
               and seams_ok
           )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"eligible={'true' if eligible else 'false'}\\n")
+              output.write(f"eligible={'true' if eligible else 'false'}\n")
           print(f"Exploratory Blender preview eligible: {eligible}")
           print(f"Normalized measurements compatible: {measurement_ok}")
           print(f"All seam lengths within 15%: {seams_ok}")
@@ -203,16 +203,16 @@ jobs:
         if: steps.blender_gate.outputs.eligible == 'true'
         working-directory: backend
         run: |
-          blender --background --python app/blender/assemble_image_guided_garment.py -- \\
-            --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \\
-            --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \\
-            --pattern image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json \\
-            --segments models/hmr2/data/smpl_vert_seg.json \\
-            --output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.obj \\
-            --blend-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.blend \\
-            --report-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory-report.json \\
-            --render-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.png \\
-            --frames 1 --gravity-scale 0 --no-simulate \\
+          blender --background --python app/blender/assemble_image_guided_garment.py -- \
+            --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
+            --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
+            --pattern image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json \
+            --segments models/hmr2/data/smpl_vert_seg.json \
+            --output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.obj \
+            --blend-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.blend \
+            --report-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory-report.json \
+            --render-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.png \
+            --frames 1 --gravity-scale 0 --no-simulate \
             --exploratory-preview --confirm-pattern-review
 
       - name: Publish compact HRNet seam diagnostics to dev
