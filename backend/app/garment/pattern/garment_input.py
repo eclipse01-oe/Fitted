@@ -183,6 +183,12 @@ class NormalizedGarmentInput:
                         f"{view}: {' or '.join(pair)}"
                     )
 
+        estimated_feature_seams = [
+            f"{view}: {feature['name']}"
+            for view in ("front", "back")
+            for feature in self.images[view].get("feature_paths", [])
+            if feature.get("source") == "synthetic_estimate"
+        ]
         measurement_completeness = _measurement_completeness(self.measurements)
 
         return {
@@ -209,10 +215,13 @@ class NormalizedGarmentInput:
             "scale_references": list(self.scale_references),
             "validation": {
                 "status": (
-                    "ready" if not missing_feature_seams else "feature_traces_required"
+                    "feature_traces_required" if missing_feature_seams
+                    else "review_required" if estimated_feature_seams
+                    else "ready"
                 ),
                 "can_reconstruct": not missing_feature_seams,
                 "missing_feature_seams": missing_feature_seams,
+                "estimated_feature_seams": estimated_feature_seams,
                 "measurement_completeness": measurement_completeness,
                 "blocking_issues": [],
                 "warnings": list(self.warnings),
