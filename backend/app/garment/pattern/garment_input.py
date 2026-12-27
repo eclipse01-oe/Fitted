@@ -208,11 +208,13 @@ class NormalizedGarmentInput:
         }
         back_view_geometry_constraints = {}
         for dimension, shared_name in back_dimension_fallbacks.items():
-            if dimension in back_specific:
-                selected = back_specific[dimension]
+            specific_item = back_specific.get(dimension)
+            shared_item = shared_finished.get(shared_name)
+            if isinstance(specific_item, dict) and specific_item.get("apply_to_geometry") is True:
+                selected = specific_item
                 source_status = "back_view_measurement"
-            elif shared_name in shared_finished:
-                selected = shared_finished[shared_name]
+            elif isinstance(shared_item, dict) and shared_item.get("apply_to_geometry") is True:
+                selected = shared_item
                 source_status = "shared_finished_garment_measurement"
             else:
                 selected = None
@@ -221,6 +223,11 @@ class NormalizedGarmentInput:
                 "source_status": source_status,
                 "value_mm": None if selected is None else selected["value_mm"],
                 "measurement_source": None if selected is None else selected["source"],
+                "validation_only_value_mm": (
+                    specific_item["value_mm"]
+                    if isinstance(specific_item, dict) and specific_item.get("apply_to_geometry") is not True
+                    else None
+                ),
             }
 
         return {
@@ -416,8 +423,14 @@ def _synthetic_back_template_landmarks(
 
     shared_chest = value(shared, "flat_chest_width", 550.0)
     shared_length = value(shared, "body_length", 720.0)
-    back_chest = value(specific, "chest_width", shared_chest)
-    back_length = value(specific, "body_length", shared_length)
+    def enabled(group: dict[str, dict[str, Any]], name: str) -> dict[str, Any] | None:
+        item = group.get(name)
+        return item if isinstance(item, dict) and item.get("apply_to_geometry") is True else None
+
+    back_chest_item = enabled(specific, "chest_width")
+    back_length_item = enabled(specific, "body_length")
+    back_chest = float(back_chest_item["value_mm"]) if back_chest_item else shared_chest
+    back_length = float(back_length_item["value_mm"]) if back_length_item else shared_length
     sx = back_chest / shared_chest
     sy = back_length / shared_length
     center_x = 400.0
@@ -433,11 +446,11 @@ def _synthetic_back_template_landmarks(
         landmarks[left_name] = (center_x - width_px / 2.0, landmarks[left_name][1])
         landmarks[right_name] = (center_x + width_px / 2.0, landmarks[right_name][1])
 
-    shoulder_width = specific.get("shoulder_width") or shared.get("shoulder_width")
-    waist_width = specific.get("waist_width") or shared.get("waist_flat_width")
-    hem_width = specific.get("hem_width") or shared.get("hem_flat_width")
-    neck_depth = specific.get("neck_depth") or shared.get("back_neck_depth")
-    armhole_depth = specific.get("view_armhole_depth") or shared.get("armhole_depth")
+    shoulder_width = enabled(specific, "shoulder_width") or enabled(shared, "shoulder_width")
+    waist_width = enabled(specific, "waist_width") or enabled(shared, "waist_flat_width")
+    hem_width = enabled(specific, "hem_width") or enabled(shared, "hem_flat_width")
+    neck_depth = enabled(specific, "neck_depth") or enabled(shared, "back_neck_depth")
+    armhole_depth = enabled(specific, "view_armhole_depth") or enabled(shared, "armhole_depth")
 
     if shoulder_width:
         set_width("shoulder_l", "shoulder_r", float(shoulder_width["value_mm"]))
@@ -740,7 +753,7 @@ def _normalize_measurement_groups(
                     issues.append(f"{label}.confidence must be between 0 and 1.")
                     continue
 
-            apply_to_geometry = item.get("apply_to_geometry", False)
+            apply_to_geometry = item.get("apply_to_geometry", group_name == "back_view")
             if not isinstance(apply_to_geometry, bool):
                 issues.append(f"{label}.apply_to_geometry must be a boolean when supplied.")
                 continue
