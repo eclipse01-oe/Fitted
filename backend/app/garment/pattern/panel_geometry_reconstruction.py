@@ -374,9 +374,19 @@ class PatternPanelGeometryReconstructor:
                 (f"{prefix}_neckline", True),
             )
 
+        # Keep the source sewing edges untouched, but simplify raster-derived
+        # silhouette paths for the closed panel outline. Segmentation contours can
+        # contain hundreds of sub-pixel/stair-step points along an otherwise smooth
+        # hem. RDP is bounded by a 1 px maximum deviation and preserves endpoints.
         outline = _join_paths(
             tuple(
-                tuple(reversed(paths[name])) if reverse else paths[name]
+                (
+                    tuple(reversed(_simplify_polyline(paths[name], 1.0)))
+                    if reverse
+                    else _simplify_polyline(paths[name], 1.0)
+                )
+                if edge_definitions[name].geometry_source == "silhouette"
+                else (tuple(reversed(paths[name])) if reverse else paths[name])
                 for name, reverse in outline_order
             ),
             self._MAX_JOIN_GAP_PX,
@@ -827,6 +837,59 @@ def _join_paths(
         )
     joined.pop()
     return tuple(joined)
+
+
+def _simplify_polyline(
+    points: tuple[Point2D, ...],
+    maximum_deviation: float,
+) -> tuple[Point2D, ...]:
+    """Simplify a polyline with iterative Ramer-Douglas-Peucker.
+
+    The endpoints are preserved and every removed point is within the requested
+    perpendicular-distance bound of the retained segment. This is for display/
+    triangulation outlines only; named sewing edges keep their original samples.
+    """
+    if maximum_deviation < 0:
+        raise ValueError("Maximum polyline deviation cannot be negative.")
+    if len(points) <= 2 or maximum_deviation == 0:
+        return points
+
+    def distance_to_segment(point: Point2D, start: Point2D, end: Point2D) -> float:
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        denominator = dx * dx + dy * dy
+        if denominator <= 1e-12:
+            return hypot(point[0] - start[0], point[1] - start[1])
+        ratio = max(
+            0.0,
+            min(
+                1.0,
+                ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy)
+                / denominator,
+            ),
+        )
+        projection = (start[0] + ratio * dx, start[1] + ratio * dy)
+        return hypot(point[0] - projection[0], point[1] - projection[1])
+
+    retained = {0, len(points) - 1}
+    pending = [(0, len(points) - 1)]
+    while pending:
+        start_index, end_index = pending.pop()
+        start = points[start_index]
+        end = points[end_index]
+        maximum_distance = -1.0
+        maximum_index = -1
+        for index in range(start_index + 1, end_index):
+            distance = distance_to_segment(points[index], start, end)
+            if distance > maximum_distance:
+                maximum_distance = distance
+                maximum_index = index
+        if maximum_distance > maximum_deviation and maximum_index >= 0:
+            retained.add(maximum_index)
+            pending.append((start_index, maximum_index))
+            pending.append((maximum_index, end_index))
+
+    return tuple(points[index] for index in sorted(retained))
 
 
 def _midpoint(first: Point2D, second: Point2D) -> Point2D:
