@@ -101,7 +101,7 @@ jobs:
             --pattern image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json \
             --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.blend \
             --render image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
-          test -s image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
+          test -s image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
 
       - name: Upload HRNet landmark and pattern diagnostics
         if: always()
