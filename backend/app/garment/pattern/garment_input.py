@@ -94,7 +94,6 @@ _MEASUREMENT_SEMANTICS = {
     "waist_width": ("flat_width", "view_specific_garment"),
     "hem_width": ("flat_width", "view_specific_garment"),
     "neck_depth": ("vertical_depth", "view_specific_garment"),
-    "view_armhole_depth": ("vertical_depth", "view_specific_garment"),
     "back_width": ("width", "body"),
     "armhole_depth": ("vertical_depth", "body_or_garment"),
     "front_torso_length": ("length", "body"),
@@ -204,7 +203,7 @@ class NormalizedGarmentInput:
             "waist_width": "waist_flat_width",
             "hem_width": "hem_flat_width",
             "neck_depth": "back_neck_depth",
-            "view_armhole_depth": "armhole_depth",
+            "armhole_depth": "armhole_depth",
         }
         back_view_geometry_constraints = {}
         for dimension, shared_name in back_dimension_fallbacks.items():
@@ -450,7 +449,7 @@ def _synthetic_back_template_landmarks(
     waist_width = enabled(specific, "waist_width") or enabled(shared, "waist_flat_width")
     hem_width = enabled(specific, "hem_width") or enabled(shared, "hem_flat_width")
     neck_depth = enabled(specific, "neck_depth") or enabled(shared, "back_neck_depth")
-    armhole_depth = enabled(specific, "view_armhole_depth") or enabled(shared, "armhole_depth")
+    armhole_depth = enabled(specific, "armhole_depth") or enabled(shared, "armhole_depth")
 
     if shoulder_width:
         set_width("shoulder_l", "shoulder_r", float(shoulder_width["value_mm"]))
