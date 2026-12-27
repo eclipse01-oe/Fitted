@@ -220,13 +220,15 @@ def calibrated_references():
 
 
 class SyntheticBackSeamReconciliationTests(unittest.TestCase):
-    def test_estimated_back_shoulders_and_underarm_curves_mate_to_adjusted_front(self):
+    def test_estimated_back_shoulders_and_sleeves_mate_to_adjusted_front(self):
         front_left = ((-250.0, 30.0), (-130.0, 20.0))
         front_right = ((130.0, 20.0), (250.0, 30.0))
         back_left = ((-70.0, 10.0), (-240.0, 30.0))
         back_right = ((240.0, 30.0), (70.0, 10.0))
-        front_underarm = ((-10.0, 0.0), (-10.0, 130.0))
-        back_underarm = ((10.0, 0.0), (10.0, 100.0))
+        front_cap = ((-10.0, 0.0), (-10.0, 30.0))
+        front_outline = ((-10.0, 30.0), (20.0, 30.0))
+        front_cuff = ((20.0, 30.0), (20.0, 0.0))
+        front_underarm = ((-10.0, 0.0), (20.0, 0.0))
         back_body = {
             "name": "back_bodice",
             "outline": [
@@ -236,6 +238,8 @@ class SyntheticBackSeamReconciliationTests(unittest.TestCase):
             "edges": [
                 {"name": "back_left_shoulder", "points": [list(p) for p in back_left]},
                 {"name": "back_right_shoulder", "points": [list(p) for p in back_right]},
+                {"name": "back_left_armhole", "points": [[-240.0, 30.0], [-240.0, 50.0]]},
+                {"name": "back_right_armhole", "points": [[240.0, 30.0], [240.0, 50.0]]},
             ],
             "landmarks_mm": {
                 "collar_l": [-70.0, 10.0],
@@ -244,32 +248,52 @@ class SyntheticBackSeamReconciliationTests(unittest.TestCase):
                 "shoulder_r": [240.0, 30.0],
             },
         }
-        left_sleeve = {
-            "name": "left_sleeve",
-            "outline": [[-30.0, 0.0], [30.0, 0.0], [30.0, 130.0], [-30.0, 130.0]],
-            "edges": [{"name": "left_sleeve_back_underarm", "points": [list(p) for p in back_underarm]}],
-        }
-        right_sleeve = {
-            "name": "right_sleeve",
-            "outline": [[-30.0, 0.0], [30.0, 0.0], [30.0, 130.0], [-30.0, 130.0]],
-            "edges": [{"name": "right_sleeve_back_underarm", "points": [list(p) for p in back_underarm]}],
-        }
+
+        def sleeve(name):
+            features = {
+                "cap": (front_cap, ((-10.0, 0.0), (-10.0, 24.0))),
+                "outline": (front_outline, ((-10.0, 24.0), (25.0, 24.0))),
+                "cuff": (front_cuff, ((25.0, 24.0), (25.0, 0.0))),
+                "underarm": (front_underarm, ((-10.0, 0.0), (25.0, 0.0))),
+            }
+            edges = []
+            for feature, (front_path, back_path) in features.items():
+                edges.append({
+                    "name": f"{name}_front_{feature}",
+                    "points": [list(point) for point in front_path],
+                })
+                edges.append({
+                    "name": f"{name}_back_{feature}",
+                    "points": [list(point) for point in back_path],
+                })
+            return {
+                "name": name,
+                "outline": [[-10.0, 0.0], [-10.0, 30.0], [20.0, 30.0], [20.0, 0.0]],
+                "edges": edges,
+            }
+
         pieces = {
             "front_bodice": {"name": "front_bodice"},
             "back_bodice": back_body,
-            "left_sleeve": left_sleeve,
-            "right_sleeve": right_sleeve,
+            "left_sleeve": sleeve("left_sleeve"),
+            "right_sleeve": sleeve("right_sleeve"),
         }
         transformed_edges = {
             "front_left_shoulder": front_left,
             "front_right_shoulder": front_right,
             "back_left_shoulder": back_left,
             "back_right_shoulder": back_right,
-            "left_sleeve_front_underarm": front_underarm,
-            "left_sleeve_back_underarm": back_underarm,
-            "right_sleeve_front_underarm": front_underarm,
-            "right_sleeve_back_underarm": back_underarm,
         }
+        for piece_name in ("left_sleeve", "right_sleeve"):
+            for feature, path_points in (
+                ("cap", front_cap),
+                ("outline", front_outline),
+                ("cuff", front_cuff),
+                ("underarm", front_underarm),
+            ):
+                transformed_edges[f"{piece_name}_front_{feature}"] = path_points
+                transformed_edges[f"{piece_name}_back_{feature}"] = tuple(reversed(path_points))
+
         landmarks = {
             "back_bodice": {
                 "collar_l": (-70.0, 10.0),
@@ -284,22 +308,29 @@ class SyntheticBackSeamReconciliationTests(unittest.TestCase):
             transformed_edges=transformed_edges,
             transformed_landmarks_by_piece=landmarks,
         )
-        self.assertEqual(len(reconciled), 4)
-        self.assertAlmostEqual(
-            _polyline_length(transformed_edges["back_left_shoulder"]),
-            _polyline_length(front_left),
-            delta=0.2,
-        )
-        self.assertAlmostEqual(
-            _polyline_length(transformed_edges["back_right_shoulder"]),
-            _polyline_length(front_right),
-            delta=0.2,
-        )
-        self.assertAlmostEqual(
-            _polyline_length(transformed_edges["right_sleeve_back_underarm"]),
-            _polyline_length(front_underarm),
-            delta=0.2,
-        )
+        self.assertEqual(len(reconciled), 6)
+        for side in ("left", "right"):
+            for feature in ("cap", "outline"):
+                self.assertEqual(
+                    transformed_edges[f"{side}_sleeve_back_{feature}"],
+                    transformed_edges[f"{side}_sleeve_front_{feature}"],
+                )
+            for feature in ("cuff", "underarm"):
+                self.assertEqual(
+                    transformed_edges[f"{side}_sleeve_back_{feature}"],
+                    tuple(reversed(transformed_edges[f"{side}_sleeve_front_{feature}"])),
+                )
+            self.assertAlmostEqual(
+                _polyline_length(transformed_edges[f"{side}_sleeve_back_underarm"]),
+                _polyline_length(front_underarm),
+                delta=0.2,
+            )
+        for side in ("left", "right"):
+            self.assertAlmostEqual(
+                _polyline_length(transformed_edges[f"back_{side}_armhole"]),
+                _polyline_length(front_cap),
+                delta=0.2,
+            )
         self.assertAlmostEqual(
             _distance(
                 landmarks["back_bodice"]["shoulder_l"],
