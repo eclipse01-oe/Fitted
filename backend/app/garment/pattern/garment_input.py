@@ -50,7 +50,7 @@ FEATURE_PATH_NAMES_BY_VIEW = {
         "right_sleeve_back_cap",
     },
 }
-FEATURE_PATH_SOURCES = {"manual_trace", "image_trace"}
+FEATURE_PATH_SOURCES = {"manual_trace", "image_trace", "synthetic_estimate"}
 
 
 REQUIRED_CAPTURE_ATTESTATIONS = (
@@ -358,6 +358,65 @@ def _synthetic_back_template_landmarks(template_name: str) -> dict[str, tuple[fl
     if template_name != "plain_short_sleeve_crew_neck_v1":
         raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
     return dict(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS)
+
+
+def _synthetic_back_feature_paths(
+    landmarks: dict[str, tuple[float, float]],
+) -> list[dict[str, Any]]:
+    """Build explicitly provisional seam curves for the procedural back proxy.
+
+    Each sleeve-cap path is the reverse of its matching bodice armhole path.
+    This creates a deterministic seam-length-compatible template pair, not
+    evidence of the physical garment's true rear construction.
+    """
+    required = ("shoulder_l", "armpit_l", "shoulder_r", "armpit_r")
+    missing = [name for name in required if name not in landmarks]
+    if missing:
+        raise ValueError(
+            "Synthetic back seam template is missing landmarks: "
+            + ", ".join(missing)
+        )
+
+    def cubic(p0, p1, p2, p3, count=17):
+        result = []
+        for index in range(count):
+            t = index / (count - 1)
+            u = 1.0 - t
+            x = u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0]
+            y = u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]
+            result.append([round(x, 3), round(y, 3)])
+        return result
+
+    generated = []
+    for side, label in (("l", "left"), ("r", "right")):
+        shoulder = landmarks["shoulder_" + side]
+        armpit = landmarks["armpit_" + side]
+        dx = armpit[0] - shoulder[0]
+        dy = armpit[1] - shoulder[1]
+        outward = -1.0 if side == "l" else 1.0
+        armhole = cubic(
+            shoulder,
+            (shoulder[0] + dx*0.22 + outward*9.0,
+             shoulder[1] + dy*0.30),
+            (armpit[0] - dx*0.18 + outward*5.0,
+             armpit[1] - dy*0.24),
+            armpit,
+        )
+        generated.append({
+            "name": "back_" + label + "_armhole",
+            "points": armhole,
+            "source": "synthetic_estimate",
+            "confidence": 0.25,
+            "assumption": "procedural_back_template_armhole_curve",
+        })
+        generated.append({
+            "name": label + "_sleeve_back_cap",
+            "points": list(reversed(armhole)),
+            "source": "synthetic_estimate",
+            "confidence": 0.25,
+            "assumption": "paired_reverse_of_procedural_back_armhole_curve",
+        })
+    return generated
 
 
 def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] | None:
@@ -885,6 +944,14 @@ def normalize_garment_manifest(
                 "confidence": None if confidence is None else float(confidence),
                 "coordinate_space": "original_image_pixels",
             })
+
+        if view == "back" and source_type == "synthetic_estimated":
+            supplied_names = {feature["name"] for feature in normalized_feature_paths}
+            generated = _synthetic_back_feature_paths(synthetic_landmarks or {})
+            normalized_feature_paths.extend(
+                feature for feature in generated
+                if feature["name"] not in supplied_names
+            )
 
         images[view] = {
             **technical,
