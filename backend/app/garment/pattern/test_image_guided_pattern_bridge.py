@@ -236,20 +236,35 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.references,
             measurements_mm={
                 "shoulder_width": {
-                    "value_mm": 300.0,
+                    "value_mm": 480.0,
                     "apply_to_geometry": True,
                     "source": "tape_measure",
                 },
             },
         )
         normalization = document["measurement_normalization"]
-        if normalization["seam_safety_guard"]["status"] == "rolled_back":
-            self.assertTrue(normalization["rejected_adjustments"])
-            self.assertTrue(all(
-                item["status"] == "rolled_back"
-                and item["rollback_reason"]
-                for item in normalization["rejected_adjustments"]
-            ))
+        self.assertEqual(
+            normalization["seam_safety_guard"]["status"],
+            "rolled_back",
+        )
+        self.assertTrue(normalization["rejected_adjustments"])
+        self.assertTrue(all(
+            item["status"] == "rolled_back"
+            and item["rollback_reason"]
+            for item in normalization["rejected_adjustments"]
+        ))
+        baseline = {
+            piece["name"]: piece
+            for piece in self.document["pieces"]
+        }
+        for piece in document["pieces"]:
+            original = baseline[piece["name"]]
+            self.assertEqual(piece["outline"], original["outline"])
+            self.assertEqual(piece["landmarks_mm"], original["landmarks_mm"])
+            self.assertEqual(
+                {edge["name"]: edge["points"] for edge in piece["edges"]},
+                {edge["name"]: edge["points"] for edge in original["edges"]},
+            )
 
     def test_exports_six_point_view_alignment_diagnostics(self):
         diagnostics = self.document["view_alignment_diagnostics"]
