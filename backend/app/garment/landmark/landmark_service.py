@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 import torch
 import garmentiq as giq
+from garmentiq.utils.device import resolve_device
 
 from garmentiq.garment_classes import garment_classes
 from garmentiq.landmark.detection.model_definition import (
@@ -18,6 +19,66 @@ from garmentiq.landmark.detection.model_definition import (
 
 from ..garment_config.garment_types import GarmentView, ImageInput
 from ..garment_utils.garment_img_preprocessing import handle_img_types
+
+
+def load_checkpoint_strict(
+    model: torch.nn.Module,
+    model_path: str | Path,
+    device: str | torch.device = "cpu",
+) -> torch.nn.Module:
+    """Load a complete, shape-compatible checkpoint or fail before inference.
+
+    GarmentIQ's convenience loader intentionally uses strict=False. That can
+    leave randomly initialised HRNet layers when a checkpoint only partially
+    matches. FITTED must not accept that silent degradation for geometry input.
+    """
+    checkpoint_path = Path(model_path)
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"GarmentIQ checkpoint not found: {checkpoint_path}")
+
+    checkpoint = torch.load(
+        checkpoint_path,
+        map_location="cpu",
+        weights_only=True,
+    )
+    if not isinstance(checkpoint, dict) or not all(
+        isinstance(key, str) and isinstance(value, torch.Tensor)
+        for key, value in checkpoint.items()
+    ):
+        raise TypeError(
+            "HRNet checkpoint must be a flat state dictionary of named tensors."
+        )
+
+    expected = model.state_dict()
+    expected_keys = set(expected)
+    checkpoint_keys = set(checkpoint)
+    missing = sorted(expected_keys - checkpoint_keys)
+    unexpected = sorted(checkpoint_keys - expected_keys)
+    shape_mismatches = [
+        (key, tuple(expected[key].shape), tuple(checkpoint[key].shape))
+        for key in sorted(expected_keys & checkpoint_keys)
+        if expected[key].shape != checkpoint[key].shape
+    ]
+    if missing or unexpected or shape_mismatches:
+        details = []
+        if missing:
+            details.append(f"missing keys: {missing[:8]}")
+        if unexpected:
+            details.append(f"unexpected keys: {unexpected[:8]}")
+        if shape_mismatches:
+            details.append("shape mismatches: " + repr(shape_mismatches[:8]))
+        raise RuntimeError(
+            "HRNet checkpoint is not fully compatible with "
+            f"{type(model).__name__}: " + "; ".join(details)
+        )
+
+    model.load_state_dict(checkpoint, strict=True)
+    resolved_device = resolve_device(device)
+    model = model.to(resolved_device)
+    if resolved_device.type == "cuda" and torch.cuda.device_count() > 1:
+        model = torch.nn.DataParallel(model)
+    model.eval()
+    return model
 
 
 class GarmentLandmarkService:
@@ -37,13 +98,10 @@ class GarmentLandmarkService:
                 f"GarmentIQ checkpoint not found: {self.model_path}"
             )
 
-        if self.device.startswith("cuda") and not torch.cuda.is_available():
-            raise RuntimeError("CUDA was requested but is unavailable.")
-
-        self.model = giq.landmark.detection.load_model(
-            model_path=str(self.model_path),
-            model_class=PoseHighResolutionNet(),
-            device=self.device,
+        self.model = load_checkpoint_strict(
+            PoseHighResolutionNet(),
+            self.model_path,
+            self.device,
         )
 
     @staticmethod
