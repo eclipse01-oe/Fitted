@@ -446,6 +446,8 @@ def _reconcile_synthetic_back_seams(
                 [new_collar, fixed_point],
                 target_length,
             )
+            if collar_index == -1:
+                reconciled_shoulder.reverse()
             back_edge["points"] = [list(point) for point in reconciled_shoulder]
             transformed_edges[back_name] = tuple(reconciled_shoulder)
             back_landmarks[collar_name] = new_collar
