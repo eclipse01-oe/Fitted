@@ -217,6 +217,38 @@ jobs:
             --frames 1 --gravity-scale 0 --no-simulate \
             --exploratory-preview --confirm-pattern-review
 
+      - name: Verify static Blender preview outputs
+        if: steps.blender_gate.outputs.eligible == 'true'
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          output_dir = Path("image/test/garment_reconstruction/blender-preview")
+          expected = {
+              "obj": output_dir / "my-shirt-input-exploratory.obj",
+              "blend": output_dir / "my-shirt-input-exploratory.blend",
+              "render": output_dir / "my-shirt-input-exploratory.png",
+              "report": output_dir / "my-shirt-input-exploratory-report.json",
+          }
+          missing = [
+              name for name, path in expected.items()
+              if not path.is_file() or path.stat().st_size == 0
+          ]
+          if missing:
+              raise SystemExit("Blender preview outputs missing or empty: " + ", ".join(missing))
+          report = json.loads(expected["report"].read_text(encoding="utf-8"))
+          if report.get("assembly_mode") != "exploratory_preview":
+              raise SystemExit("Blender report does not identify exploratory_preview mode.")
+          if report.get("physical_fit_validated") is not False:
+              raise SystemExit("Exploratory preview must not claim a validated physical fit.")
+          if report.get("pattern_review_signoff") != "assistant_exploratory_visual_review":
+              raise SystemExit("Exploratory preview signoff is missing or mislabeled.")
+          print("Verified OBJ, BLEND, PNG, and exploratory report.")
+          print("Welded seam vertex pairs:", report.get("seam_weld", {}).get("welded_pair_count))
+          PY
+
       - name: Publish compact HRNet seam diagnostics to dev
         if: success()
         run: |
