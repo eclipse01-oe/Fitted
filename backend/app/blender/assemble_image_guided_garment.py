@@ -778,6 +778,9 @@ def _weld_sewing_vertex_pairs(
             raise ValueError("No distinct seam vertices were available to weld.")
 
         bmesh.ops.weld_verts(bm, targetmap=target_map)
+        loose_vertices = [vertex for vertex in bm.verts if not vertex.link_faces]
+        if loose_vertices:
+            bmesh.ops.delete(bm, geom=loose_vertices, context="VERTS")
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
         bm.normal_update()
         merged_vertex_count = len(target_map)
