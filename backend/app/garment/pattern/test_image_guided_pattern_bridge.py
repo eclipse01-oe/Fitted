@@ -235,10 +235,11 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.construction,
             self.references,
             measurements_mm={
-                "shoulder_width": {
-                    "value_mm": 480.0,
+                "sleeve_length": {
+                    "value_mm": 220.0,
                     "apply_to_geometry": True,
                     "source": "tape_measure",
+                    "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
                 },
             },
         )
