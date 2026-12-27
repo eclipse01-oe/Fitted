@@ -65,6 +65,10 @@ jobs:
         working-directory: backend
         run: python3 -m unittest app.garment.pattern.test_landmark_quality -v
 
+      - name: Test image-evidence internal seam tracing
+        working-directory: backend
+        run: python3 -m unittest app.garment.pattern.test_feature_path_detection -v
+
       - name: Test garment input validation and measurement normalization
         working-directory: backend
         run: |
