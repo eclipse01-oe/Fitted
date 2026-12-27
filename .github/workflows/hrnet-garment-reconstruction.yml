@@ -79,13 +79,17 @@ jobs:
           for view in ("front", "back"):
               image = root / report["normalized_images"][view]["path"]
               assert image.is_file() and image.stat().st_size > 0
-              assert report["detection_comparison"][view]["comparison_status"] == "hrnet_detection"
-          assert report["detection_comparison"][view]["common_landmark_count"] >= 0
-          print("Measurement-normalized images and second-pass HRNet comparisons verified.")
+              expected_status = "hrnet_detection" if view == "front" else "synthetic_template_transform"
+              comparison = report["detection_comparison"][view]
+              assert comparison["comparison_status"] == expected_status
+              assert comparison["common_landmark_count"] > 0
+          assert report["back_view_provenance"] == "synthetic_estimated"
+          print("Measurement-normalized images verified; front HRNet detection and synthetic back-anchor transformation are reported separately.")
           for view, result in report["detection_comparison"].items():
               print(
                   f"{view}: {result['common_landmark_count']} shared landmarks; "
-                  f"median detection shift={result['median_detection_shift_px']:.2f}px"
+                  f"status={result['comparison_status']}; "
+                  f"median shift={result['median_detection_shift_px']:.2f}px"
               )
           PY
 
