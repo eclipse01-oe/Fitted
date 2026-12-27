@@ -293,6 +293,43 @@ def _landmark_quality_documents(reconstruction) -> dict[str, dict[str, Any]]:
     return documents
 
 
+def _unresolved_seam_pairs(
+    construction,
+    feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Resolve a seam pair when either side has one observed shared trace."""
+    available = {
+        view: {path.name for path in feature_paths.get(view, ())}
+        for view in ("front", "back")
+    }
+    unresolved_pairs: list[dict[str, Any]] = []
+    unresolved_edges: list[dict[str, str]] = []
+    for seam in construction.seams:
+        front_names = (seam.front_bodice_edge, seam.front_sleeve_edge)
+        back_names = (seam.back_bodice_edge, seam.back_sleeve_edge)
+        front_observed = any(name in available["front"] for name in front_names)
+        back_observed = any(name in available["back"] for name in back_names)
+        if not front_observed or not back_observed:
+            unresolved_pairs.append({
+                "pair_id": seam.pair_id,
+                "front_edge_names": list(front_names),
+                "front_observed": front_observed,
+                "back_edge_names": list(back_names),
+                "back_observed": back_observed,
+            })
+        if not front_observed:
+            unresolved_edges.extend(
+                {"name": name, "reason": f"No observed front trace for seam pair {seam.pair_id}."}
+                for name in front_names
+            )
+        if not back_observed:
+            unresolved_edges.extend(
+                {"name": name, "reason": f"No observed back trace for seam pair {seam.pair_id}."}
+                for name in back_names
+            )
+    return unresolved_pairs, unresolved_edges
+
+
 def _auto_trace_front_armholes(
     garment,
     feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
@@ -491,6 +528,68 @@ def main() -> None:
         report["review_count"] > 0 or report["missing_outer_boundary_landmarks"]
         for report in landmark_quality_documents.values()
     )
+    if normalized_input is not None:
+        input_document = normalized_input.to_document()
+        input_validation = input_document["validation"]
+        if not input_validation["can_reconstruct"]:
+            unresolved_seam_pairs, unresolved_edges = _unresolved_seam_pairs(
+                construction,
+                feature_paths,
+            )
+            diagnostics_document = {
+                "schema_version": 1,
+                "document_type": "landmark_diagnostics",
+                "diagnostic_only": True,
+                "requires_visual_review": True,
+                "garment_id": normalized_input.garment_id,
+                "profile_name": normalized_input.profile_name,
+                "coordinate_space": reconstruction.coordinate_space,
+                "views": {
+                    view: asdict(geometry)
+                    for view, geometry in reconstruction.views.items()
+                },
+                "landmark_quality": landmark_quality_documents,
+                "landmark_quality_requires_review": quality_requires_review,
+                "auto_traced_feature_paths": auto_traced_feature_paths,
+                "unresolved_seam_pairs": unresolved_seam_pairs,
+                "unresolved_edges": unresolved_edges,
+                "garment_input": input_document,
+                "input_manifest": {
+                    "garment_id": normalized_input.garment_id,
+                    "profile_name": normalized_input.profile_name,
+                    "garment_spec": normalized_input.garment_spec,
+                    "image_sources": source_types_by_view,
+                    "measurement_completeness": input_validation["measurement_completeness"],
+                    "missing_feature_seams": input_validation["missing_feature_seams"],
+                },
+                "pipeline_readiness": {
+                    "two_dimensional_pattern": "blocked_missing_edge_evidence",
+                    "three_dimensional_fitting": "blocked",
+                    "can_start_3d_fitting": False,
+                    "reasons": [
+                        "HRNet landmark detection and front armhole tracing completed.",
+                        "Front seam candidates are heuristic image traces and require visual review.",
+                        "The back view is synthetic; its internal seam traces remain unobserved.",
+                        *[
+                            f"{edge['name']}: {edge['reason']}"
+                            for edge in unresolved_edges
+                        ],
+                    ],
+                },
+            }
+            output_path = save_document(diagnostics_document, args.output)
+            print("HRNET LANDMARK AND FRONT-SEAM DIAGNOSTICS")
+            print("Garment ID:", garment.id)
+            print("Profile:", garment.profile.name)
+            print("Output:", output_path)
+            print("Accepted front seam traces:", sum(
+                item["accepted"] for item in auto_traced_feature_paths
+            ))
+            print("Unresolved seam pairs:", len(unresolved_seam_pairs))
+            for edge in unresolved_edges:
+                print(f"  - {edge['name']}: {edge['reason']}")
+            return
+
     bridge = ImageGuidedPatternBridge(
         calibration_tolerance=args.calibration_tolerance,
         seam_length_tolerance=args.seam_length_tolerance,
