@@ -676,6 +676,8 @@ def _align_sleeve_underarm_preserving_cap(
     panel: dict[str, Any],
     edge_a: list[bmesh.types.BMVert],
     edge_b: list[bmesh.types.BMVert],
+    *,
+    xy_layer: Any,
 ) -> None:
     """Align sleeve underarm edges without moving armhole-attached vertices.
 
@@ -685,29 +687,44 @@ def _align_sleeve_underarm_preserving_cap(
     cap vertex is snapped to the cap vertex's position.
     """
     aligned_b = orient_edge_pair(edge_a, edge_b)
-    cap_vertex_ids = {
-        vertex.index
+    cap_vertices = [
+        vertex
         for edge_name, role in panel["edge_roles"].items()
         if role == "sleeve_cap"
         for vertex in panel["edge_verts"][edge_name]
-    }
+    ]
+    cap_vertex_ids = {vertex.index for vertex in cap_vertices}
+    cap_xy = [vertex[xy_layer].copy() for vertex in cap_vertices]
+
+    def is_cap_vertex(vertex: bmesh.types.BMVert) -> bool:
+        if vertex.index in cap_vertex_ids:
+            return True
+        xy = vertex[xy_layer]
+        return min(
+            ((xy - cap_point).length for cap_point in cap_xy),
+            default=float("inf"),
+        ) <= 0.1
 
     for vertex_a, vertex_b in zip(edge_a, aligned_b):
         if vertex_a is vertex_b:
             continue
-        a_is_cap = vertex_a.index in cap_vertex_ids
-        b_is_cap = vertex_b.index in cap_vertex_ids
+        a_is_cap = is_cap_vertex(vertex_a)
+        b_is_cap = is_cap_vertex(vertex_b)
 
         if a_is_cap and not b_is_cap:
             vertex_b.co = vertex_a.co.copy()
         elif b_is_cap and not a_is_cap:
             vertex_a.co = vertex_b.co.copy()
-        elif not a_is_cap and not b_is_cap:
+        elif a_is_cap and b_is_cap:
+            xy_gap = (vertex_a[xy_layer] - vertex_b[xy_layer]).length
+            if xy_gap <= 0.1:
+                shared_position = (vertex_a.co + vertex_b.co) * 0.5
+                vertex_a.co = shared_position
+                vertex_b.co = shared_position
+        else:
             shared_position = (vertex_a.co + vertex_b.co) * 0.5
             vertex_a.co = shared_position
             vertex_b.co = shared_position
-        # If both are armhole-attached cap vertices, keep both fixed. The final
-        # seam-gap check reports any upstream bodice-junction disagreement.
 
 
 def _face_component_sizes(bm: bmesh.types.BMesh) -> list[int]:
@@ -1147,6 +1164,7 @@ def main() -> None:
             panels[sleeve_name],
             vertices_a,
             vertices_b,
+            xy_layer=xy_layer,
         )
 
     seam_gap_report = []
