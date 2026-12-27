@@ -522,6 +522,8 @@ class GarmentInputTests(unittest.TestCase):
         )
         validation = normalized.to_document()["validation"]
         self.assertTrue(validation["can_reconstruct"])
+        self.assertEqual(validation["status"], "review_required")
+        self.assertEqual(len(validation["estimated_feature_seams"]), 4)
         self.assertEqual(validation["missing_feature_seams"], [])
 
 
