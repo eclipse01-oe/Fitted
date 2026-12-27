@@ -470,7 +470,6 @@ class PatternPanelGeometryReconstructor:
         back_paths["back_cuff"] = tuple(reversed(back_paths["back_cuff"]))
         back_paths["back_underarm"] = tuple(reversed(back_paths["back_underarm"]))
 
-        synthetic_back_strategy = None
         if synthetic_back:
             # The procedural back is an estimate, not an independent sleeve
             # photograph. Derive its sleeve perimeter from the normalized
@@ -482,7 +481,6 @@ class PatternPanelGeometryReconstructor:
             back_paths["back_outline"] = front_paths["front_outline"]
             back_paths["back_cuff"] = front_paths["front_cuff"]
             back_paths["back_underarm"] = front_paths["front_underarm"]
-            synthetic_back_strategy = "front_derived_sleeve_proxy"
 
         landmark_names = (
             f"armpit_{side}",
@@ -580,7 +578,6 @@ class PatternPanelGeometryReconstructor:
             inferred_edges=inferred,
             alignment_diagnostics=alignment_diagnostics,
             provisional_edges=provisional,
-            synthetic_back_strategy=synthetic_back_strategy,
             edge_sources=edge_sources,
         )
 
