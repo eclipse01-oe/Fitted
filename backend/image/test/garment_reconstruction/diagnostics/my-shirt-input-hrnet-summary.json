@@ -39,7 +39,7 @@
             627.7777668281839,
             203.3730055410415
           ],
-          "confidence": 0.8789330720901489,
+          "confidence": 0.8789326548576355,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -74,7 +74,7 @@
             805.5555559087683,
             381.18551684605575
           ],
-          "confidence": 0.9039655923843384,
+          "confidence": 0.9039656519889832,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -90,7 +90,7 @@
             938.8888977192066,
             325.61910706323886
           ],
-          "confidence": 0.935804009437561,
+          "confidence": 0.9358040690422058,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -106,7 +106,7 @@
             994.4444568068893,
             192.2597235844781
           ],
-          "confidence": 0.9182603359222412,
+          "confidence": 0.9182602763175964,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -125,7 +125,7 @@
             427.7777541125263,
             281.1659792369852
           ],
-          "confidence": 0.823045551776886,
+          "confidence": 0.8230454921722412,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -144,7 +144,7 @@
             283.33330048455133,
             447.8652085854361
           ],
-          "confidence": 0.8900599479675293,
+          "confidence": 0.8900600671768188,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -163,7 +163,7 @@
             138.8888468565764,
             592.3378740207602
           ],
-          "confidence": 0.8594658374786377,
+          "confidence": 0.8594657182693481,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -182,7 +182,7 @@
             394.44441865991666,
             781.263667282338
           ],
-          "confidence": 0.9380520582199097,
+          "confidence": 0.9380518794059753,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -201,7 +201,7 @@
             427.7777541125263,
             703.4706935863942
           ],
-          "confidence": 0.6888134479522705,
+          "confidence": 0.6888135075569153,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -217,7 +217,7 @@
             438.88886593006276,
             603.4511559773237
           ],
-          "confidence": 0.4610450863838196,
+          "confidence": 0.4610447883605957,
           "is_outer_boundary": false,
           "is_construction_junction": true,
           "is_internal_landmark": false,
@@ -235,7 +235,7 @@
             438.88886593006276,
             659.0175657601407
           ],
-          "confidence": 0.5206863284111023,
+          "confidence": 0.5206862688064575,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -251,7 +251,7 @@
             427.7777541125263,
             1081.3222801095496
           ],
-          "confidence": 0.6869282722473145,
+          "confidence": 0.6869282126426697,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -286,7 +286,7 @@
             816.6666677263048,
             1548.0801222852122
           ],
-          "confidence": 0.8246703147888184,
+          "confidence": 0.8246704339981079,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -307,7 +307,7 @@
             1216.6666931576199,
             1536.9668403286487
           ],
-          "confidence": 0.9085826873779297,
+          "confidence": 0.9085826277732849,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -326,7 +326,7 @@
             1205.5555813400836,
             1070.2089981529864
           ],
-          "confidence": 0.7234916687011719,
+          "confidence": 0.7234917283058167,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -342,7 +342,7 @@
             1183.3333577050105,
             636.791001847014
           ],
-          "confidence": 0.5578432679176331,
+          "confidence": 0.5578431487083435,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -358,7 +358,7 @@
             1183.3333577050105,
             558.9980281510701
           ],
-          "confidence": 0.5959431529045105,
+          "confidence": 0.5959429740905762,
           "is_outer_boundary": false,
           "is_construction_junction": true,
           "is_internal_landmark": false,
@@ -374,7 +374,7 @@
             1194.4444695225468,
             681.2441296732675
           ],
-          "confidence": 0.641305685043335,
+          "confidence": 0.6413058042526245,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
@@ -390,7 +390,7 @@
             1238.888916792693,
             792.3769492389015
           ],
-          "confidence": 0.8580200672149658,
+          "confidence": 0.8580198287963867,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -409,7 +409,7 @@
             1483.3333767784968,
             603.4511559773237
           ],
-          "confidence": 0.9815422892570496,
+          "confidence": 0.9815425276756287,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -447,7 +447,7 @@
             1183.3333577050105,
             270.05269728042185
           ],
-          "confidence": 0.8615890741348267,
+          "confidence": 0.8615891337394714,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
@@ -1284,15 +1284,15 @@
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "measured_mm": 220.0,
-        "observed_mm": 279.74056443667496,
+        "observed_mm": 279.7405644366749,
         "normalized_mm": 220.0,
-        "adjustment_mm": -59.74056443667496,
-        "relative_adjustment": -0.21355703116198746,
+        "adjustment_mm": -59.7405644366749,
+        "relative_adjustment": -0.21355703116198732,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
         "status": "rolled_back",
         "cuff_displacement_mm": [
-          -7.6759293160580295,
-          -59.24538081865449
+          -7.675929316058025,
+          -59.24538081865443
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
@@ -1457,8 +1457,8 @@
         "edge_a": "back_left_armhole",
         "edge_b": "left_sleeve_back_cap",
         "length_a_mm": 175.29453630009843,
-        "length_b_mm": 175.29453630009846,
-        "relative_difference": 1.6213688133295255e-16,
+        "length_b_mm": 175.2945363000984,
+        "relative_difference": 1.621368813329526e-16,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1616,8 +1616,8 @@
         "edge_a": "left_sleeve_front_underarm",
         "edge_b": "left_sleeve_back_underarm",
         "length_a_mm": 103.06468309895254,
-        "length_b_mm": 113.45487900170811,
-        "relative_difference": 0.09597466207626199,
+        "length_b_mm": 113.45487900170812,
+        "relative_difference": 0.09597466207626212,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1683,5 +1683,5 @@
       "Landmark quality checks flagged detections requiring review."
     ]
   },
-  "source_commit": "4828d562aa43c913be2885ef43e5d9a37cd1b770"
+  "source_commit": "cb5d7389092e6b2ef461482e3ad32ada5ebd18f5"
 }
