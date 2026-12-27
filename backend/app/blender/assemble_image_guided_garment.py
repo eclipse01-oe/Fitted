@@ -1102,6 +1102,18 @@ def main() -> None:
         vertices_b = _edge_vertices(panels, seam["edge_b"])
         align_body_seams(vertices_a, vertices_b, "side")
 
+    arm_mapping_report = {}
+    for sleeve_name in ("left_sleeve", "right_sleeve"):
+        arm_mapping_report[sleeve_name] = _map_image_guided_sleeve(
+            bm=bm,
+            panel=panels[sleeve_name],
+            xy_layer=xy_layer,
+            panel_layer=panel_layer,
+            joints=joints,
+            physical_vertices=physical_vertices,
+            segmentation=segmentation,
+        )
+
     # Match each sleeve-cap arc directly to its front/back bodice armhole.
     for seam in seams:
         if seam["type"] != "armhole":
@@ -1120,18 +1132,6 @@ def main() -> None:
             raise ValueError(f"Armhole seam {seam['name']} has inconsistent sample counts.")
         for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
             sleeve_vertex.co = body_vertex.co.copy()
-
-    arm_mapping_report = {}
-    for sleeve_name in ("left_sleeve", "right_sleeve"):
-        arm_mapping_report[sleeve_name] = _map_image_guided_sleeve(
-            bm=bm,
-            panel=panels[sleeve_name],
-            xy_layer=xy_layer,
-            panel_layer=panel_layer,
-            joints=joints,
-            physical_vertices=physical_vertices,
-            segmentation=segmentation,
-        )
 
     for seam in seams:
         if seam["type"] != "sleeve_underarm":
