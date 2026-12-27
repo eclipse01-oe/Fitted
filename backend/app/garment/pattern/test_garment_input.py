@@ -539,5 +539,53 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(validation["missing_feature_seams"], [])
 
 
+    def test_synthetic_back_geometry_uses_explicit_back_view_measurements(self):
+        self.document["images"]["front"] = {
+            "garment_face": "front",
+            "path": "front.png",
+            "source_type": "flat_lay",
+            "capture": dict(_CAPTURE),
+        }
+        self.document["images"]["back"] = {
+            "garment_face": "back",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "source_type": "synthetic_estimated",
+            "capture": {},
+            "provenance": {
+                "method": "procedural_geometry_proxy",
+                "is_photographic_observation": False,
+            },
+        }
+        self.document["measurements"]["back_view"] = [
+            {"name": "chest_width", "value": 58, "unit": "cm", "source": "tape_measure"},
+            {"name": "body_length", "value": 76, "unit": "cm", "source": "tape_measure"},
+            {"name": "shoulder_width", "value": 43, "unit": "cm", "source": "tape_measure"},
+            {"name": "neck_depth", "value": 3, "unit": "cm", "source": "tape_measure"},
+            {"name": "view_armhole_depth", "value": 24, "unit": "cm", "source": "tape_measure"},
+        ]
+        self._write()
+
+        normalized = normalize_garment_manifest(self.manifest)
+        landmarks = normalized.images["back"]["semantic_landmarks"]
+        shared = normalized.measurements["finished_garment"]
+        back = normalized.measurements["back_view"]
+        mm_per_x_px = shared["flat_chest_width"]["value_mm"] / 340.0
+        mm_per_y_px = shared["body_length"]["value_mm"] / 675.0
+
+        shoulder_width = abs(landmarks["shoulder_r"][0] - landmarks["shoulder_l"][0]) * mm_per_x_px
+        chest_width = abs(landmarks["armpit_r"][0] - landmarks["armpit_l"][0]) * mm_per_x_px
+        body_length = abs(landmarks["hem_center"][1] - landmarks["collar_center_outer"][1]) * mm_per_y_px
+        neck_depth = abs(landmarks["collar_center_inner"][1] - landmarks["collar_center_outer"][1]) * mm_per_y_px
+        armhole_depth = abs(landmarks["armpit_l"][1] - landmarks["shoulder_l"][1]) * mm_per_y_px
+
+        self.assertAlmostEqual(shoulder_width, back["shoulder_width"]["value_mm"], places=5)
+        self.assertAlmostEqual(chest_width, back["chest_width"]["value_mm"], places=5)
+        self.assertAlmostEqual(body_length, back["body_length"]["value_mm"], places=5)
+        self.assertAlmostEqual(neck_depth, back["neck_depth"]["value_mm"], places=5)
+        self.assertAlmostEqual(armhole_depth, back["view_armhole_depth"]["value_mm"], places=5)
+        self.assertTrue(normalized.images["back"]["path"].is_file())
+        self.assertEqual(normalized.images["back"]["source_type"], "synthetic_estimated")
+
+
 if __name__ == "__main__":
     unittest.main()
