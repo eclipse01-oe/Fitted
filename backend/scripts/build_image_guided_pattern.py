@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,7 @@ from app.garment.pattern.image_guided_reconstruction import (
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 from app.garment.pattern.landmark_quality import LandmarkQualityAssessor
+from app.garment.pattern.panel_geometry_reconstruction import PatternGeometryIncompleteError
 
 
 DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
@@ -373,24 +375,92 @@ def main() -> None:
             f"Profile '{garment.profile.name}' has no physical pattern construction."
         )
 
+    landmark_quality_documents = _landmark_quality_documents(reconstruction)
+    quality_requires_review = any(
+        report["review_count"] > 0 or report["missing_outer_boundary_landmarks"]
+        for report in landmark_quality_documents.values()
+    )
     bridge = ImageGuidedPatternBridge(
         calibration_tolerance=args.calibration_tolerance,
         seam_length_tolerance=args.seam_length_tolerance,
     )
-    document = bridge.build_document(
-        reconstruction,
-        construction,
-        references,
-        measurements_mm=measurements_mm,
-        source_types_by_view=source_types_by_view,
-    )
+    try:
+        document = bridge.build_document(
+            reconstruction,
+            construction,
+            references,
+            measurements_mm=measurements_mm,
+            source_types_by_view=source_types_by_view,
+        )
+    except PatternGeometryIncompleteError as exc:
+        if normalized_input is None:
+            raise
+        input_document = normalized_input.to_document()
+        input_validation = input_document["validation"]
+        unresolved_edges = [
+            {"name": edge.name, "reason": edge.reason}
+            for edge in exc.unresolved_edges
+        ]
+        diagnostics_document = {
+            "schema_version": 1,
+            "document_type": "landmark_diagnostics",
+            "diagnostic_only": True,
+            "requires_visual_review": True,
+            "garment_id": normalized_input.garment_id,
+            "profile_name": normalized_input.profile_name,
+            "coordinate_space": reconstruction.coordinate_space,
+            "views": {
+                view: asdict(geometry)
+                for view, geometry in reconstruction.views.items()
+            },
+            "landmark_quality": landmark_quality_documents,
+            "landmark_quality_requires_review": quality_requires_review,
+            "unresolved_edges": unresolved_edges,
+            "garment_input": input_document,
+            "input_manifest": {
+                "garment_id": normalized_input.garment_id,
+                "profile_name": normalized_input.profile_name,
+                "garment_spec": normalized_input.garment_spec,
+                "image_sources": source_types_by_view,
+                "measurement_completeness": input_validation["measurement_completeness"],
+                "missing_feature_seams": input_validation["missing_feature_seams"],
+            },
+            "pipeline_readiness": {
+                "two_dimensional_pattern": "blocked_missing_edge_evidence",
+                "three_dimensional_fitting": "blocked",
+                "can_start_3d_fitting": False,
+                "reasons": [
+                    "HRNet landmark detection completed, but complete panel geometry was not reconstructed.",
+                    *[
+                        f"{edge['name']}: {edge['reason']}"
+                        for edge in unresolved_edges
+                    ],
+                    *[
+                        f"Missing observed feature trace: {name}"
+                        for name in input_validation.get("missing_feature_seams", [])
+                    ],
+                    *input_validation.get("warnings", []),
+                    (
+                        "Landmark quality checks flagged detections requiring review."
+                        if quality_requires_review else
+                        "Landmark quality report is attached; visual review is still required."
+                    ),
+                ],
+            },
+        }
+        output_path = save_document(diagnostics_document, args.output)
+        print("HRNET LANDMARK DIAGNOSTICS — PATTERN GEOMETRY BLOCKED")
+        print("Garment ID:", garment.id)
+        print("Profile:", garment.profile.name)
+        print("Output:", output_path)
+        print("Unresolved edges:", len(unresolved_edges))
+        for edge in unresolved_edges:
+            print(f"  - {edge['name']}: {edge['reason']}")
+        return
+
     document["diagnostic_only"] = True
     document["requires_visual_review"] = True
-    document["landmark_quality"] = _landmark_quality_documents(reconstruction)
-    quality_requires_review = any(
-        report["review_count"] > 0 or report["missing_outer_boundary_landmarks"]
-        for report in document["landmark_quality"].values()
-    )
+    document["landmark_quality"] = landmark_quality_documents
     if normalized_input is not None:
         input_document = normalized_input.to_document()
         input_validation = input_document["validation"]
