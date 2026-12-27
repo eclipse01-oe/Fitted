@@ -591,6 +591,38 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(back_constraints["chest_width"]["source_status"], "back_view_measurement")
 
 
+
+    def test_back_specific_scale_measurements_override_shared_values_only_for_back(self):
+        self.document["measurements"]["back_view"] = [
+            {"name": "chest_width", "value": 52, "unit": "cm", "source": "tape_measure"},
+            {"name": "body_length", "value": 70, "unit": "cm", "source": "tape_measure"},
+        ]
+        self.document["images"]["back"] = {
+            "garment_face": "back",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "source_type": "synthetic_estimated",
+            "capture": {},
+            "provenance": {
+                "method": "procedural_geometry_proxy",
+                "is_photographic_observation": False,
+            },
+        }
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+
+        references = {
+            (item["view"], item["physical_axis"]): item
+            for item in normalized.scale_references
+        }
+        self.assertEqual(references[("front", "horizontal")]["physical_length_mm"], 609.6)
+        self.assertEqual(references[("front", "vertical")]["physical_length_mm"], 787.4)
+        self.assertEqual(references[("back", "horizontal")]["physical_length_mm"], 520.0)
+        self.assertEqual(references[("back", "vertical")]["physical_length_mm"], 700.0)
+        self.assertEqual(references[("back", "horizontal")]["measurement_group"], "back_view")
+        self.assertEqual(references[("back", "horizontal")]["selected_measurement_name"], "chest_width")
+        self.assertEqual(references[("front", "horizontal")]["measurement_group"], "finished_garment")
+
+
     def test_synthetic_back_uses_shared_finished_garment_measurements_as_fallbacks(self):
         self.document["images"]["back"] = {
             "garment_face": "back",
