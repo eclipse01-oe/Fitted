@@ -1210,7 +1210,7 @@
         "adjustment_mm": -78.30469266905482,
         "relative_adjustment": -0.14025440534040315,
         "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "applied",
+        "status": "rolled_back",
         "left_anchor_displacement_mm": [
           39.13083843117309,
           1.2975774243602558
@@ -1222,7 +1222,8 @@
         "preserved_constraints": [
           "underarm_width",
           "body_length"
-        ]
+        ],
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       },
       {
         "feature": "back_shoulder_width",
@@ -1237,7 +1238,7 @@
         "adjustment_mm": 0.0,
         "relative_adjustment": 0.0,
         "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "applied",
+        "status": "rolled_back",
         "left_anchor_displacement_mm": [
           0.0,
           0.0
@@ -1249,7 +1250,8 @@
         "preserved_constraints": [
           "underarm_width",
           "body_length"
-        ]
+        ],
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       },
       {
         "feature": "left_sleeve_front_sleeve_length",
@@ -1264,14 +1266,15 @@
         "adjustment_mm": -47.665643839379754,
         "relative_adjustment": -0.17807905099685806,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
+        "status": "rolled_back",
         "cuff_displacement_mm": [
           -6.217268794258092,
           -47.25842963284482
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       },
       {
         "feature": "left_sleeve_back_sleeve_length",
@@ -1286,14 +1289,15 @@
         "adjustment_mm": -59.74056443667496,
         "relative_adjustment": -0.21355703116198746,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
+        "status": "rolled_back",
         "cuff_displacement_mm": [
           -7.6759293160580295,
           -59.24538081865449
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       },
       {
         "feature": "right_sleeve_front_sleeve_length",
@@ -1308,14 +1312,15 @@
         "adjustment_mm": -72.56838804438013,
         "relative_adjustment": -0.2480390603012521,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
+        "status": "rolled_back",
         "cuff_displacement_mm": [
           -8.203951977436907,
           -72.1031630049032
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       },
       {
         "feature": "right_sleeve_back_sleeve_length",
@@ -1330,14 +1335,15 @@
         "adjustment_mm": -59.740564436674845,
         "relative_adjustment": -0.21355703116198715,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
+        "status": "rolled_back",
         "cuff_displacement_mm": [
           -4.650843618419708,
           -59.55925362904998
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
       }
     ],
     "seam_safety_guard": {
@@ -1677,5 +1683,5 @@
       "Landmark quality checks flagged detections requiring review."
     ]
   },
-  "source_commit": "6ff71de8fbc6506215709504b7dad7f6e3120449"
+  "source_commit": "82a00692e608a22887625120e51113f4ccbd02cc"
 }
