@@ -24,7 +24,8 @@
         "description": "A procedurally rendered plain short-sleeve crew-neck back-view proxy. This is not a photograph of the physical garment.",
         "based_on": "Standard plain short-sleeve crew-neck T-shirt silhouette assumption; supplied finished-garment measurements are applied downstream for physical scale calibration.",
         "is_photographic_observation": false,
-        "confidence": "low"
+        "confidence": "low",
+        "measurement_policy": "Optional measurements.back_view entries override corresponding synthetic back-view dimensions; unspecified back dimensions remain template estimates and retain synthetic provenance."
       },
       "notes": "Procedurally generated synthetic back-view proxy. The rear neckline, sleeve shape and back panel outline are assumptions; visually inspect and correct them before approval."
     }
@@ -74,7 +75,9 @@
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord"
       }
     ],
-    "pattern": []
+    "pattern": [],
+    "front_view": [],
+    "back_view": []
   },
   "scale_references": [
     {
