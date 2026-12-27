@@ -56,7 +56,9 @@
         "name": "body_length",
         "value": 72,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "tape_measure",
+        "measurement_path": "high_point_shoulder_center_to_hem_center",
+        "notes": "Measure vertically from the high-point shoulder at the neck/shoulder junction to the hem centre; do not start at the outer neckline centre."
       },
       {
         "name": "shoulder_width",
@@ -89,11 +91,11 @@
     },
     {
       "view": "front",
-      "start_landmark": "collar_center_outer",
+      "start_landmark": "high_point_shoulder_center",
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Primary front vertical scale reference: measured finished-garment body length"
+      "label": "Finished-garment body length: high-point shoulder centre to hem centre"
     },
     {
       "view": "back",
@@ -105,11 +107,11 @@
     },
     {
       "view": "back",
-      "start_landmark": "collar_center_outer",
+      "start_landmark": "high_point_shoulder_center",
       "end_landmark": "hem_center",
       "measurement_name": "body_length",
       "physical_axis": "vertical",
-      "label": "Synthetic back proxy vertical scale reference: measured finished-garment body length"
+      "label": "Synthetic back proxy body length: high-point shoulder centre to hem centre"
     }
   ],
   "garment_spec": {
