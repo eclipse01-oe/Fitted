@@ -1181,8 +1181,20 @@ def main() -> None:
         body_edge = _edge_vertices(panels, body_ref)
         sleeve_edge = _edge_vertices(panels, sleeve_ref)
         aligned_sleeve = orient_edge_pair(body_edge, sleeve_edge)
+        before_gap_mm = max(
+            ((body_vertex.co - sleeve_vertex.co).length * 1000.0)
+            for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve)
+        )
         for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
             sleeve_vertex.co = body_vertex.co.copy()
+        after_gap_mm = max(
+            ((body_vertex.co - sleeve_vertex.co).length * 1000.0)
+            for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve)
+        )
+        print(
+            f"FINAL ARMHOLE PIN {seam['name']}: "
+            f"{before_gap_mm:.3f} mm -> {after_gap_mm:.3f} mm"
+        )
 
     seam_gap_report = []
     sewing_edge_count = 0
@@ -1197,6 +1209,7 @@ def main() -> None:
         ]
         mean_gap = sum(gaps) / len(gaps)
         max_gap = max(gaps)
+        print(f"FINAL SEAM CHECK {seam['name']}: {max_gap * 1000.0:.3f} mm")
         if max_gap > 0.002:
             raise ValueError(
                 f"Sewing seam {seam['name']} remains open after placement "
