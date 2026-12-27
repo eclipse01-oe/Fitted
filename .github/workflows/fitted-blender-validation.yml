@@ -183,7 +183,7 @@ jobs:
         # The checked-in calibrated geometry is a fixed CI fixture; explicitly acknowledge
         # its review so this job exercises the downstream Blender assembly path.
         run: |
-          GARMENT_SIMULATION_FRAMES=24 GARMENT_GRAVITY_SCALE=0.2 \
+          GARMENT_SIMULATION_FRAMES=48 GARMENT_GRAVITY_SCALE=0.2 \
             bash scripts/run_image_guided_garment.sh --confirm-pattern-review
 
       - name: Validate image-guided 3D garment
