@@ -966,7 +966,15 @@ def normalize_measurement_geometry(
     # and sleeve-underarm paths to the front without changing chest/body scale.
     # This prevents a valid front measurement adjustment from being rolled
     # back solely because the generic back template has unrelated seam lengths.
-    if source_types_by_view and source_types_by_view.get("back") == "synthetic_estimated":
+    geometry_measurements_requested = any(
+        isinstance(item, dict) and item.get("apply_to_geometry") is True
+        for item in (measurements_mm or {}).values()
+    )
+    if (
+        geometry_measurements_requested
+        and source_types_by_view
+        and source_types_by_view.get("back") == "synthetic_estimated"
+    ):
         synthetic_back_reconciliations = _reconcile_synthetic_back_seams(
             piece_by_name=piece_by_name,
             transformed_edges=transformed_edges,
