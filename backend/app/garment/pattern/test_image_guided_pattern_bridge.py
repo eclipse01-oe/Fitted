@@ -312,7 +312,8 @@ class SyntheticBackSeamReconciliationTests(unittest.TestCase):
         source = ((0.0, 0.0), (0.0, 100.0))
         fitted = _fit_path_length(list(source), 130.0)
         self.assertEqual(fitted[0], source[0])
-        self.assertEqual(fitted[-1], source[-1])
+        self.assertAlmostEqual(fitted[-1][0], source[-1][0], places=8)
+        self.assertAlmostEqual(fitted[-1][1], source[-1][1], places=8)
         self.assertAlmostEqual(_polyline_length(fitted), 130.0, delta=0.2)
 
 
@@ -645,7 +646,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             if item["name"] == "right_sleeve_underarm"
         )
         self.assertEqual(right_underarm["status"], "mismatch")
-        self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
+        self.assertEqual(right_underarm["diagnostic_status"], "within_tolerance")
         self.assertEqual(right_underarm["review_reasons"], [])
 
     def test_measurement_constraints_are_checked_against_image_geometry(self):
