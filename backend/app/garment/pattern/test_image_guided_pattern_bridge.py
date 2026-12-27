@@ -731,8 +731,8 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             self.references,
             measurements_mm=measurements,
             source_types_by_view={
-                "front": "flat_lay",
-                "back": "flat_lay",
+                "front": "catalog_product_image",
+                "back": "synthetic_estimated",
             },
         )
         pieces = {piece["name"]: piece for piece in document["pieces"]}
