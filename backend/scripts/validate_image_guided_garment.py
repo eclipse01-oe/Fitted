@@ -38,6 +38,7 @@ def read_obj_surface_topology(path: Path) -> tuple[int, int, int]:
     vertex indices and polygon edge loops are the authoritative topology here.
     """
     faces: list[list[int]] = []
+    referenced_vertices: set[int] = set()
     vertex_count = 0
 
     with path.open("r", encoding="utf-8") as source:
@@ -65,6 +66,7 @@ def read_obj_surface_topology(path: Path) -> tuple[int, int, int]:
                 if len(set(face_indices)) < 3:
                     raise ValueError(f"OBJ face on line {line_number} is degenerate.")
                 faces.append(face_indices)
+                referenced_vertices.update(face_indices)
 
     if not faces:
         raise ValueError("Garment OBJ contains no polygon faces.")
@@ -102,7 +104,7 @@ def read_obj_surface_topology(path: Path) -> tuple[int, int, int]:
                 non_manifold_edges.add(edge)
 
     component_count = len({find(index) for index in range(len(faces))})
-    return vertex_count, component_count, len(non_manifold_edges)
+    return vertex_count, len(referenced_vertices), component_count, len(non_manifold_edges)
 
 
 def validate_mesh(path: Path) -> trimesh.Trimesh:
@@ -124,15 +126,20 @@ def validate_mesh(path: Path) -> trimesh.Trimesh:
     if not np.isfinite(areas).all() or np.count_nonzero(areas > 1e-10) < 250:
         raise ValueError("Garment mesh contains too few valid non-degenerate faces.")
 
-    obj_vertex_count, component_count, non_manifold_edge_count = read_obj_surface_topology(path)
-    if obj_vertex_count != len(mesh.vertices):
+    obj_vertex_count, referenced_vertex_count, component_count, non_manifold_edge_count = read_obj_surface_topology(path)
+    if obj_vertex_count != referenced_vertex_count:
         raise ValueError(
-            "OBJ vertex count changed during geometry loading: "
-            f"{obj_vertex_count} raw vertices versus {len(mesh.vertices)} loaded vertices."
+            "Garment OBJ contains unreferenced vertices: "
+            f"{obj_vertex_count - referenced_vertex_count} of {obj_vertex_count} vertices are unused."
         )
-    if component_count != 4:
+    if referenced_vertex_count != len(mesh.vertices):
         raise ValueError(
-            "Garment OBJ must retain four separate fabric-panel surfaces; "
+            "OBJ referenced vertex count changed during geometry loading: "
+            f"{referenced_vertex_count} referenced vertices versus {len(mesh.vertices)} loaded vertices."
+        )
+    if component_count != 1:
+        raise ValueError(
+            "Garment OBJ must be one connected sewn surface; "
             f"found {component_count} face components in the raw OBJ."
         )
     if non_manifold_edge_count:
@@ -201,16 +208,20 @@ def validate_report(
     topology_after = report.get("seam_topology_after_assembly", {})
     if topology_before.get("face_component_count") != 4:
         raise ValueError("Assembly report must confirm four separate fabric panels before simulation.")
-    if topology_after.get("face_component_count") != 4:
-        raise ValueError("Assembly report must retain four separate fabric panels after assembly.")
+    if topology_after.get("face_component_count") != 1:
+        raise ValueError("Assembly report must confirm one connected sewn garment surface after assembly.")
     if topology_before.get("non_manifold_edge_count") != 0:
         raise ValueError("Assembly report reports non-manifold edges before simulation.")
     if topology_after.get("non_manifold_edge_count") != 0:
         raise ValueError("Assembly report reports non-manifold edges after assembly.")
-    if report.get("seam_vertex_pairs_welded") != 0:
-        raise ValueError("Fabric-panel boundaries must remain separate rather than vertex-welded.")
-    if report.get("seams_remain_separate_panel_boundaries") is not True:
-        raise ValueError("Assembly report does not confirm separate fabric-panel boundaries.")
+    welded_pairs = int(report.get("seam_vertex_pairs_welded", 0))
+    if welded_pairs <= 0:
+        raise ValueError("Assembly report does not confirm welded sewing vertices.")
+    if report.get("seams_remain_separate_panel_boundaries") is not False:
+        raise ValueError("Assembly report still marks sewn panel boundaries as separate.")
+    weld_report = report.get("seam_weld")
+    if not isinstance(weld_report, dict) or int(weld_report.get("merged_vertex_count", 0)) <= 0:
+        raise ValueError("Assembly report is missing successful seam-weld diagnostics.")
     sewing_spring_edges = int(report.get("sewing_spring_edges", 0))
     if sewing_spring_edges <= 0:
         raise ValueError(
@@ -234,7 +245,7 @@ def main() -> None:
     print(f"OBJ: {args.obj}")
     print(f"Vertices: {len(mesh.vertices)}")
     print(f"Faces: {len(mesh.faces)}")
-    print("Fabric panel surface components: 4")
+    print("Connected sewn garment surface components: 1")
     print(f"Bounds (m): {mesh.bounds.tolist()}")
     print(f"Extents (m): {mesh.extents.tolist()}")
     print(f"Panels: {report['panel_count']}")
