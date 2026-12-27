@@ -1191,6 +1191,24 @@ def normalize_garment_manifest(
 
         measurement_name = canonical_measurement_name(measurement_name)
         measurement = finished.get(measurement_name)
+        measurement_group = "finished_garment"
+        selected_measurement_name = measurement_name
+
+        # A synthetic or separately photographed back may have its own
+        # measured dimensions. Prefer those values for the back-view scale;
+        # otherwise retain the shared finished-garment measurement.
+        if view == "back":
+            back_override_names = {
+                "flat_chest_width": "chest_width",
+                "body_length": "body_length",
+            }
+            override_name = back_override_names.get(measurement_name)
+            override = measurements.get("back_view", {}).get(override_name) if override_name else None
+            if isinstance(override, dict) and override.get("apply_to_geometry") is True:
+                measurement = override
+                measurement_group = "back_view"
+                selected_measurement_name = override_name
+
         if measurement is None:
             issues.append(
                 f"{label} references missing finished-garment measurement {measurement_name!r}."
@@ -1219,6 +1237,8 @@ def normalize_garment_manifest(
             "physical_axis": axis,
             "physical_direction": int(direction),
             "measurement_name": measurement_name,
+            "measurement_group": measurement_group,
+            "selected_measurement_name": selected_measurement_name,
             "measurement_source": measurement["source"],
         })
 
