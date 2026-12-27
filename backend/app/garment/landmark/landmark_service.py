@@ -12,6 +12,8 @@ import torch
 import garmentiq as giq
 from garmentiq.utils.device import resolve_device
 
+from .checkpoint_validation import validate_checkpoint_state_dict
+
 from garmentiq.garment_classes import garment_classes
 from garmentiq.landmark.detection.model_definition import (
     PoseHighResolutionNet,
@@ -49,28 +51,7 @@ def load_checkpoint_strict(
             "HRNet checkpoint must be a flat state dictionary of named tensors."
         )
 
-    expected = model.state_dict()
-    expected_keys = set(expected)
-    checkpoint_keys = set(checkpoint)
-    missing = sorted(expected_keys - checkpoint_keys)
-    unexpected = sorted(checkpoint_keys - expected_keys)
-    shape_mismatches = [
-        (key, tuple(expected[key].shape), tuple(checkpoint[key].shape))
-        for key in sorted(expected_keys & checkpoint_keys)
-        if expected[key].shape != checkpoint[key].shape
-    ]
-    if missing or unexpected or shape_mismatches:
-        details = []
-        if missing:
-            details.append(f"missing keys: {missing[:8]}")
-        if unexpected:
-            details.append(f"unexpected keys: {unexpected[:8]}")
-        if shape_mismatches:
-            details.append("shape mismatches: " + repr(shape_mismatches[:8]))
-        raise RuntimeError(
-            "HRNet checkpoint is not fully compatible with "
-            f"{type(model).__name__}: " + "; ".join(details)
-        )
+    validate_checkpoint_state_dict(model.state_dict(), checkpoint)
 
     model.load_state_dict(checkpoint, strict=True)
     resolved_device = resolve_device(device)
