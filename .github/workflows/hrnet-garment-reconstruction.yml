@@ -122,7 +122,7 @@ jobs:
 
           summary = {
               "schema_version": 1,
-              "garment_id": document["garment_id"],
+              "garment_id": document["garment_input"]["garment_id"],
               "profile_name": document["profile_name"],
               "source_images": document["input_manifest"]["image_sources"],
               "landmark_quality": document["landmark_quality"],
