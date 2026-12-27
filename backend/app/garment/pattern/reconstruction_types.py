@@ -131,6 +131,7 @@ class ObservedFeaturePath:
     points: tuple[Point2D, ...]
     source: FeaturePathSource
     confidence: float | None = None
+    assumption: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name:
@@ -144,6 +145,12 @@ class ObservedFeaturePath:
         ):
             raise ValueError(
                 f"Unsupported observed feature path source: {self.source!r}."
+            )
+        if self.assumption is not None and (
+            not isinstance(self.assumption, str) or not self.assumption.strip()
+        ):
+            raise ValueError(
+                f"Assumption for feature path '{self.name}' must be a non-empty string."
             )
         if self.confidence is not None and (
             not isfinite(self.confidence) or not 0.0 <= self.confidence <= 1.0
@@ -348,6 +355,7 @@ def to_processed_feature_paths(
             ),
             source=feature.source,
             confidence=feature.confidence,
+            assumption=feature.assumption,
         )
         for feature in feature_paths
     )
