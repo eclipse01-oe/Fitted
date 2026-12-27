@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from app.garment.garment_config.garment_profiles import (
     SHORT_SLEEVE_SHIRT_CONSTRUCTION,
 )
+from app.garment.pattern.panel_boundary_projection import project_edges_to_outline
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternGeometryIncompleteError,
@@ -243,6 +244,46 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             sleeve_edges["left_sleeve_front_cuff"],
             tuple(reversed(sleeve_edges["left_sleeve_back_cuff"])),
         )
+
+    def test_synthetic_back_sleeve_is_derived_from_front_and_projects_cleanly(self) -> None:
+        pieces = PatternPanelGeometryReconstructor().reconstruct(
+            self.reconstruction,
+            SHORT_SLEEVE_SHIRT_CONSTRUCTION,
+            source_types_by_view={
+                "front": "catalog_product_image",
+                "back": "synthetic_estimated",
+            },
+        )
+        piece_map = {piece.piece_name: piece for piece in pieces}
+        for side in ("left", "right"):
+            sleeve = piece_map[f"{side}_sleeve"]
+            edges = sleeve.edge_map
+            self.assertEqual(
+                edges[f"{side}_sleeve_front_cap"],
+                edges[f"{side}_sleeve_back_cap"],
+            )
+            self.assertEqual(
+                edges[f"{side}_sleeve_front_outline"],
+                edges[f"{side}_sleeve_back_outline"],
+            )
+            self.assertEqual(
+                edges[f"{side}_sleeve_front_cuff"],
+                tuple(reversed(edges[f"{side}_sleeve_back_cuff"])),
+            )
+            self.assertEqual(
+                edges[f"{side}_sleeve_front_underarm"],
+                tuple(reversed(edges[f"{side}_sleeve_back_underarm"])),
+            )
+            projected = project_edges_to_outline(
+                sleeve.outline,
+                edges,
+                max_distance_mm=10.0,
+            )
+            self.assertEqual(set(projected.edge_points), set(edges))
+            self.assertLessEqual(
+                max(item.max_distance_mm for item in projected.diagnostics.values()),
+                10.0,
+            )
 
     def test_low_confidence_back_neckline_remains_an_explicit_landmark_polyline(self) -> None:
         back_bodice = self.piece_map["back_bodice"]
