@@ -56,6 +56,7 @@ connect_sewing_spring = _helpers.connect_sewing_spring
 rebuild_panel_edge_vertices = _helpers.rebuild_panel_edge_vertices
 create_material = _helpers.create_material
 export_obj = _helpers.export_obj
+configure_garment_render = _helpers.configure_garment_render
 
 
 def parse_args() -> argparse.Namespace:
@@ -81,6 +82,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--subdivision-cuts", type=int, default=2)
     parser.add_argument("--no-simulate", action="store_true")
     parser.add_argument(
+        "--exploratory-preview",
+        action="store_true",
+        help="Allow a static, non-validated preview from provisional inputs when normalized measurements and seam lengths are within tolerance.",
+    )
+    parser.add_argument("--render-output", help="Optional PNG render of the assembled garment.")
+    parser.add_argument("--hide-mannequin", action="store_true")
+    parser.add_argument(
         "--confirm-pattern-review",
         action="store_true",
         help="Confirm that the 2D panel outlines and sewing paths were visually reviewed.",
@@ -101,9 +109,52 @@ def parse_args() -> argparse.Namespace:
         parser.error("--seam-weld-tolerance-mm must be positive.")
     if not 0 <= args.seam_length_tolerance < 1:
         parser.error("--seam-length-tolerance must be in [0, 1).")
+    if args.exploratory_preview and (not args.no_simulate or args.gravity_scale != 0):
+        parser.error("--exploratory-preview requires --no-simulate and --gravity-scale 0.")
     if not 0 <= args.subdivision_cuts <= 3:
         parser.error("--subdivision-cuts must be between 0 and 3.")
     return args
+
+
+def validate_exploratory_preview_pattern(
+    pattern: dict[str, Any],
+    *,
+    seam_length_tolerance: float,
+) -> None:
+    """Allow only a static visual preview when provisional geometry is coherent."""
+    measurement = pattern.get("measurement_validation", {})
+    measurement_checks = measurement.get("checks", [])
+    if not measurement_checks:
+        raise ValueError("Exploratory preview requires measurement diagnostics.")
+    normalized_failures = [
+        item.get("name", "unknown")
+        for item in measurement_checks
+        if item.get("normalized_diagnostic_status") != "within_tolerance"
+    ]
+    if measurement.get("normalized_diagnostic_mismatch_count") != 0 or normalized_failures:
+        raise ValueError(
+            "Exploratory preview requires every normalized measurement to be within "
+            "tolerance. Remaining failures: " + ", ".join(normalized_failures)
+        )
+
+    sewing = pattern.get("sewing_validation", {})
+    seam_checks = sewing.get("checks", [])
+    if not seam_checks:
+        raise ValueError("Exploratory preview requires sewing-edge diagnostics.")
+    seam_failures = [
+        item.get("name", "unknown")
+        for item in seam_checks
+        if (
+            item.get("diagnostic_status") != "within_tolerance"
+            or float(item.get("relative_difference", 1.0)) > seam_length_tolerance
+        )
+    ]
+    if sewing.get("diagnostic_mismatch_count") != 0 or seam_failures:
+        raise ValueError(
+            "Exploratory preview requires all seam-length diagnostics to be within "
+            f"{seam_length_tolerance:.1%}. Remaining failures: "
+            + ", ".join(seam_failures)
+        )
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -840,18 +891,23 @@ def main() -> None:
 
     pattern = read_json(pattern_path)
 
-    if pattern.get("diagnostic_only") is True:
+    exploratory_preview = bool(args.exploratory_preview)
+    if pattern.get("diagnostic_only") is True and not exploratory_preview:
         raise ValueError(
-            "Diagnostic-only image-guided patterns cannot be assembled in 3D. "
-            "Use the validated pattern builder after the required image, scale, "
-            "measurement, landmark, and sewing checks have passed."
+            "Diagnostic-only image-guided patterns cannot be assembled in validated 3D mode. "
+            "Use --exploratory-preview only for a static, non-validated visual diagnostic."
+        )
+    if exploratory_preview:
+        validate_exploratory_preview_pattern(
+            pattern,
+            seam_length_tolerance=args.seam_length_tolerance,
         )
 
     # A generated pattern carries its original input provenance. Never allow a
     # catalogue front image, synthetic back proxy, or unverified scale to be
     # promoted into a physical 3D garment merely by passing the review flag.
     garment_input = pattern.get("garment_input")
-    if isinstance(garment_input, dict):
+    if isinstance(garment_input, dict) and not exploratory_preview:
         input_images = garment_input.get("images", {})
         invalid_views = [
             view for view in ("front", "back")
@@ -1166,7 +1222,12 @@ def main() -> None:
     garment["pattern_geometry_review_required"] = bool(
         pattern.get("requires_visual_review", True)
     )
-    garment["pattern_review_signoff"] = "operator_confirmed"
+    garment["pattern_review_signoff"] = (
+        "assistant_exploratory_visual_review"
+        if exploratory_preview else "operator_confirmed"
+    )
+    garment["exploratory_preview_only"] = exploratory_preview
+    garment["physical_fit_validated"] = not exploratory_preview
 
     anchors = garment.vertex_groups.new(name="Shoulder_Anchors")
     if pin_indices:
@@ -1236,6 +1297,20 @@ def main() -> None:
         output_path,
         apply_modifiers=not args.no_simulate,
     )
+    render_path = (
+        Path(args.render_output).expanduser().resolve()
+        if args.render_output else None
+    )
+    if render_path is not None:
+        configure_garment_render(
+            bpy.context.scene,
+            garment,
+            mannequin,
+            render_path,
+            show_mannequin=not args.hide_mannequin,
+        )
+        bpy.ops.render.render(write_still=True)
+
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
 
     report = {
@@ -1243,6 +1318,9 @@ def main() -> None:
         "profile_name": pattern["profile_name"],
         "units": "metres",
         "physical_scale_status": scale_status,
+        "assembly_mode": "exploratory_preview" if exploratory_preview else "validated_physical_assembly",
+        "physical_fit_validated": not exploratory_preview,
+        "source_evidence_status": pattern.get("input_manifest", {}).get("image_sources"),
         "pattern_visual_review_required": bool(pattern.get("requires_visual_review", True)),
         "pattern_review_signoff": "operator_confirmed",
         "body_height_cm": height_cm,
@@ -1271,8 +1349,17 @@ def main() -> None:
         "outputs": {
             "obj": str(output_path),
             "blend": str(blend_path),
+            "render": str(render_path) if render_path is not None else None,
         },
         "limitations": [
+            *(
+                [
+                    "Exploratory preview only: catalogue front imagery and a synthetic back proxy are not independent physical garment evidence.",
+                    "Mannequin placement is a visual diagnostic, not a validated fit or manufacturing-ready result.",
+                    "No cloth simulation was run in exploratory-preview mode.",
+                ]
+                if exploratory_preview else []
+            ),
             "The HMR2 mannequin and garment images do not encode fabric-specific mechanical properties.",
             "Armhole and sleeve-cap edges marked inferred remain construction estimates.",
             "This draped preview is not a claim of sewing or manufacturing readiness.",
