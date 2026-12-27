@@ -65,14 +65,14 @@ jobs:
             --max-width 1600 \
             --debug-output-dir image/test/garment_reconstruction/my-shirt-input-debug-hrnet
 
-      - name: Verify the pattern remains gated for 3D fitting
+      - name: Verify HRNet landmark diagnostics and unresolved seam gates
         working-directory: backend
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
 
-          path = Path("image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json")
+          path = Path("image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json")
           document = json.loads(path.read_text(encoding="utf-8"))
           assert document["document_type"] == "landmark_diagnostics"
           assert document["profile_name"] == "short_sleeve_shirt"
@@ -83,8 +83,8 @@ jobs:
           assert len(document["unresolved_edges"]) == 8
           garment_input = document["garment_input"]
           assert garment_input["validation"]["can_reconstruct"] is False
-          assert garment_input["images"]["front"]["source_type"] == "catalog_product_image"
-          assert garment_input["images"]["back"]["source_type"] == "synthetic_estimated"
+          assert garment_input["image_capture"]["front"]["source_type"] == "catalog_product_image"
+          assert garment_input["image_capture"]["back"]["source_type"] == "synthetic_estimated"
           assert garment_input["validation"]["missing_feature_seams"]
           print("HRNet landmark diagnostics saved; eight internal seam curves remain explicitly unresolved and 3D fitting is blocked.")
           for view, report in document["landmark_quality"].items():
