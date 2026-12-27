@@ -412,12 +412,12 @@ def _synthetic_back_template_landmarks(
     if "hem_width" in specific:
         set_width("hem_l_corner", "hem_r_corner", float(specific["hem_width"]["value_mm"]))
     if "neck_depth" in specific:
-        depth_px = 675.0 * float(specific["neck_depth"]["value_mm"]) / back_length
+        depth_px = 675.0 * float(specific["neck_depth"]["value_mm"]) / shared_length
         landmarks["collar_center_inner"] = (landmarks["collar_center_inner"][0], top_y + depth_px)
         for name in ("collar_inner_edge_anchor_1", "collar_inner_edge_anchor_2"):
             landmarks[name] = (landmarks[name][0], top_y + depth_px * 0.72)
     if "view_armhole_depth" in specific:
-        depth_px = 675.0 * float(specific["view_armhole_depth"]["value_mm"]) / back_length
+        depth_px = 675.0 * float(specific["view_armhole_depth"]["value_mm"]) / shared_length
         shoulder_y = (landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]) / 2.0
         for name in ("armpit_l", "armpit_r"):
             landmarks[name] = (landmarks[name][0], shoulder_y + depth_px)
