@@ -332,13 +332,14 @@ def _unresolved_seam_pairs(
 
 def _auto_trace_front_armholes(
     garment,
+    reconstruction,
     feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
     debug_output_dir: Path | None,
 ) -> list[dict[str, Any]]:
     """Trace visible front armhole seams and retain their evidence and scores."""
     panel = garment.panels["front"]
-    image_path = garment.source_images["front"]
-    source = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    image_input = garment.source_images.front.image
+    source = cv2.imread(str(image_input), cv2.IMREAD_COLOR)
     if source is None:
         raise ValueError(f"Could not read front source image for seam tracing: {image_path}")
 
@@ -355,15 +356,15 @@ def _auto_trace_front_armholes(
     if mask.dtype == np.bool_ or (mask.size and float(mask.max()) <= 1.0):
         mask = mask.astype(np.uint8) * 255
 
-    scale_x = float(panel.boundary.scale_x)
-    scale_y = float(panel.boundary.scale_y)
+    scale_x, scale_y = reconstruction.views["front"].coordinate_scale
+    landmarks = reconstruction.views["front"].landmarks
     candidates: list[dict[str, Any]] = []
     accepted_paths: list[ObservedFeaturePath] = []
     overlay = source.copy()
 
     for side in ("l", "r"):
-        start = panel.mapped_landmarks[f"shoulder_{side}"]
-        end = panel.mapped_landmarks[f"armpit_{side}"]
+        start = landmarks[f"shoulder_{side}"]
+        end = landmarks[f"armpit_{side}"]
         name = f"front_{'left' if side == 'l' else 'right'}_armhole"
         candidate = trace_dark_ridge_path(
             image_rgb,
@@ -507,15 +508,21 @@ def main() -> None:
         profile_name=profile_name,
         synthetic_back_landmarks=synthetic_back_landmarks,
     )
-    auto_traced_feature_paths = _auto_trace_front_armholes(
-        garment,
-        feature_paths,
-        args.debug_output_dir,
-    )
     reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
         garment,
         feature_paths_by_view=feature_paths,
     )
+    auto_traced_feature_paths = _auto_trace_front_armholes(
+        garment,
+        reconstruction,
+        feature_paths,
+        args.debug_output_dir,
+    )
+    if any(item["accepted"] for item in auto_traced_feature_paths):
+        reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
+            garment,
+            feature_paths_by_view=feature_paths,
+        )
 
     construction = garment.profile.construction
     if construction is None:
