@@ -194,6 +194,23 @@ class NormalizedGarmentInput:
             if feature.get("source") == "synthetic_estimate"
         ]
         measurement_completeness = _measurement_completeness(self.measurements)
+        # Feature paths may be added after initial manifest normalization (for
+        # example, accepted HRNet image traces). Recompute this warning from
+        # the current image data instead of retaining the stale parse-time copy.
+        validation_warnings = [
+            warning for warning in self.warnings
+            if not warning.startswith(
+                "Complete 2D panel reconstruction requires an explicit internal "
+            )
+        ]
+        if missing_feature_seams:
+            validation_warnings.append(
+                "Complete 2D panel reconstruction requires an explicit internal "
+                "trace for each armhole/sleeve-cap seam. Add feature_paths to the "
+                "corresponding image entries for: "
+                + "; ".join(missing_feature_seams)
+                + ". Landmark-only curves are provisional and cannot replace these traces."
+            )
         back_specific = self.measurements.get("back_view", {})
         shared_finished = self.measurements.get("finished_garment", {})
         back_dimension_fallbacks = {
@@ -266,7 +283,7 @@ class NormalizedGarmentInput:
                 "measurement_completeness": measurement_completeness,
                 "back_view_geometry_constraints": back_view_geometry_constraints,
                 "blocking_issues": [],
-                "warnings": list(self.warnings),
+                "warnings": validation_warnings,
             },
         }
 
