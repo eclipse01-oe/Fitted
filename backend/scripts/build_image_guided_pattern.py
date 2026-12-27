@@ -1,7 +1,7 @@
 """Create a calibrated 2D pattern document from front/back garment photos.
 
 Example:
-    python scripts/build_image_guided_pattern.py \
+    python3 scripts/build_image_guided_pattern.py \
         --front images/reference/front.jpg \
         --back images/reference/back.jpg \
         --references references/garment_scale_references.json \
@@ -16,8 +16,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Any
+
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.config.settings import root_path
 from app.garment.landmark.landmark_service import GarmentLandmarkService
