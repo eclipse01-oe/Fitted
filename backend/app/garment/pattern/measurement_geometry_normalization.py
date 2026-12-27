@@ -668,11 +668,11 @@ def normalize_measurement_geometry(
                     details={
                         "cuff_displacement_mm": list(displacement),
                         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
-                        "measurement_path_declared": False,
+                        "measurement_path_declared": True,
                         "review_note": (
-                            "The current input contract does not declare the sleeve-length "
-                            "measurement path; normalization follows the existing straight-chord "
-                            "definition and remains subject to review."
+                            "The declared measurement path is the straight-line "
+                            "shoulder-to-cuff-centre chord. Review the result if the "
+                            "tape-measure method used a different path."
                         ),
                     },
                 )
@@ -714,7 +714,7 @@ def normalize_measurement_geometry(
         "notes": [
             "flat_chest_width and body_length are applied by per-view affine calibration before local geometry normalization.",
             "shoulder_width and sleeve_length remain validation-only unless apply_to_geometry is explicitly true.",
-            "Local geometry normalization requires verified flat-lay front and back views.",
+            "Image provenance controls confidence and review gates; it does not disable explicitly approved physical measurement constraints.",
             "sleeve_length additionally requires an explicit straight_line_shoulder_to_cuff_center_chord measurement_path.",
             "Original physical outlines, edge paths and landmarks are retained under observed_geometry.",
             "Adjustments above the automatic bound are flagged and left unchanged rather than forcing implausible geometry.",
