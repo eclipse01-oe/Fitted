@@ -206,6 +206,7 @@ class PatternPanelGeometryReconstructor:
         construction: GarmentConstruction,
         *,
         calibration: CoordinateCalibrationReport | None = None,
+        source_types_by_view: dict[str, str] | None = None,
     ) -> tuple[PatternPieceGeometry, ...]:
         """Return one closed 2D geometry for every configured physical piece."""
         edge_definitions = {edge.name: edge for edge in construction.edges}
@@ -254,6 +255,10 @@ class PatternPanelGeometryReconstructor:
                         reconstruction,
                         calibration,
                         resolved_edges,
+                        synthetic_back=(
+                            bool(source_types_by_view)
+                            and source_types_by_view.get("back") == "synthetic_estimated"
+                        ),
                     )
                 )
             else:
@@ -424,6 +429,8 @@ class PatternPanelGeometryReconstructor:
         reconstruction: GarmentReconstruction,
         calibration: CoordinateCalibrationReport | None,
         resolved_edges: dict[str, ResolvedPatternEdge],
+        *,
+        synthetic_back: bool = False,
     ) -> PatternPieceGeometry:
         front = reconstruction.views["front"]
         back = reconstruction.views["back"]
@@ -462,6 +469,20 @@ class PatternPanelGeometryReconstructor:
         # reverse direction so their sewing paths oppose the front edges.
         back_paths["back_cuff"] = tuple(reversed(back_paths["back_cuff"]))
         back_paths["back_underarm"] = tuple(reversed(back_paths["back_underarm"]))
+
+        synthetic_back_strategy = None
+        if synthetic_back:
+            # The procedural back is an estimate, not an independent sleeve
+            # photograph. Derive its sleeve perimeter from the normalized
+            # front sleeve so the four-view proxy does not create two
+            # incompatible outlines for one physical sleeve.
+            # Preserve opposite seam direction for the back cuff/underarm
+            # entries when named edges are emitted below.
+            back_paths["back_cap"] = front_paths["front_cap"]
+            back_paths["back_outline"] = front_paths["front_outline"]
+            back_paths["back_cuff"] = front_paths["front_cuff"]
+            back_paths["back_underarm"] = front_paths["front_underarm"]
+            synthetic_back_strategy = "front_derived_sleeve_proxy"
 
         landmark_names = (
             f"armpit_{side}",
@@ -559,6 +580,7 @@ class PatternPanelGeometryReconstructor:
             inferred_edges=inferred,
             alignment_diagnostics=alignment_diagnostics,
             provisional_edges=provisional,
+            synthetic_back_strategy=synthetic_back_strategy,
             edge_sources=edge_sources,
         )
 
