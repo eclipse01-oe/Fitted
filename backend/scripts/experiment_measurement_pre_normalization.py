@@ -152,7 +152,7 @@ def main() -> None:
         front=front_path,
         back=back_path,
         profile_name=normalized.profile_name,
-        synthetic_back_landmarks=None,
+        synthetic_back_landmarks=normalized.images["back"].get("semantic_landmarks"),
         max_width=None,
     )
     references = manifest_references(normalized)
@@ -185,14 +185,23 @@ def main() -> None:
         image = cv2.imread(str(destination), cv2.IMREAD_UNCHANGED)
         image_dimensions[view] = {"width": int(image.shape[1]), "height": int(image.shape[0])}
 
-    # Final detection pass: HRNet sees the measurement-normalized front image.
-    # The synthetic back uses the same affine map for both its pixels and anchors.
+    # Transform the procedural back anchors with exactly the same affine map as
+    # the back proxy pixels. Never send a generated RGBA template through rembg
+    # or HRNet: its alpha silhouette and semantic anchors are already authoritative
+    # for that synthetic template (while remaining explicitly estimated).
+    transformed_back_landmarks = {
+        name: transform_point(point, affine_by_view["back"])
+        for name, point in normalized.images["back"]["semantic_landmarks"].items()
+    }
+
+    # HRNet performs the normalized-image detection only for the photographed
+    # front. The synthetic back is rebuilt from its transformed template anchors.
     _, final_reconstruction = build_garment(
         service,
         front=normalized_paths["front"],
         back=normalized_paths["back"],
         profile_name=normalized.profile_name,
-        synthetic_back_landmarks=None,
+        synthetic_back_landmarks=transformed_back_landmarks,
         max_width=args.max_width,
     )
 
@@ -216,7 +225,9 @@ def main() -> None:
         differences = [row["difference_px"] for row in rows]
         ordered = sorted(differences)
         comparisons[view] = {
-            "comparison_status": "hrnet_detection",
+            "comparison_status": (
+                "hrnet_detection" if view == "front" else "synthetic_template_transform"
+            ),
             "common_landmark_count": len(rows),
             "median_detection_shift_px": (
                 float(np.median(differences)) if differences else None
@@ -266,9 +277,12 @@ def main() -> None:
             for view in ("front", "back")
         },
         "detection_comparison": comparisons,
+        "back_view_provenance": "synthetic_estimated",
         "interpretation": (
-            "Detection shifts quantify how HRNet responds to measurement-normalized "
-            "inputs; they are not errors against ground truth. Inspect normalized "
+            "Front detection shifts quantify how HRNet responds to the normalized "
+            "photographed input; they are not errors against ground truth. Back "
+            "landmarks are procedural template anchors transformed with the image, "
+            "not HRNet detections or photographic evidence. Inspect both normalized "
             "images and landmark overlays before accepting this preprocessing."
         ),
     }
