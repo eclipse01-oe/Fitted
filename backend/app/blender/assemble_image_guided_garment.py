@@ -840,6 +840,13 @@ def main() -> None:
 
     pattern = read_json(pattern_path)
 
+    if pattern.get("diagnostic_only") is True:
+        raise ValueError(
+            "Diagnostic-only image-guided patterns cannot be assembled in 3D. "
+            "Use the validated pattern builder after the required image, scale, "
+            "measurement, landmark, and sewing checks have passed."
+        )
+
     # A generated pattern carries its original input provenance. Never allow a
     # catalogue front image, synthetic back proxy, or unverified scale to be
     # promoted into a physical 3D garment merely by passing the review flag.
