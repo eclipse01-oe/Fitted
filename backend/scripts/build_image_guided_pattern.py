@@ -31,6 +31,7 @@ from app.garment.pattern.image_guided_reconstruction import (
 )
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.reconstruction_types import ObservedFeaturePath
+from app.garment.pattern.landmark_quality import LandmarkQualityAssessor
 
 
 DEFAULT_MODEL = root_path / "models" / "garmentiq" / "hrnet.pth"
