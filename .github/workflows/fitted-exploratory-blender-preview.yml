@@ -45,6 +45,7 @@ jobs:
               -o "$RUNNER_TEMP/blender.tar.xz"
             tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
             echo "$RUNNER_TEMP/blender" >> "$GITHUB_PATH"
+            export PATH="$RUNNER_TEMP/blender:$PATH"
           fi
           blender --version
 
