@@ -1167,6 +1167,34 @@ def main() -> None:
             xy_layer=xy_layer,
         )
 
+    # Underarm junction handling can rebind shared boundary samples. Re-pin
+    # the armhole edges after that operation so the final 3D seam state is
+    # authoritative before the gap check and sewing-vertex pairing.
+    for seam in seams:
+        if seam["type"] != "armhole":
+            continue
+        ref_a, ref_b = seam["edge_a"], seam["edge_b"]
+        if pieces[ref_a["piece"]]["kind"] == "bodice":
+            body_ref, sleeve_ref = ref_a, ref_b
+        else:
+            body_ref, sleeve_ref = ref_b, ref_a
+        body_edge = _edge_vertices(panels, body_ref)
+        sleeve_edge = _edge_vertices(panels, sleeve_ref)
+        aligned_sleeve = orient_edge_pair(body_edge, sleeve_edge)
+        for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
+            sleeve_vertex.co = body_vertex.co.copy()
+
+    for seam in seams:
+        if seam["type"] != "sleeve_underarm":
+            continue
+        sleeve_name = seam["edge_a"]["piece"]
+        _align_sleeve_underarm_preserving_cap(
+            panels[sleeve_name],
+            _edge_vertices(panels, seam["edge_a"]),
+            _edge_vertices(panels, seam["edge_b"]),
+            xy_layer=xy_layer,
+        )
+
     seam_gap_report = []
     sewing_edge_count = 0
     sewing_vertex_pairs: list[tuple[int, int]] = []
