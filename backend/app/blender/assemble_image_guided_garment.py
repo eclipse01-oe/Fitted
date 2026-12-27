@@ -1322,7 +1322,11 @@ def main() -> None:
         "physical_fit_validated": not exploratory_preview,
         "source_evidence_status": pattern.get("input_manifest", {}).get("image_sources"),
         "pattern_visual_review_required": bool(pattern.get("requires_visual_review", True)),
-        "pattern_review_signoff": "operator_confirmed",
+        "pattern_review_signoff": (
+            "assistant_exploratory_visual_review"
+            if exploratory_preview else "operator_confirmed"
+        ),
+        "exploratory_preview_only": exploratory_preview,
         "body_height_cm": height_cm,
         "panel_count": len(pieces),
         "seam_count": len(seams),
