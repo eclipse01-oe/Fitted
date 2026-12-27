@@ -115,7 +115,7 @@ class ReconstructedBoundarySegment:
             raise ValueError("Boundary deviation must be finite and non-negative.")
 
 
-FeaturePathSource = Literal["image_trace", "manual_trace", "synthetic_ground_truth"]
+FeaturePathSource = Literal["image_trace", "manual_trace", "synthetic_ground_truth", "synthetic_estimate"]
 
 
 @dataclass(frozen=True)
@@ -140,7 +140,7 @@ class ObservedFeaturePath:
                 f"Observed feature path '{self.name}' requires at least two points."
             )
         if self.source not in (
-            "image_trace", "manual_trace", "synthetic_ground_truth"
+            "image_trace", "manual_trace", "synthetic_ground_truth", "synthetic_estimate"
         ):
             raise ValueError(
                 f"Unsupported observed feature path source: {self.source!r}."
