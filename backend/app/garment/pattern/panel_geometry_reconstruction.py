@@ -477,7 +477,12 @@ class PatternPanelGeometryReconstructor:
             # incompatible outlines for one physical sleeve.
             # Preserve opposite seam direction for the back cuff/underarm
             # entries when named edges are emitted below.
-            back_paths["back_cap"] = front_paths["front_cap"]
+            # Keep the synthetic back's own reconstructed cap path. The
+            # procedural back view has its own landmark frame and estimated
+            # armhole geometry; copying the front cap here collapses the two
+            # sleeve-cap sewing edges onto one curve. Blender then pins the
+            # same sleeve vertices to two different bodice armholes, so the
+            # second pin silently reopens the first seam.
             back_paths["back_outline"] = front_paths["front_outline"]
             back_paths["back_cuff"] = front_paths["front_cuff"]
             back_paths["back_underarm"] = front_paths["front_underarm"]
@@ -492,9 +497,7 @@ class PatternPanelGeometryReconstructor:
             name: (
                 front.geometry_landmarks[name],
                 (
-                    front.geometry_landmarks[name]
-                    if synthetic_back
-                    else _transform_path((back.geometry_landmarks[name],), transform)[0]
+                    _transform_path((back.geometry_landmarks[name],), transform)[0]
                 ),
             )
             for name in landmark_names
