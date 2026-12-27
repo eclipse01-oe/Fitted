@@ -43,11 +43,6 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchvision==0.22.1
           python -m pip install garmentiq==0.0.4.11 pydantic-settings python-dotenv opencv-python-headless "rembg[cpu]"
 
-      - name: Install Blender for the 2D pattern preview
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes blender libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libgles2
-
       - name: Download and fingerprint the uploaded GarmentIQ HRNet checkpoint
         run: |
           mkdir -p /tmp/fitted-model
@@ -65,7 +60,7 @@ jobs:
         run: |
           python3 scripts/build_image_guided_pattern.py \
             --input references/my-shirt-input.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json \
+            --output image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json \
             --model /tmp/fitted-model/hrnet.pth \
             --max-width 1600 \
             --debug-output-dir image/test/garment_reconstruction/my-shirt-input-debug-hrnet
@@ -79,29 +74,22 @@ jobs:
 
           path = Path("image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json")
           document = json.loads(path.read_text(encoding="utf-8"))
+          assert document["document_type"] == "landmark_diagnostics"
           assert document["profile_name"] == "short_sleeve_shirt"
           assert document["diagnostic_only"] is True
           assert document["requires_visual_review"] is True
           assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
           assert set(document["landmark_quality"]) == {"front", "back"}
+          assert len(document["unresolved_edges"]) == 8
           garment_input = document["garment_input"]
           assert garment_input["validation"]["can_reconstruct"] is False
           assert garment_input["images"]["front"]["source_type"] == "catalog_product_image"
           assert garment_input["images"]["back"]["source_type"] == "synthetic_estimated"
           assert garment_input["validation"]["missing_feature_seams"]
-          print("HRNet landmark and provisional pattern diagnostics saved; the strict 2D/3D readiness gate remains closed.")
+          print("HRNet landmark diagnostics saved; eight internal seam curves remain explicitly unresolved and 3D fitting is blocked.")
           for view, report in document["landmark_quality"].items():
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
-
-      - name: Render the 2D shirt panels independently of the mannequin
-        working-directory: backend
-        run: |
-          blender --background --python app/blender/import_pattern_geometry.py -- \
-            --pattern image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.blend \
-            --render image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
-          test -s image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
 
       - name: Upload HRNet landmark and pattern diagnostics
         if: always()
@@ -109,9 +97,7 @@ jobs:
         with:
           name: fitted-hrnet-my-shirt-reconstruction
           path: |
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.blend
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
+            backend/image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json
             backend/image/test/garment_reconstruction/my-shirt-input-debug-hrnet/**
           if-no-files-found: ignore
           retention-days: 7
