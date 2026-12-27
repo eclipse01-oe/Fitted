@@ -212,7 +212,10 @@ class NormalizedGarmentInput:
             if isinstance(specific_item, dict) and specific_item.get("apply_to_geometry") is True:
                 selected = specific_item
                 source_status = "back_view_measurement"
-            elif isinstance(shared_item, dict) and shared_item.get("apply_to_geometry") is True:
+            elif isinstance(shared_item, dict) and (
+                shared_item.get("apply_to_geometry") is True
+                or dimension in {"chest_width", "body_length"}
+            ):
                 selected = shared_item
                 source_status = "shared_finished_garment_measurement"
             else:
