@@ -541,6 +541,22 @@ def main() -> None:
             feature_paths_by_view=feature_paths,
         )
 
+    if normalized_input is not None:
+        # Validation must use the feature paths actually supplied to the
+        # reconstruction, including accepted front auto-traces and generated
+        # synthetic back estimates, rather than only the original manifest.
+        for view in ("front", "back"):
+            normalized_input.images[view]["feature_paths"] = [
+                {
+                    "name": feature.name,
+                    "points": [[float(x), float(y)] for x, y in feature.points],
+                    "source": feature.source,
+                    "confidence": feature.confidence,
+                    "coordinate_space": "original_image_pixels",
+                }
+                for feature in feature_paths.get(view, ())
+            ]
+
     construction = garment.profile.construction
     if construction is None:
         raise ValueError(
