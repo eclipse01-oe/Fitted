@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#ffffff"/>
+  <text x="32" y="42" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#1f2937">FITTED — SYNTHETIC BACK VIEW</text>
+  <text x="32" y="68" font-family="Arial,sans-serif" font-size="13" fill="#475569">Plain short-sleeve crew-neck T-shirt • procedural template</text>
+  <path d="M400 145 L355 160 L252 180 L160 245 L100 355 L172 395 L230 340 L230 820 L570 820 L570 340 L628 395 L700 355 L640 245 L548 180 L445 160 Z"
+        fill="#bfc1c3" stroke="#159447" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M355 160 C362 202 438 202 445 160" fill="none" stroke="#777b80" stroke-width="8" stroke-linecap="round"/>
+  <path d="M355 160 C362 202 438 202 445 160" fill="none" stroke="#e8eaec" stroke-width="3" stroke-linecap="round"/>
+  <path d="M252 180 C241 228 234 287 230 340" fill="none" stroke="#1769d2" stroke-width="6" stroke-linecap="round"/>
+  <path d="M548 180 C559 228 566 287 570 340" fill="none" stroke="#1769d2" stroke-width="6" stroke-linecap="round"/>
+  <path d="M252 180 C241 228 234 287 230 340" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="5 7"/>
+  <path d="M548 180 C559 228 566 287 570 340" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="5 7"/>
+  <path d="M230 340 L230 820 M570 340 L570 820 M230 820 L570 820" fill="none" stroke="#85898d" stroke-width="3"/>
+  <path d="M100 355 L172 395 M700 355 L628 395" fill="none" stroke="#85898d" stroke-width="3"/>
+  <g fill="#e11d48" stroke="#ffffff" stroke-width="2">
+    <circle cx="252" cy="180" r="6"/><circle cx="230" cy="340" r="6"/>
+    <circle cx="548" cy="180" r="6"/><circle cx="570" cy="340" r="6"/>
+  </g>
+  <g font-family="Arial,sans-serif" font-size="14" fill="#1769d2" font-weight="700">
+    <text x="92" y="230">BACK ARMHOLE (L)</text>
+    <text x="575" y="230">BACK ARMHOLE (R)</text>
+  </g>
+  <rect x="32" y="875" width="736" height="92" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <line x1="52" y1="902" x2="92" y2="902" stroke="#1769d2" stroke-width="6"/>
+  <text x="104" y="907" font-family="Arial,sans-serif" font-size="14" fill="#1e293b">Blue curves: provisional back armhole / sleeve-cap seam geometry</text>
+  <text x="52" y="934" font-family="Arial,sans-serif" font-size="13" fill="#9a3412">Synthetic estimate only • confidence 0.25 • requires visual and seam review</text>
+  <text x="52" y="954" font-family="Arial,sans-serif" font-size="12" fill="#475569">Not a photograph or verified pattern; generated from the plain crew-neck back template.</text>
+</svg>
