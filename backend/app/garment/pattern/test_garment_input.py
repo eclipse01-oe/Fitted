@@ -484,5 +484,46 @@ class GarmentInputTests(unittest.TestCase):
             normalize_garment_manifest(self.manifest)
 
 
+    def test_synthetic_back_generates_low_confidence_seam_paths_with_explicit_provenance(self):
+        self.document["images"]["back"] = {
+            "garment_face": "back",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "source_type": "synthetic_estimated",
+            "provenance": {
+                "method": "procedural plain crew-neck T-shirt back template",
+                "is_photographic_observation": False,
+            },
+            "capture": {},
+        }
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        paths = normalized.images["back"]["feature_paths"]
+        by_name = {item["name"]: item for item in paths}
+
+        self.assertEqual(set(by_name), {
+            "back_left_armhole",
+            "back_right_armhole",
+            "left_sleeve_back_cap",
+            "right_sleeve_back_cap",
+        })
+        for item in paths:
+            self.assertEqual(item["source"], "synthetic_estimate")
+            self.assertEqual(item["confidence"], 0.25)
+            self.assertEqual(len(item["points"]), 17)
+            self.assertNotEqual(item["source"], "image_trace")
+
+        self.assertEqual(
+            by_name["left_sleeve_back_cap"]["points"],
+            list(reversed(by_name["back_left_armhole"]["points"])),
+        )
+        self.assertEqual(
+            by_name["right_sleeve_back_cap"]["points"],
+            list(reversed(by_name["back_right_armhole"]["points"])),
+        )
+        validation = normalized.to_document()["validation"]
+        self.assertTrue(validation["can_reconstruct"])
+        self.assertEqual(validation["missing_feature_seams"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
