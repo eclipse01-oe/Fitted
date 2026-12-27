@@ -185,6 +185,7 @@ def load_feature_paths(path: Path | None) -> dict[str, tuple[ObservedFeaturePath
                     ),
                     source=item.get("source", "manual_trace"),
                     confidence=item.get("confidence"),
+                    assumption=item.get("assumption"),
                 ))
             except (KeyError, TypeError, ValueError, IndexError) as exc:
                 raise ValueError(f"Invalid feature path {view}[{index}]: {exc}") from exc
@@ -552,6 +553,7 @@ def main() -> None:
                     "points": [[float(x), float(y)] for x, y in feature.points],
                     "source": feature.source,
                     "confidence": feature.confidence,
+                    "assumption": feature.assumption,
                     "coordinate_space": "original_image_pixels",
                 }
                 for feature in feature_paths.get(view, ())
