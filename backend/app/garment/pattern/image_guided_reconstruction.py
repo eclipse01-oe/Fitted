@@ -136,6 +136,16 @@ class ImageGuidedGarmentReconstructor:
             name: (float(item["x"]), float(item["y"]))
             for name, item in panel.mapped_landmarks.items()
         }
+        # GarmentIQ exposes the left and right neck/shoulder junctions as
+        # collar_l/collar_r. Their midpoint supplies the HPS-level vertical
+        # origin for body-length calibration, without fabricating a detection.
+        if "collar_l" in landmarks and "collar_r" in landmarks:
+            left_hps = landmarks["collar_l"]
+            right_hps = landmarks["collar_r"]
+            landmarks["high_point_shoulder_center"] = (
+                (left_hps[0] + right_hps[0]) / 2.0,
+                (left_hps[1] + right_hps[1]) / 2.0,
+            )
         regions = tuple(
             ImageGuidedGarmentReconstructor._track_region(
                 name=name,
