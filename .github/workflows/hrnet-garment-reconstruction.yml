@@ -8,6 +8,7 @@ on:
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/**"
       - "backend/scripts/build_garment_pattern.py"
+      - "backend/scripts/build_image_guided_pattern.py"
       - "backend/scripts/validate_garment_input.py"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
@@ -40,7 +41,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1 torchvision==0.22.1
-          python -m pip install garmentiq==0.0.4.11 pydantic-settings python-dotenv opencv-python-headless
+          python -m pip install garmentiq==0.0.4.11 pydantic-settings python-dotenv opencv-python-headless "rembg[cpu]"
 
       - name: Install Blender for the 2D pattern preview
         run: |
@@ -59,12 +60,12 @@ jobs:
         working-directory: backend
         run: python3 scripts/validate_garment_input.py --input references/my-shirt-input.json
 
-      - name: Reconstruct my-shirt panels with strict HRNet loading
+      - name: Build diagnostic my-shirt panels with strict HRNet loading
         working-directory: backend
         run: |
-          python3 scripts/build_garment_pattern.py \
+          python3 scripts/build_image_guided_pattern.py \
             --input references/my-shirt-input.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json \
+            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json \
             --model /tmp/fitted-model/hrnet.pth \
             --max-width 1600 \
             --debug-output-dir image/test/garment_reconstruction/my-shirt-input-debug-hrnet
@@ -76,15 +77,19 @@ jobs:
           import json
           from pathlib import Path
 
-          path = Path("image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json")
+          path = Path("image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json")
           document = json.loads(path.read_text(encoding="utf-8"))
           assert document["profile_name"] == "short_sleeve_shirt"
+          assert document["diagnostic_only"] is True
           assert document["requires_visual_review"] is True
           assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
           assert set(document["landmark_quality"]) == {"front", "back"}
-          assert document["garment_input"]["images"]["front"]["source_type"] == "catalog_product_image"
-          assert document["garment_input"]["images"]["back"]["source_type"] == "synthetic_estimated"
-          print("HRNet pattern diagnostics saved; 3D fitting remains correctly blocked pending physical image and pattern review.")
+          garment_input = document["garment_input"]
+          assert garment_input["validation"]["can_reconstruct"] is False
+          assert garment_input["images"]["front"]["source_type"] == "catalog_product_image"
+          assert garment_input["images"]["back"]["source_type"] == "synthetic_estimated"
+          assert garment_input["validation"]["missing_feature_seams"]
+          print("HRNet landmark and provisional pattern diagnostics saved; the strict 2D/3D readiness gate remains closed.")
           for view, report in document["landmark_quality"].items():
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
@@ -93,9 +98,9 @@ jobs:
         working-directory: backend
         run: |
           blender --background --python app/blender/import_pattern_geometry.py -- \
-            --pattern image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.blend \
-            --render image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
+            --pattern image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json \
+            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.blend \
+            --render image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
           test -s image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
 
       - name: Upload HRNet landmark and pattern diagnostics
@@ -104,9 +109,9 @@ jobs:
         with:
           name: fitted-hrnet-my-shirt-reconstruction
           path: |
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.blend
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
+            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.json
+            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.blend
+            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet-diagnostic.png
             backend/image/test/garment_reconstruction/my-shirt-input-debug-hrnet/**
           if-no-files-found: ignore
           retention-days: 7
