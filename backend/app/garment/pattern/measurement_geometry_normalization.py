@@ -376,6 +376,37 @@ def _fit_path_length(points: list[Point], target_length: float) -> list[Point]:
     return candidate((low + high) / 2.0)
 
 
+def _resample_path_by_index(points: list[Point], count: int) -> list[Point]:
+    if count <= 1 or len(points) < 2:
+        return list(points)
+    if len(points) == count:
+        return list(points)
+    sampled = []
+    for index in range(count):
+        position = index * (len(points) - 1) / (count - 1)
+        left = int(position)
+        right = min(left + 1, len(points) - 1)
+        factor = position - left
+        sampled.append((
+            points[left][0] + (points[right][0] - points[left][0]) * factor,
+            points[left][1] + (points[right][1] - points[left][1]) * factor,
+        ))
+    return sampled
+
+
+def _path_change_anchors(
+    old_points: list[Point],
+    new_points: list[Point],
+    *,
+    radius: float = 32.0,
+) -> list[tuple[Point, Point, float]]:
+    old_samples = _resample_path_by_index(old_points, len(new_points))
+    return [
+        (old, _subtract(new, old), radius)
+        for old, new in zip(old_samples, new_points)
+    ]
+
+
 def _reconcile_synthetic_back_seams(
     *,
     piece_by_name: dict[str, dict[str, Any]],
@@ -461,6 +492,43 @@ def _reconcile_synthetic_back_seams(
                 "previous_length_mm": _path_length(back_points),
                 "new_collar_landmark_mm": list(new_collar),
             })
+
+    # The synthetic sleeve cap is derived from the front sleeve. Reconcile
+    # the synthetic back bodice armhole to that same cap length so the local
+    # measurement deformation is not rejected as a new cross-view seam gap.
+    for side, sleeve_name in (("l", "left_sleeve"), ("r", "right_sleeve")):
+        sleeve_cap_name = f"{sleeve_name}_back_cap"
+        armhole_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
+        target_points = transformed_edges.get(sleeve_cap_name)
+        armhole_edge = next(
+            (item for item in back_bodice["edges"] if item["name"] == armhole_name),
+            None,
+        )
+        if target_points is None or armhole_edge is None:
+            continue
+        old_points = [_point(point) for point in armhole_edge["points"]]
+        old_length = _path_length(old_points)
+        target_length = _path_length(list(target_points))
+        if old_length <= 1e-8 or target_length <= 1e-8:
+            continue
+        new_points = _fit_path_length(old_points, target_length)
+        new_length = _path_length(new_points)
+        if abs(new_length - old_length) <= 1e-5:
+            continue
+        anchors = _path_change_anchors(old_points, new_points, radius=36.0)
+        back_bodice["outline"] = [
+            list(_warp_point(_point(point), anchors))
+            for point in back_bodice["outline"]
+        ]
+        armhole_edge["points"] = [list(point) for point in new_points]
+        transformed_edges[armhole_name] = tuple(new_points)
+        reconciliations.append({
+            "feature": armhole_name,
+            "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
+            "target_length_mm": target_length,
+            "previous_length_mm": old_length,
+            "new_length_mm": new_length,
+        })
 
     for side, piece_name in (("l", "left_sleeve"), ("r", "right_sleeve")):
         sleeve_piece = piece_by_name.get(piece_name)
