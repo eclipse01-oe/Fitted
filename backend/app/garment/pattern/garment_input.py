@@ -90,6 +90,11 @@ _MEASUREMENT_SEMANTICS = {
     "elbow_circumference": ("circumference", "body"),
     "wrist_circumference": ("circumference", "body"),
     "shoulder_width": ("width", "body_or_garment"),
+    "chest_width": ("flat_width", "view_specific_garment"),
+    "waist_width": ("flat_width", "view_specific_garment"),
+    "hem_width": ("flat_width", "view_specific_garment"),
+    "neck_depth": ("vertical_depth", "view_specific_garment"),
+    "view_armhole_depth": ("vertical_depth", "view_specific_garment"),
     "back_width": ("width", "body"),
     "armhole_depth": ("vertical_depth", "body_or_garment"),
     "front_torso_length": ("length", "body"),
@@ -363,10 +368,61 @@ _SYNTHETIC_BACK_TEMPLATE_LANDMARKS = {
 }
 
 
-def _synthetic_back_template_landmarks(template_name: str) -> dict[str, tuple[float, float]]:
+def _synthetic_back_template_landmarks(
+    template_name: str,
+    *,
+    view_measurements: dict[str, dict[str, Any]] | None = None,
+    shared_measurements: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, tuple[float, float]]:
+    """Create a synthetic back view constrained by shared and back-only dimensions."""
     if template_name != "plain_short_sleeve_crew_neck_v1":
         raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
-    return dict(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS)
+
+    landmarks = dict(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS)
+    specific = view_measurements or {}
+    shared = shared_measurements or {}
+
+    def value(group: dict[str, dict[str, Any]], name: str, fallback: float) -> float:
+        item = group.get(name)
+        return float(item["value_mm"]) if isinstance(item, dict) else fallback
+
+    shared_chest = value(shared, "flat_chest_width", 550.0)
+    shared_length = value(shared, "body_length", 720.0)
+    back_chest = value(specific, "chest_width", shared_chest)
+    back_length = value(specific, "body_length", shared_length)
+    sx = back_chest / shared_chest
+    sy = back_length / shared_length
+    center_x = 400.0
+    top_y = landmarks["collar_center_outer"][1]
+    landmarks = {
+        name: (center_x + (point[0] - center_x) * sx,
+               top_y + (point[1] - top_y) * sy)
+        for name, point in landmarks.items()
+    }
+
+    def set_width(left_name: str, right_name: str, width_mm: float) -> None:
+        width_px = 340.0 * width_mm / back_chest
+        landmarks[left_name] = (center_x - width_px / 2.0, landmarks[left_name][1])
+        landmarks[right_name] = (center_x + width_px / 2.0, landmarks[right_name][1])
+
+    if "shoulder_width" in specific:
+        set_width("shoulder_l", "shoulder_r", float(specific["shoulder_width"]["value_mm"]))
+    if "waist_width" in specific:
+        set_width("side_seam_l_mid", "side_seam_r_mid", float(specific["waist_width"]["value_mm"]))
+    if "hem_width" in specific:
+        set_width("hem_l_corner", "hem_r_corner", float(specific["hem_width"]["value_mm"]))
+    if "neck_depth" in specific:
+        depth_px = 675.0 * float(specific["neck_depth"]["value_mm"]) / back_length
+        landmarks["collar_center_inner"] = (landmarks["collar_center_inner"][0], top_y + depth_px)
+        for name in ("collar_inner_edge_anchor_1", "collar_inner_edge_anchor_2"):
+            landmarks[name] = (landmarks[name][0], top_y + depth_px * 0.72)
+    if "view_armhole_depth" in specific:
+        depth_px = 675.0 * float(specific["view_armhole_depth"]["value_mm"]) / back_length
+        shoulder_y = (landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]) / 2.0
+        for name in ("armpit_l", "armpit_r"):
+            landmarks[name] = (landmarks[name][0], shoulder_y + depth_px)
+
+    return landmarks
 
 
 def _synthetic_back_feature_paths(
@@ -466,7 +522,7 @@ def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] 
     }
 
 
-def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
+def _render_synthetic_back_proxy(garment_id: str, template_name: str, landmarks: dict[str, tuple[float, float]] | None = None) -> Path:
     """Render a deterministic, clearly synthetic back-view proxy for a plain T-shirt.
 
     This is a provisional geometric cue for image-guided reconstruction, not a
@@ -488,13 +544,16 @@ def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
     width, height = 800, 1000
     mask = Image.new("L", (width, height), 0)
     mask_draw = ImageDraw.Draw(mask)
+    points = landmarks or _SYNTHETIC_BACK_TEMPLATE_LANDMARKS
+    def xy(name):
+        return (round(points[name][0]), round(points[name][1]))
     silhouette = [
-        (340, 160), (355, 151), (375, 147), (400, 145),
-        (425, 147), (445, 151), (460, 160),
-        (548, 180), (590, 205), (640, 245), (700, 355),
-        (628, 395), (570, 340), (570, 820), (230, 820),
-        (230, 340), (172, 395), (100, 355), (160, 245),
-        (210, 205), (252, 180),
+        xy("collar_l"), xy("collar_center_outer"), xy("collar_r"),
+        xy("shoulder_r"), xy("sleeve_r_outer_edge_mid"), xy("cuff_r"),
+        xy("cuff_r_inner"), xy("sleeve_r_inner_edge"), xy("armpit_r"),
+        xy("hem_r_corner"), xy("hem_center"), xy("hem_l_corner"),
+        xy("armpit_l"), xy("sleeve_l_inner_edge"), xy("cuff_l_inner"),
+        xy("cuff_l"), xy("sleeve_l_outer_edge_mid"), xy("shoulder_l"),
     ]
     mask_draw.polygon(silhouette, fill=255)
 
@@ -517,16 +576,23 @@ def _render_synthetic_back_proxy(garment_id: str, template_name: str) -> Path:
     draw.line(outline, fill=(125, 127, 129, 255), width=5, joint="curve")
 
     # Shallow rear crew-neck opening and collar stitching.
-    draw.arc((340, 128, 460, 204), start=0, end=180, fill=(105, 107, 109, 255), width=8)
-    draw.arc((347, 135, 453, 198), start=0, end=180, fill=(218, 219, 220, 255), width=3)
+    neck_left = xy("collar_l")
+    neck_right = xy("collar_r")
+    neck_box = (
+        min(neck_left[0], neck_right[0]),
+        min(xy("collar_center_outer")[1], neck_left[1]) - 12,
+        max(neck_left[0], neck_right[0]),
+        max(neck_left[1], neck_right[1]) + 30,
+    )
+    draw.arc(neck_box, start=0, end=180, fill=(105, 107, 109, 255), width=8)
+    draw.arc((neck_box[0] + 7, neck_box[1] + 7, neck_box[2] - 7, neck_box[3] - 7), start=0, end=180, fill=(218, 219, 220, 255), width=3)
 
     # Sleeve hems, side seams and lower hem are construction cues, not measured edges.
-    draw.line((112, 351, 177, 378), fill=(132, 134, 136, 255), width=5)
-    draw.line((688, 351, 623, 378), fill=(132, 134, 136, 255), width=5)
-    draw.line((235, 390, 235, 814), fill=(145, 147, 149, 255), width=2)
-    draw.line((565, 390, 565, 814), fill=(145, 147, 149, 255), width=2)
-    draw.line((232, 808, 568, 808), fill=(120, 122, 124, 255), width=5)
-    draw.line((238, 816, 562, 816), fill=(224, 225, 226, 255), width=2)
+    draw.line((*xy("cuff_l"), *xy("cuff_l_inner")), fill=(132, 134, 136, 255), width=5)
+    draw.line((*xy("cuff_r"), *xy("cuff_r_inner")), fill=(132, 134, 136, 255), width=5)
+    draw.line((*xy("armpit_l"), *xy("hem_l_corner")), fill=(145, 147, 149, 255), width=2)
+    draw.line((*xy("armpit_r"), *xy("hem_r_corner")), fill=(145, 147, 149, 255), width=2)
+    draw.line((*xy("hem_l_corner"), *xy("hem_r_corner")), fill=(120, 122, 124, 255), width=5)
 
     # Preserve the silhouette alpha exactly; decorative stitching must never
     # create extra mask components outside the garment boundary.
@@ -540,11 +606,11 @@ def _normalize_measurement_groups(
     issues: list[str],
 ) -> dict[str, dict[str, dict[str, Any]]]:
     if not isinstance(raw_groups, dict):
-        issues.append("'measurements' must be an object with body, finished_garment and pattern groups.")
+        issues.append("'measurements' must be an object with body, finished_garment, front_view, back_view and pattern groups.")
         raw_groups = {}
 
     normalized: dict[str, dict[str, dict[str, Any]]] = {}
-    for group_name in ("body", "finished_garment", "pattern"):
+    for group_name in ("body", "finished_garment", "front_view", "back_view", "pattern"):
         raw_items = raw_groups.get(group_name, [])
         if not isinstance(raw_items, list):
             issues.append(f"measurements.{group_name} must be an array.")
@@ -755,6 +821,7 @@ def normalize_garment_manifest(
         issues.append("'images' must contain front and back image objects.")
         raw_images = {}
 
+    measurements = _normalize_measurement_groups(raw.get("measurements", {}), issues)
     images: dict[str, dict[str, Any]] = {}
     for view in ("front", "back"):
         item = raw_images.get(view)
@@ -836,8 +903,14 @@ def normalize_garment_manifest(
                 continue
             template_name = image_path.removeprefix("generated:")
             try:
-                resolved_image_path = _render_synthetic_back_proxy(garment_id, template_name)
-                synthetic_landmarks = _synthetic_back_template_landmarks(template_name)
+                synthetic_landmarks = _synthetic_back_template_landmarks(
+                    template_name,
+                    view_measurements=measurements.get("back_view", {}),
+                    shared_measurements=measurements.get("finished_garment", {}),
+                )
+                resolved_image_path = _render_synthetic_back_proxy(
+                    garment_id, template_name, synthetic_landmarks
+                )
             except ValueError as exc:
                 issues.append(f"images.{view}.path: {exc}")
                 continue
@@ -978,7 +1051,6 @@ def normalize_garment_manifest(
     if len(images) == 2 and images["front"]["path"] == images["back"]["path"]:
         issues.append("Front and back views must reference two distinct image files.")
 
-    measurements = _normalize_measurement_groups(raw.get("measurements", {}), issues)
     finished = measurements["finished_garment"]
     for name in REQUIRED_FINISHED_GARMENT_MEASUREMENTS:
         measurement = finished.get(name)
