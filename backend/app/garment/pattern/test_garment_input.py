@@ -585,6 +585,9 @@ class GarmentInputTests(unittest.TestCase):
         self.assertAlmostEqual(armhole_depth, back["view_armhole_depth"]["value_mm"], places=5)
         self.assertTrue(normalized.images["back"]["path"].is_file())
         self.assertEqual(normalized.images["back"]["source_type"], "synthetic_estimated")
+        back_constraints = normalized.to_document()["validation"]["back_view_geometry_constraints"]
+        self.assertEqual(back_constraints["shoulder_width"]["source_status"], "back_view_measurement")
+        self.assertEqual(back_constraints["chest_width"]["source_status"], "back_view_measurement")
 
 
     def test_synthetic_back_uses_shared_finished_garment_measurements_as_fallbacks(self):
@@ -617,6 +620,10 @@ class GarmentInputTests(unittest.TestCase):
         self.assertAlmostEqual(shoulder_width, shared["shoulder_width"]["value_mm"], places=5)
         self.assertAlmostEqual(neck_depth, shared["back_neck_depth"]["value_mm"], places=5)
         self.assertAlmostEqual(armhole_depth, shared["armhole_depth"]["value_mm"], places=5)
+        back_constraints = normalized.to_document()["validation"]["back_view_geometry_constraints"]
+        self.assertEqual(back_constraints["shoulder_width"]["source_status"], "shared_finished_garment_measurement")
+        self.assertEqual(back_constraints["neck_depth"]["source_status"], "shared_finished_garment_measurement")
+        self.assertEqual(back_constraints["view_armhole_depth"]["source_status"], "shared_finished_garment_measurement")
 
 
 if __name__ == "__main__":
