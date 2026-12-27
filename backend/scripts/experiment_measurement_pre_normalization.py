@@ -152,7 +152,7 @@ def main() -> None:
         front=front_path,
         back=back_path,
         profile_name=normalized.profile_name,
-        synthetic_back_landmarks=normalized.images["back"].get("semantic_landmarks"),
+        synthetic_back_landmarks=None,
         max_width=None,
     )
     references = manifest_references(normalized)
@@ -185,13 +185,6 @@ def main() -> None:
         image = cv2.imread(str(destination), cv2.IMREAD_UNCHANGED)
         image_dimensions[view] = {"width": int(image.shape[1]), "height": int(image.shape[0])}
 
-    raw_back_landmarks = normalized.images["back"].get("semantic_landmarks")
-    if raw_back_landmarks:
-        transformed_back_landmarks = {
-            name: transform_point(point, affine_by_view["back"])
-            for name, point in raw_back_landmarks.items()
-        }
-
     # Final detection pass: HRNet sees the measurement-normalized front image.
     # The synthetic back uses the same affine map for both its pixels and anchors.
     _, final_reconstruction = build_garment(
@@ -199,29 +192,12 @@ def main() -> None:
         front=normalized_paths["front"],
         back=normalized_paths["back"],
         profile_name=normalized.profile_name,
-        synthetic_back_landmarks=transformed_back_landmarks,
+        synthetic_back_landmarks=None,
         max_width=args.max_width,
     )
 
     comparisons: dict[str, Any] = {}
     for view in ("front", "back"):
-        # The current synthetic back supplies explicit semantic landmarks.
-        # They are transformed with the image, not independently detected by
-        # HRNet, so a zero-shift comparison would be tautological and misleading.
-        if view == "back" and raw_back_landmarks:
-            comparisons[view] = {
-                "comparison_status": "not_evaluated_synthetic_landmarks_transformed",
-                "common_landmark_count": 0,
-                "median_detection_shift_px": None,
-                "p95_detection_shift_px": None,
-                "landmarks": [],
-                "note": (
-                    "Back landmarks were supplied by the synthetic-view generator "
-                    "and transformed with the image; they were not independently "
-                    "detected by HRNet in this experiment."
-                ),
-            }
-            continue
         before = bootstrap.views[view].geometry_landmarks
         after = final_reconstruction.views[view].geometry_landmarks
         affine = affine_by_view[view]
@@ -240,6 +216,7 @@ def main() -> None:
         differences = [row["difference_px"] for row in rows]
         ordered = sorted(differences)
         comparisons[view] = {
+            "comparison_status": "hrnet_detection",
             "common_landmark_count": len(rows),
             "median_detection_shift_px": (
                 float(np.median(differences)) if differences else None
