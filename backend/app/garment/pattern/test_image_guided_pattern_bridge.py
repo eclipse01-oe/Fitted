@@ -15,6 +15,10 @@ from app.garment.pattern.coordinate_calibration import (
 from app.garment.pattern.image_guided_pattern_bridge import (
     ImageGuidedPatternBridge,
 )
+from app.garment.pattern.measurement_geometry_normalization import (
+    _fit_path_length,
+    _reconcile_synthetic_back_seams,
+)
 from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
 )
@@ -212,6 +216,105 @@ def calibrated_references():
             physical_axis="vertical",
         ),
     )
+
+
+class SyntheticBackSeamReconciliationTests(unittest.TestCase):
+    def test_estimated_back_shoulders_and_underarm_curves_mate_to_adjusted_front(self):
+        front_left = ((-250.0, 30.0), (-130.0, 20.0))
+        front_right = ((130.0, 20.0), (250.0, 30.0))
+        back_left = ((-70.0, 10.0), (-240.0, 30.0))
+        back_right = ((240.0, 30.0), (70.0, 10.0))
+        front_underarm = ((-10.0, 0.0), (-10.0, 130.0))
+        back_underarm = ((10.0, 0.0), (10.0, 100.0))
+        back_body = {
+            "name": "back_bodice",
+            "outline": [
+                [-240.0, 30.0], [-70.0, 10.0], [70.0, 10.0],
+                [240.0, 30.0], [250.0, 200.0], [-250.0, 200.0],
+            ],
+            "edges": [
+                {"name": "back_left_shoulder", "points": [list(p) for p in back_left]},
+                {"name": "back_right_shoulder", "points": [list(p) for p in back_right]},
+            ],
+            "landmarks_mm": {
+                "collar_l": [-70.0, 10.0],
+                "collar_r": [70.0, 10.0],
+                "shoulder_l": [-240.0, 30.0],
+                "shoulder_r": [240.0, 30.0],
+            },
+        }
+        left_sleeve = {
+            "name": "left_sleeve",
+            "outline": [[-30.0, 0.0], [30.0, 0.0], [30.0, 130.0], [-30.0, 130.0]],
+            "edges": [{"name": "left_sleeve_back_underarm", "points": [list(p) for p in back_underarm]}],
+        }
+        right_sleeve = {
+            "name": "right_sleeve",
+            "outline": [[-30.0, 0.0], [30.0, 0.0], [30.0, 130.0], [-30.0, 130.0]],
+            "edges": [{"name": "right_sleeve_back_underarm", "points": [list(p) for p in back_underarm]}],
+        }
+        pieces = {
+            "front_bodice": {"name": "front_bodice"},
+            "back_bodice": back_body,
+            "left_sleeve": left_sleeve,
+            "right_sleeve": right_sleeve,
+        }
+        transformed_edges = {
+            "front_left_shoulder": front_left,
+            "front_right_shoulder": front_right,
+            "back_left_shoulder": back_left,
+            "back_right_shoulder": back_right,
+            "left_sleeve_front_underarm": front_underarm,
+            "left_sleeve_back_underarm": back_underarm,
+            "right_sleeve_front_underarm": front_underarm,
+            "right_sleeve_back_underarm": back_underarm,
+        }
+        landmarks = {
+            "back_bodice": {
+                "collar_l": (-70.0, 10.0),
+                "collar_r": (70.0, 10.0),
+                "shoulder_l": (-240.0, 30.0),
+                "shoulder_r": (240.0, 30.0),
+            }
+        }
+
+        reconciled = _reconcile_synthetic_back_seams(
+            piece_by_name=pieces,
+            transformed_edges=transformed_edges,
+            transformed_landmarks_by_piece=landmarks,
+        )
+        self.assertEqual(len(reconciled), 4)
+        self.assertAlmostEqual(
+            _polyline_length(transformed_edges["back_left_shoulder"]),
+            _polyline_length(front_left),
+            delta=0.2,
+        )
+        self.assertAlmostEqual(
+            _polyline_length(transformed_edges["back_right_shoulder"]),
+            _polyline_length(front_right),
+            delta=0.2,
+        )
+        self.assertAlmostEqual(
+            _polyline_length(transformed_edges["right_sleeve_back_underarm"]),
+            _polyline_length(front_underarm),
+            delta=0.2,
+        )
+        self.assertAlmostEqual(
+            _distance(
+                landmarks["back_bodice"]["shoulder_l"],
+                landmarks["back_bodice"]["shoulder_r"],
+            ),
+            480.0,
+            places=6,
+        )
+
+    def test_synthetic_curve_length_fit_preserves_endpoints(self):
+        source = ((0.0, 0.0), (0.0, 100.0))
+        fitted = _fit_path_length(list(source), 130.0)
+        self.assertEqual(fitted[0], source[0])
+        self.assertEqual(fitted[-1], source[-1])
+        self.assertAlmostEqual(_polyline_length(fitted), 130.0, delta=0.2)
+
 
 
 class ImageGuidedPatternBridgeTests(unittest.TestCase):
