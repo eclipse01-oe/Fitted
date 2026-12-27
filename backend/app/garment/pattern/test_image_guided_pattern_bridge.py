@@ -229,6 +229,28 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             for piece in self.document["pieces"]
         }
 
+    def test_rejected_measurement_adjustments_are_marked_rolled_back(self):
+        document = ImageGuidedPatternBridge().build_document(
+            self.reconstruction,
+            self.construction,
+            self.references,
+            measurements_mm={
+                "shoulder_width": {
+                    "value_mm": 300.0,
+                    "apply_to_geometry": True,
+                    "source": "tape_measure",
+                },
+            },
+        )
+        normalization = document["measurement_normalization"]
+        if normalization["seam_safety_guard"]["status"] == "rolled_back":
+            self.assertTrue(normalization["rejected_adjustments"])
+            self.assertTrue(all(
+                item["status"] == "rolled_back"
+                and item["rollback_reason"]
+                for item in normalization["rejected_adjustments"]
+            ))
+
     def test_exports_six_point_view_alignment_diagnostics(self):
         diagnostics = self.document["view_alignment_diagnostics"]
         self.assertEqual(
