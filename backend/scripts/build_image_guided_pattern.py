@@ -220,6 +220,7 @@ def _manifest_feature_paths(normalized) -> dict[str, tuple[ObservedFeaturePath, 
                     ),
                     source=item["source"],
                     confidence=item.get("confidence"),
+                    assumption=item.get("assumption"),
                 )
                 for item in paths
             )
