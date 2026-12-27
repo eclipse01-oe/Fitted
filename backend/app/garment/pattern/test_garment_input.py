@@ -485,6 +485,18 @@ class GarmentInputTests(unittest.TestCase):
 
 
     def test_synthetic_back_generates_low_confidence_seam_paths_with_explicit_provenance(self):
+        self.document["images"]["front"]["feature_paths"] = [
+            {
+                "name": "front_left_armhole",
+                "source": "manual_trace",
+                "points": [[250, 300], [270, 330], [290, 360]],
+            },
+            {
+                "name": "front_right_armhole",
+                "source": "manual_trace",
+                "points": [[750, 300], [730, 330], [710, 360]],
+            },
+        ]
         self.document["images"]["back"] = {
             "garment_face": "back",
             "path": "generated:plain_short_sleeve_crew_neck_v1",
