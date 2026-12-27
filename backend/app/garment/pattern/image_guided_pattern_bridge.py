@@ -354,6 +354,7 @@ class ImageGuidedPatternBridge:
             reconstruction,
             construction,
             calibration=calibration,
+            source_types_by_view=source_types_by_view,
         )
         geometry_by_piece = {
             geometry.piece_name: geometry
