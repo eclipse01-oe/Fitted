@@ -74,7 +74,7 @@ jobs:
 
           path = Path("image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json")
           document = json.loads(path.read_text(encoding="utf-8"))
-          assert document["document_type"] == "landmark_diagnostics"
+          assert document["schema_version"] == 1
           assert document["profile_name"] == "short_sleeve_shirt"
           assert document["diagnostic_only"] is True
           assert document["requires_visual_review"] is True
