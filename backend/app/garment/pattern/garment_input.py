@@ -195,6 +195,33 @@ class NormalizedGarmentInput:
             if feature.get("source") == "synthetic_estimate"
         ]
         measurement_completeness = _measurement_completeness(self.measurements)
+        back_specific = self.measurements.get("back_view", {})
+        shared_finished = self.measurements.get("finished_garment", {})
+        back_dimension_fallbacks = {
+            "chest_width": "flat_chest_width",
+            "body_length": "body_length",
+            "shoulder_width": "shoulder_width",
+            "waist_width": "waist_flat_width",
+            "hem_width": "hem_flat_width",
+            "neck_depth": "back_neck_depth",
+            "view_armhole_depth": "armhole_depth",
+        }
+        back_view_geometry_constraints = {}
+        for dimension, shared_name in back_dimension_fallbacks.items():
+            if dimension in back_specific:
+                selected = back_specific[dimension]
+                source_status = "back_view_measurement"
+            elif shared_name in shared_finished:
+                selected = shared_finished[shared_name]
+                source_status = "shared_finished_garment_measurement"
+            else:
+                selected = None
+                source_status = "synthetic_template_estimate"
+            back_view_geometry_constraints[dimension] = {
+                "source_status": source_status,
+                "value_mm": None if selected is None else selected["value_mm"],
+                "measurement_source": None if selected is None else selected["source"],
+            }
 
         return {
             "schema_version": SCHEMA_VERSION,
@@ -228,6 +255,7 @@ class NormalizedGarmentInput:
                 "missing_feature_seams": missing_feature_seams,
                 "estimated_feature_seams": estimated_feature_seams,
                 "measurement_completeness": measurement_completeness,
+                "back_view_geometry_constraints": back_view_geometry_constraints,
                 "blocking_issues": [],
                 "warnings": list(self.warnings),
             },
