@@ -52,16 +52,10 @@ def _geometry_application_blockers(
             "The measurement is validation-only by default; set apply_to_geometry=true "
             "only when the value is intended to reshape the pattern."
         )
-    if (
-        source_types_by_view is None
-        or set(source_types_by_view) != {"front", "back"}
-        or any(source_types_by_view.get(view) != "flat_lay" for view in ("front", "back"))
-    ):
-        source_summary = source_types_by_view if source_types_by_view is not None else "not declared"
-        blockers.append(
-            "Local measurement normalization requires verified front and back flat-lay "
-            f"photographs; received source types: {source_summary}."
-        )
+    # Measurement authority is independent of image provenance. Catalogue and
+    # synthetic views may have uncertain silhouettes, but an explicitly approved
+    # finished-garment measurement remains a physical constraint. Provenance is
+    # retained in diagnostics; it must not disable the constraint.
     if measurement_name == "sleeve_length":
         measurement_path = item.get("measurement_path") if isinstance(item, dict) else None
         if measurement_path != "straight_line_shoulder_to_cuff_center_chord":
