@@ -589,6 +589,13 @@ class ImageGuidedPatternBridge:
 
         if measurement_normalization["adjustments"] and seam_regressions:
             rejected_adjustments = deepcopy(measurement_normalization["adjustments"])
+            rollback_reason = (
+                "The complete measurement-adjustment transaction was rolled back "
+                "because it materially worsened at least one mating seam."
+            )
+            for adjustment in rejected_adjustments:
+                adjustment["status"] = "rolled_back"
+                adjustment["rollback_reason"] = rollback_reason
             for piece_document in piece_documents:
                 observed = piece_document["observed_geometry"]
                 piece_document["outline"] = deepcopy(observed["outline"])
