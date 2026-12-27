@@ -1167,6 +1167,7 @@ def main() -> None:
             xy_layer=xy_layer,
         )
 
+    aligned_seam_pairs: dict[str, tuple[list[bmesh.types.BMVert], list[bmesh.types.BMVert]]] = {}
     # Underarm junction handling can rebind shared boundary samples. Re-pin
     # the armhole edges after that operation so the final 3D seam state is
     # authoritative before the gap check and sewing-vertex pairing.
@@ -1191,6 +1192,7 @@ def main() -> None:
             ((body_vertex.co - sleeve_vertex.co).length * 1000.0)
             for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve)
         )
+        aligned_seam_pairs[seam["name"]] = (body_edge, aligned_sleeve)
         print(
             f"FINAL ARMHOLE PIN {seam['name']}: "
             f"{before_gap_mm:.3f} mm -> {after_gap_mm:.3f} mm"
@@ -1200,9 +1202,12 @@ def main() -> None:
     sewing_edge_count = 0
     sewing_vertex_pairs: list[tuple[int, int]] = []
     for seam in seams:
-        vertices_a = _edge_vertices(panels, seam["edge_a"])
-        vertices_b = _edge_vertices(panels, seam["edge_b"])
-        aligned_b = orient_edge_pair(vertices_a, vertices_b)
+        if seam["name"] in aligned_seam_pairs:
+            vertices_a, aligned_b = aligned_seam_pairs[seam["name"]]
+        else:
+            vertices_a = _edge_vertices(panels, seam["edge_a"])
+            vertices_b = _edge_vertices(panels, seam["edge_b"])
+            aligned_b = orient_edge_pair(vertices_a, vertices_b)
         gaps = [
             (a.co - b.co).length
             for a, b in zip(vertices_a, aligned_b)
@@ -1220,7 +1225,8 @@ def main() -> None:
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
         })
-        aligned_b = orient_edge_pair(vertices_a, vertices_b)
+        if seam["name"] not in aligned_seam_pairs:
+            aligned_b = orient_edge_pair(vertices_a, vertices_b)
         sewing_vertex_pairs.extend(
             (vertex_a.index, vertex_b.index)
             for vertex_a, vertex_b in zip(vertices_a, aligned_b)
