@@ -587,6 +587,7 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(normalized.images["back"]["source_type"], "synthetic_estimated")
         back_constraints = normalized.to_document()["validation"]["back_view_geometry_constraints"]
         self.assertEqual(back_constraints["shoulder_width"]["source_status"], "back_view_measurement")
+        self.assertTrue(normalized.measurements["back_view"]["shoulder_width"]["apply_to_geometry"])
         self.assertEqual(back_constraints["chest_width"]["source_status"], "back_view_measurement")
 
 
@@ -601,9 +602,12 @@ class GarmentInputTests(unittest.TestCase):
                 "is_photographic_observation": False,
             },
         }
+        for item in self.document["measurements"]["finished_garment"]:
+            if item["name"] == "shoulder_width":
+                item["apply_to_geometry"] = True
         self.document["measurements"]["finished_garment"].extend([
-            {"name": "back_neck_depth", "value": 2, "unit": "cm", "source": "tape_measure"},
-            {"name": "armhole_depth", "value": 22, "unit": "cm", "source": "tape_measure"},
+            {"name": "back_neck_depth", "value": 2, "unit": "cm", "source": "tape_measure", "apply_to_geometry": True},
+            {"name": "armhole_depth", "value": 22, "unit": "cm", "source": "tape_measure", "apply_to_geometry": True},
         ])
         self._write()
 
