@@ -12,6 +12,7 @@ from app.garment.pattern.panel_geometry_reconstruction import (
     PatternPanelGeometryReconstructor,
     PatternGeometryIncompleteError,
     _polygon_self_intersects,
+    _simplify_polyline,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
@@ -341,6 +342,22 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
                     f"cuff_{side_code}_inner",
                 },
             )
+
+    def test_outline_simplification_reduces_raster_noise_without_mutating_source_path(self) -> None:
+        noisy = tuple(
+            (float(index), float((index % 2) * 0.2))
+            for index in range(101)
+        )
+        simplified = _simplify_polyline(noisy, maximum_deviation=1.0)
+
+        self.assertEqual(simplified, (noisy[0], noisy[-1]))
+        self.assertEqual(len(noisy), 101)
+
+        curved = _curve_path((0.0, 0.0), (100.0, 0.0), bend=12.0)
+        curved_simplified = _simplify_polyline(curved, maximum_deviation=1.0)
+        self.assertGreater(len(curved_simplified), 2)
+        self.assertEqual(curved_simplified[0], curved[0])
+        self.assertEqual(curved_simplified[-1], curved[-1])
 
     def test_polygon_validator_detects_self_intersections(self) -> None:
         self.assertTrue(
