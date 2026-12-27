@@ -80,17 +80,27 @@ jobs:
           assert document["requires_visual_review"] is True
           assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
           assert set(document["landmark_quality"]) == {"front", "back"}
-          candidates = document["auto_traced_feature_paths"]
-          assert {item["name"] for item in candidates} == {"front_left_armhole", "front_right_armhole"}
-          assert all(item["accepted"] and item["confidence"] >= 0.72 for item in candidates)
-          assert len(document["unresolved_edges"]) == 4
-          assert all("back" in edge["name"] for edge in document["unresolved_edges"])
-          garment_input = document["garment_input"]
-          assert garment_input["validation"]["can_reconstruct"] is False
-          assert garment_input["image_capture"]["front"]["source_type"] == "catalog_product_image"
-          assert garment_input["image_capture"]["back"]["source_type"] == "synthetic_estimated"
-          assert garment_input["validation"]["missing_feature_seams"]
-          print("HRNet landmarks and two front seam traces passed diagnostics; four back seam edges remain unresolved and 3D fitting is blocked.")
+          assert document["garment_input"]["image_capture"]["front"]["source_type"] == "catalog_product_image"
+          assert document["garment_input"]["image_capture"]["back"]["source_type"] == "synthetic_estimated"
+          assert document["garment_input"]["validation"]["can_reconstruct"] is True
+
+          edges = {
+              edge["name"]: edge
+              for piece in document["pieces"]
+              for edge in piece["edges"]
+          }
+          for name in ("front_left_armhole", "front_right_armhole"):
+              edge = edges[name]
+              assert edge["provenance"]["resolved_geometry_source"] == "observed_image_trace"
+              assert edge["geometry_status"] == "resolved"
+          for name in ("back_left_armhole", "back_right_armhole"):
+              edge = edges[name]
+              assert edge["provenance"]["resolved_geometry_source"] == "observed_synthetic_estimate"
+              assert edge["geometry_status"] == "resolved"
+          assert document["sewing_validation"]["sewing_ready"] is False
+          assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
+
+          print("HRNet diagnostics verified: front armhole traces are image-derived; back armhole paths are explicitly synthetic estimates; visual review and 3D fitting remain gated.")
           for view, report in document["landmark_quality"].items():
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
@@ -100,7 +110,6 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
-          import math
           import os
           from pathlib import Path
 
@@ -108,70 +117,19 @@ jobs:
 
           source = Path("backend/image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json")
           document = json.loads(source.read_text(encoding="utf-8"))
-          measurements = document["garment_input"]["measurements_mm"]["finished_garment"]
-          landmarks = document["views"]["front"]["landmarks"]
-
-          flat_chest = measurements["flat_chest_width"]["value_mm"]
-          body_length = measurements["body_length"]["value_mm"]
-          shoulder_expected = measurements["shoulder_width"]["value_mm"]
-          sleeve_expected = measurements["sleeve_length"]["value_mm"]
-          scale_x = flat_chest / abs(landmarks["armpit_r"][0] - landmarks["armpit_l"][0])
-          scale_y = body_length / abs(landmarks["hem_center"][1] - landmarks["collar_center_outer"][1])
-
-          def physical_distance(start_name, end_name):
-              start = landmarks[start_name]
-              end = landmarks[end_name]
-              dx = (end[0] - start[0]) * scale_x
-              dy = (end[1] - start[1]) * scale_y
-              return math.hypot(dx, dy)
-
-          def residual(name, expected, detected):
-              return {
-                  "name": name,
-                  "expected_mm": round(expected, 2),
-                  "detected_mm": round(detected, 2),
-                  "relative_error_pct": round((detected / expected - 1.0) * 100.0, 2),
-              }
-
-          measurement_residuals = [
-              residual("shoulder_width", shoulder_expected, physical_distance("shoulder_l", "shoulder_r")),
-              residual("left_sleeve_length", sleeve_expected, physical_distance("shoulder_l", "cuff_l")),
-              residual("right_sleeve_length", sleeve_expected, physical_distance("shoulder_r", "cuff_r")),
-          ]
-
-          quality_summary = {}
-          for view, report in document["landmark_quality"].items():
-              quality_summary[view] = {
-                  "review_count": report["review_count"],
-                  "issue_counts": report["issue_counts"],
-                  "flagged_landmarks": [
-                      {
-                          "name": item["name"],
-                          "confidence": item["confidence"],
-                          "issues": item["issues"],
-                          "boundary_distance_px": item.get("boundary_distance_px"),
-                      }
-                      for item in report["assessments"]
-                      if item["issues"]
-                  ],
-              }
-
           diagnostics_dir = Path("backend/image/test/garment_reconstruction/diagnostics")
           diagnostics_dir.mkdir(parents=True, exist_ok=True)
+
           summary = {
               "schema_version": 1,
               "garment_id": document["garment_id"],
               "profile_name": document["profile_name"],
               "source_images": document["input_manifest"]["image_sources"],
-              "landmark_quality": quality_summary,
-              "auto_traced_feature_paths": document["auto_traced_feature_paths"],
-              "unresolved_seam_pairs": document["unresolved_seam_pairs"],
-              "unresolved_edges": document["unresolved_edges"],
-              "measurement_residuals": measurement_residuals,
-              "scale_calibration": {
-                  "scale_x_mm_per_processed_px": round(scale_x, 6),
-                  "scale_y_mm_per_processed_px": round(scale_y, 6),
-              },
+              "landmark_quality": document["landmark_quality"],
+              "measurement_validation": document["measurement_validation"],
+              "measurement_normalization": document["measurement_normalization"],
+              "sewing_validation": document["sewing_validation"],
+              "geometry_provenance": document["geometry_provenance"],
               "pipeline_readiness": document["pipeline_readiness"],
               "source_commit": os.environ["GITHUB_SHA"],
           }
