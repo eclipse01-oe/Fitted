@@ -1204,6 +1204,14 @@ def main() -> None:
     for seam in seams:
         if seam["name"] in aligned_seam_pairs:
             vertices_a, aligned_b = aligned_seam_pairs[seam["name"]]
+            stored_gap_mm = max(
+                ((a.co - b.co).length * 1000.0)
+                for a, b in zip(vertices_a, aligned_b)
+            )
+            print(
+                f"USING STORED ARMHOLE PAIR {seam['name']}: "
+                f"{stored_gap_mm:.3f} mm; samples={len(vertices_a)}"
+            )
         else:
             vertices_a = _edge_vertices(panels, seam["edge_a"])
             vertices_b = _edge_vertices(panels, seam["edge_b"])
