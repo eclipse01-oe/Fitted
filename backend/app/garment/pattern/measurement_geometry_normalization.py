@@ -438,6 +438,16 @@ def _reconcile_synthetic_back_seams(
                 ]
                 edge_document["points"] = [list(point) for point in edge_points]
                 transformed_edges[edge_document["name"]] = tuple(edge_points)
+            # Shoulder seams are straight joins on this plain knit profile.
+            # Rebuild this estimated edge from the adjusted collar anchor to
+            # the fixed shoulder anchor so its sewn length is exactly the
+            # corresponding measured-front edge length.
+            reconciled_shoulder = _fit_path_length(
+                [new_collar, fixed_point],
+                target_length,
+            )
+            back_edge["points"] = [list(point) for point in reconciled_shoulder]
+            transformed_edges[back_name] = tuple(reconciled_shoulder)
             back_landmarks[collar_name] = new_collar
             back_bodice["landmarks_mm"] = {
                 name: list(point) for name, point in back_landmarks.items()
