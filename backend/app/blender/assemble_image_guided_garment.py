@@ -12,6 +12,7 @@ import json
 import math
 from math import hypot
 import sys
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -1399,4 +1400,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        traceback.print_exc()
+        sys.exit(1)
