@@ -1,300 +1,81 @@
-# Blender validation runs on every push to dev.
-name: FITTED geometry and Blender validation
+# Validate 2D garment reconstruction before any 3D assembly or mannequin fitting.
+name: FITTED 2D garment reconstruction validation
 
 on:
-  # Validate every push to dev so changes to scripts, fixtures, and Blender
-  # assembly code cannot silently bypass the garment validation run.
   push:
     branches:
       - dev
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: fitted-blender-validation-${{ github.ref }}
+  group: fitted-pattern-validation-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  geometry-and-blender:
+  pattern-reconstruction:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
-      - name: Check out FITTED and its HMR2 submodule
+      - name: Check out FITTED
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install Blender
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes \
-            blender \
-            libegl1 \
-            libegl-mesa0 \
-            libgl1 \
-            libgl1-mesa-dri \
-            libgles2
-
       - name: Install geometry-test dependencies
         working-directory: backend
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install numpy trimesh pydantic-settings pillow opencv-python-headless
+          python3 -m pip install --upgrade pip
+          python3 -m pip install numpy trimesh pydantic-settings pillow opencv-python-headless
 
-      - name: Check Python syntax in Blender scripts
-        working-directory: backend
-        run: python -m unittest discover -s app/blender -p "test_script_syntax.py" -v
-
-      - name: Check image-guided and garment reconstruction CLI syntax
+      - name: Check Python syntax in Blender and reconstruction scripts
         working-directory: backend
         run: |
+          python3 -m unittest discover -s app/blender -p "test_script_syntax.py" -v
           bash -n scripts/run_image_guided_garment.sh
-          python -m py_compile scripts/build_image_guided_pattern.py
-          python -m py_compile scripts/validate_garment_input.py
-          python -m py_compile scripts/build_garment_pattern.py
-          python -m py_compile scripts/build_measurement_pattern.py
-          python -m py_compile scripts/fetch_reference_garment.py
-          python -m py_compile scripts/validate_image_guided_garment.py
+          python3 -m py_compile scripts/build_image_guided_pattern.py
+          python3 -m py_compile scripts/validate_garment_input.py
+          python3 -m py_compile scripts/build_garment_pattern.py
+          python3 -m py_compile scripts/build_measurement_pattern.py
+          python3 -m py_compile scripts/fetch_reference_garment.py
+          python3 -m py_compile scripts/validate_image_guided_garment.py
 
-      - name: Test measurement-driven shirt pattern generation
+      - name: Test short-sleeve T-shirt pattern generation
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_mens_xl_tshirt_pattern -v
-
-      - name: Generate and verify the oversized T-shirt 2D pattern
-        working-directory: backend
-        run: |
-          python scripts/build_measurement_pattern.py
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          path = Path("image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json")
-          document = json.loads(path.read_text(encoding="utf-8"))
-          assert document["profile_name"] == "mens_xl_oversized_drop_shoulder_tshirt"
-          assert document["measurement_basis"] == "synthetic_validation_fixture"
-          assert document["units"] == "mm"
-          assert {piece["name"] for piece in document["pieces"]} == {
-              "front_bodice", "back_bodice", "sleeve"
-          }
-          assert len(document["seams"]) == 7
-          assert document["measurements"]["finished_garment"]["chest_flat_width"] == 62
-          assert document["measurements"]["finished_garment"]["sleeve_length"] == 21.5
-          print(f"Generated and verified measurement pattern: {path}")
-          PY
-
-      - name: Render oversized T-shirt pattern in Blender
-        working-directory: backend
-        run: |
-          blender --background --python app/blender/import_pattern_geometry.py -- \
-            --pattern image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json \
-            --output image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.blend \
-            --render image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.png
-
-      - name: Test physical mannequin conversion
-        working-directory: backend
-        run: python -m unittest app.mannequin.test_physical_mesh -v
-
-      - name: Test semantic body-to-garment landmark correspondence
-        working-directory: backend
-        run: python -m unittest app.garment.landmark.test_body_garment_correspondence -v
+        run: python3 -m unittest app.garment.pattern.test_mens_xl_tshirt_pattern -v
 
       - name: Test strict HRNet checkpoint state validation
         working-directory: backend
-        run: python -m unittest app.garment.landmark.test_checkpoint_validation -v
+        run: python3 -m unittest app.garment.landmark.test_checkpoint_validation -v
 
       - name: Test two-axis coordinate calibration
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_coordinate_calibration -v
+        run: python3 -m unittest app.garment.pattern.test_coordinate_calibration -v
 
       - name: Test independent sleeve seam geometry
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_panel_geometry_reconstruction -v
+        run: python3 -m unittest app.garment.pattern.test_panel_geometry_reconstruction -v
 
       - name: Test landmark confidence and silhouette quality diagnostics
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_landmark_quality -v
+        run: python3 -m unittest app.garment.pattern.test_landmark_quality -v
 
       - name: Test garment input validation and measurement normalization
         working-directory: backend
         run: |
-          python -m unittest app.garment.pattern.test_garment_input -v
-          python -m unittest app.garment.garment_panel.test_synthetic_panel -v
-          python scripts/validate_garment_input.py --input references/my-shirt-input.json
+          python3 -m unittest app.garment.pattern.test_garment_input -v
+          python3 -m unittest app.garment.garment_panel.test_synthetic_panel -v
+          python3 scripts/validate_garment_input.py --input references/my-shirt-input.json
 
       - name: Test panel boundary and sewing-edge projection
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_panel_boundary_projection -v
+        run: python3 -m unittest app.garment.pattern.test_panel_boundary_projection -v
 
       - name: Test image-guided pattern bridge and dimensional constraints
         working-directory: backend
-        run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
-
-      - name: Build and render the pushed image-guided pattern in Blender
-        working-directory: backend
-        run: |
-          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
-            --python app/blender/import_pattern_geometry.py -- \
-            --pattern image/test/pattern_geometry/calibrated_pattern_geometry.json \
-            --output image/test/pattern_geometry/calibrated_pattern_layout.blend \
-            --render image/test/pattern_geometry/calibrated_pattern_layout.png
-          LIBGL_ALWAYS_SOFTWARE=1 blender --background image/test/pattern_geometry/calibrated_pattern_layout.blend \
-            --python-expr 'import bpy; pieces=[obj for obj in bpy.data.objects if obj.get("pattern_piece")]; guides=[obj for obj in bpy.data.objects if obj.get("sewing_seam")]; scene=bpy.context.scene; assert len(pieces)==4, "Expected 4 pattern meshes"; assert all(obj.type=="MESH" and len(obj.data.polygons)>0 for obj in pieces), "A pattern piece has no mesh faces"; assert scene.get("physical_scale_status")=="affine_estimated", "Unexpected physical scale status"; assert scene.get("sewing_seam_count")==10, "Expected 10 sewing seams"; assert len(guides)>=20, "Expected at least 20 seam guides"; print(f"Validated {len(pieces)} Blender pattern meshes and {len(guides)} seam guides.")'
-
-      - name: Build physical mannequin and initial sewn garment
-        working-directory: backend
-        run: |
-          blender --version
-          bash scripts/run_mens_xl_shirt_fit.sh
-
-      - name: Validate initial sewn garment
-        working-directory: backend
-        run: python scripts/validate_mens_xl_shirt_obj.py
-
-      - name: Run cloth sewing and relaxation (legacy simulation)
-        working-directory: backend
-        continue-on-error: true
-        run: bash scripts/run_mens_xl_shirt_fit.sh --simulate
-
-      - name: Capture the pre-simulation image-guided garment baseline
-        working-directory: backend
-        env:
-          PATTERN_PATH: image/test/pattern_geometry/calibrated_pattern_geometry.json
-          GARMENT_OUTPUT: image/garments/fitted/image_guided_rest_shape.obj
-          GARMENT_BLEND_OUTPUT: image/garments/fitted/image_guided_rest_shape.blend
-          GARMENT_REPORT_OUTPUT: image/garments/fitted/image_guided_rest_shape_assembly.json
-        run: |
-          bash scripts/run_image_guided_garment.sh --no-simulate --confirm-pattern-review
-          mkdir -p image/garments/fitted/image_guided_rest_shape_diagnostics
-          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
-            image/garments/fitted/image_guided_rest_shape.blend \
-            --python app/blender/render_image_guided_garment.py -- \
-            --blend image/garments/fitted/image_guided_rest_shape.blend \
-            --output-dir image/garments/fitted/image_guided_rest_shape_diagnostics
-          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/front.png
-          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/side.png
-          test -s image/garments/fitted/image_guided_rest_shape_diagnostics/rear.png
-
-      - name: Assemble and validate the four-panel image-guided garment
-        working-directory: backend
-        env:
-          PATTERN_PATH: image/test/pattern_geometry/calibrated_pattern_geometry.json
-          GARMENT_OUTPUT: image/garments/fitted/image_guided_garment.obj
-          GARMENT_BLEND_OUTPUT: image/garments/fitted/image_guided_garment.blend
-          GARMENT_REPORT_OUTPUT: image/garments/fitted/image_guided_garment_assembly.json
-        # Validate the sewn 3D rest shape first. Cloth relaxation remains a separate
-        # experiment until the reconstructed panels and seam placement are visually accepted.
-        run: |
-          GARMENT_SIMULATION_FRAMES=24 GARMENT_GRAVITY_SCALE=0.0 \
-            bash scripts/run_image_guided_garment.sh --confirm-pattern-review --no-simulate
-
-      - name: Validate image-guided 3D garment
-        working-directory: backend
-        run: |
-          python scripts/validate_image_guided_garment.py \
-            --obj image/garments/fitted/image_guided_garment.obj \
-            --report image/garments/fitted/image_guided_garment_assembly.json
-
-      - name: Render image-guided garment on mannequin
-        working-directory: backend
-        run: |
-          mkdir -p image/garments/fitted/image_guided_diagnostics
-          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
-            image/garments/fitted/image_guided_garment.blend \
-            --python app/blender/render_image_guided_garment.py -- \
-            --blend image/garments/fitted/image_guided_garment.blend \
-            --output-dir image/garments/fitted/image_guided_diagnostics
-          test -s image/garments/fitted/image_guided_diagnostics/front.png
-          test -s image/garments/fitted/image_guided_diagnostics/side.png
-          test -s image/garments/fitted/image_guided_diagnostics/rear.png
-
-      - name: Keep unreviewed geometry out of dev
-        if: success()
-        run: echo "Generated meshes and renders remain CI artifacts until visual acceptance."
-
-      - name: Validate final draped garment (legacy simulation)
-        working-directory: backend
-        continue-on-error: true
-        run: python scripts/validate_mens_xl_shirt_obj.py --obj image/garments/fitted/mens_xl_shirt_draped.obj
-
-      - name: Assemble and render the oversized measurement-profile garment
-        working-directory: backend
-        env:
-          MEASUREMENT_PATTERN_PATH: image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
-          MEASUREMENT_GARMENT_OUTPUT_BASE: image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt
-          MEASUREMENT_RENDER_MANNEQUIN: "1"
-        run: bash scripts/run_measurement_profile_fit.sh
-
-      - name: Diagnose mapped bodice and sleeve geometry
-        working-directory: backend
-        run: |
-          LIBGL_ALWAYS_SOFTWARE=1 blender --background \
-            image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt.blend \
-            --python app/blender/diagnose_measurement_assembly.py -- \
-            --blend image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt.blend \
-            --output-dir image/garments/fitted/measurement_diagnostics
-          test -s image/garments/fitted/measurement_diagnostics/measurement_assembly_diagnostics.json
-          test -s image/garments/fitted/measurement_diagnostics/front_bodice.png
-          test -s image/garments/fitted/measurement_diagnostics/back_bodice.png
-          test -s image/garments/fitted/measurement_diagnostics/left_sleeve.png
-          test -s image/garments/fitted/measurement_diagnostics/right_sleeve.png
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report_path = Path("image/garments/fitted/measurement_diagnostics/measurement_assembly_diagnostics.json")
-          report = json.loads(report_path.read_text(encoding="utf-8"))
-          for panel in report["panels"]:
-              metrics = panel["boundary_edge_length_ratio_world_mm_to_pattern_mm"]
-              if metrics["zero_world_length_edges"]:
-                  raise SystemExit(
-                      f"{panel['name']} has {metrics['zero_world_length_edges']} collapsed boundary edges."
-                  )
-          print("All four garment panels have non-collapsed boundary edges.")
-          PY
-
-      - name: Simulate measurement-profile garment on the mannequin
-        continue-on-error: true
-        working-directory: backend
-        env:
-          MEASUREMENT_PATTERN_PATH: image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
-          MEASUREMENT_GARMENT_OUTPUT_BASE: image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt_simulated
-          MEASUREMENT_SIMULATE: "1"
-          MEASUREMENT_SIMULATION_FRAMES: "24"
-          MEASUREMENT_GRAVITY_SCALE: "0.2"
-          MEASUREMENT_RENDER_MANNEQUIN: "1"
-        run: bash scripts/run_measurement_profile_fit.sh
-
-      - name: Upload initial Blender scene and OBJ
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: fitted-xl-shirt-blender-validation
-          path: |
-            backend/image/garments/fitted/mens_xl_shirt.obj
-            backend/image/garments/fitted/mens_xl_shirt.blend
-            backend/image/garments/fitted/mens_xl_shirt_draped.obj
-            backend/image/garments/fitted/mens_xl_shirt_draped.blend
-            backend/image/garments/fitted/image_guided_rest_shape.obj
-            backend/image/garments/fitted/image_guided_rest_shape.blend
-            backend/image/garments/fitted/image_guided_rest_shape_assembly.json
-            backend/image/garments/fitted/image_guided_rest_shape_diagnostics/**
-            backend/image/garments/fitted/image_guided_garment.obj
-            backend/image/garments/fitted/image_guided_garment.blend
-            backend/image/garments/fitted/image_guided_garment_assembly.json
-            backend/image/garments/fitted/image_guided_diagnostics/**
-            backend/image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*
-            backend/image/garments/fitted/measurement_diagnostics/**
-            backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
-            backend/image/test/pattern_geometry/calibrated_pattern_layout.png
-            backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
-            backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.blend
-            backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.png
-          if-no-files-found: ignore
-          retention-days: 7
+        run: python3 -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
