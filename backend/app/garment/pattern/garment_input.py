@@ -401,7 +401,7 @@ def _synthetic_back_template_landmarks(
     }
 
     def set_width(left_name: str, right_name: str, width_mm: float) -> None:
-        width_px = 340.0 * width_mm / back_chest
+        width_px = 340.0 * width_mm / shared_chest
         landmarks[left_name] = (center_x - width_px / 2.0, landmarks[left_name][1])
         landmarks[right_name] = (center_x + width_px / 2.0, landmarks[right_name][1])
 
