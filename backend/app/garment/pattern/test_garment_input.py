@@ -203,6 +203,31 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(validation["status"], "ready")
         self.assertEqual(validation["missing_feature_seams"], [])
 
+    def test_auto_added_feature_paths_clear_stale_missing_trace_warning(self):
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        self.assertTrue(any(
+            warning.startswith("Complete 2D panel reconstruction requires")
+            for warning in normalized.to_document()["validation"]["warnings"]
+        ))
+
+        normalized.images["front"]["feature_paths"] = [
+            {"name": "front_left_armhole", "source": "image_trace", "points": [[250, 300], [265, 325]]},
+            {"name": "front_right_armhole", "source": "image_trace", "points": [[750, 300], [735, 325]]},
+        ]
+        normalized.images["back"]["feature_paths"] = [
+            {"name": "back_left_armhole", "source": "synthetic_estimate", "points": [[248, 298], [262, 324]]},
+            {"name": "back_right_armhole", "source": "synthetic_estimate", "points": [[752, 298], [738, 324]]},
+        ]
+        validation = normalized.to_document()["validation"]
+
+        self.assertTrue(validation["can_reconstruct"])
+        self.assertEqual(validation["missing_feature_seams"], [])
+        self.assertFalse(any(
+            warning.startswith("Complete 2D panel reconstruction requires")
+            for warning in validation["warnings"]
+        ))
+
     def test_resolves_image_paths_relative_to_the_manifest_directory(self):
         self._write()
         normalized = normalize_garment_manifest(self.manifest)
