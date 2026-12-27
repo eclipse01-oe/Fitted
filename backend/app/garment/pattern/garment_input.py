@@ -405,19 +405,25 @@ def _synthetic_back_template_landmarks(
         landmarks[left_name] = (center_x - width_px / 2.0, landmarks[left_name][1])
         landmarks[right_name] = (center_x + width_px / 2.0, landmarks[right_name][1])
 
-    if "shoulder_width" in specific:
-        set_width("shoulder_l", "shoulder_r", float(specific["shoulder_width"]["value_mm"]))
-    if "waist_width" in specific:
-        set_width("side_seam_l_mid", "side_seam_r_mid", float(specific["waist_width"]["value_mm"]))
-    if "hem_width" in specific:
-        set_width("hem_l_corner", "hem_r_corner", float(specific["hem_width"]["value_mm"]))
-    if "neck_depth" in specific:
-        depth_px = 675.0 * float(specific["neck_depth"]["value_mm"]) / shared_length
+    shoulder_width = specific.get("shoulder_width") or shared.get("shoulder_width")
+    waist_width = specific.get("waist_width") or shared.get("waist_flat_width")
+    hem_width = specific.get("hem_width") or shared.get("hem_flat_width")
+    neck_depth = specific.get("neck_depth") or shared.get("back_neck_depth")
+    armhole_depth = specific.get("view_armhole_depth") or shared.get("armhole_depth")
+
+    if shoulder_width:
+        set_width("shoulder_l", "shoulder_r", float(shoulder_width["value_mm"]))
+    if waist_width:
+        set_width("side_seam_l_mid", "side_seam_r_mid", float(waist_width["value_mm"]))
+    if hem_width:
+        set_width("hem_l_corner", "hem_r_corner", float(hem_width["value_mm"]))
+    if neck_depth:
+        depth_px = 675.0 * float(neck_depth["value_mm"]) / shared_length
         landmarks["collar_center_inner"] = (landmarks["collar_center_inner"][0], top_y + depth_px)
         for name in ("collar_inner_edge_anchor_1", "collar_inner_edge_anchor_2"):
             landmarks[name] = (landmarks[name][0], top_y + depth_px * 0.72)
-    if "view_armhole_depth" in specific:
-        depth_px = 675.0 * float(specific["view_armhole_depth"]["value_mm"]) / shared_length
+    if armhole_depth:
+        depth_px = 675.0 * float(armhole_depth["value_mm"]) / shared_length
         shoulder_y = (landmarks["shoulder_l"][1] + landmarks["shoulder_r"][1]) / 2.0
         for name in ("armpit_l", "armpit_r"):
             landmarks[name] = (landmarks[name][0], shoulder_y + depth_px)
@@ -606,11 +612,11 @@ def _normalize_measurement_groups(
     issues: list[str],
 ) -> dict[str, dict[str, dict[str, Any]]]:
     if not isinstance(raw_groups, dict):
-        issues.append("'measurements' must be an object with body, finished_garment, front_view, back_view and pattern groups.")
+        issues.append("'measurements' must be an object with body, finished_garment, back_view and pattern groups.")
         raw_groups = {}
 
     normalized: dict[str, dict[str, dict[str, Any]]] = {}
-    for group_name in ("body", "finished_garment", "front_view", "back_view", "pattern"):
+    for group_name in ("body", "finished_garment", "back_view", "pattern"):
         raw_items = raw_groups.get(group_name, [])
         if not isinstance(raw_items, list):
             issues.append(f"measurements.{group_name} must be an array.")
