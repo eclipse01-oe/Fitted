@@ -491,7 +491,11 @@ class PatternPanelGeometryReconstructor:
         aligned_landmarks = {
             name: (
                 front.geometry_landmarks[name],
-                _transform_path((back.geometry_landmarks[name],), transform)[0],
+                (
+                    front.geometry_landmarks[name]
+                    if synthetic_back
+                    else _transform_path((back.geometry_landmarks[name],), transform)[0]
+                ),
             )
             for name in landmark_names
         }
