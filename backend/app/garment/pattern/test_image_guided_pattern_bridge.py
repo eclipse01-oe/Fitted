@@ -647,8 +647,9 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
             if item["name"] == "right_sleeve_underarm"
         )
         self.assertEqual(right_underarm["status"], "mismatch")
-        self.assertEqual(right_underarm["diagnostic_status"], "within_tolerance")
-        self.assertEqual(right_underarm["review_reasons"], [])
+        self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
+        self.assertGreater(right_underarm["relative_difference"], 0.15)
+        self.assertTrue(right_underarm["review_reasons"])
 
     def test_measurement_constraints_are_checked_against_image_geometry(self):
         measurements = {
@@ -803,8 +804,8 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         }
         right_underarm = seam_checks["right_sleeve_underarm"]
         self.assertEqual(right_underarm["status"], "provisional")
-        self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
-        self.assertGreater(right_underarm["relative_difference"], 0.15)
+        self.assertEqual(right_underarm["diagnostic_status"], "within_tolerance")
+        self.assertLessEqual(right_underarm["relative_difference"], 0.15)
         self.assertTrue(right_underarm["review_reasons"])
         self.assertEqual(
             document["sewing_validation"]["diagnostic_mismatch_count"],
