@@ -56,6 +56,38 @@ jobs:
         working-directory: backend
         run: python3 scripts/validate_garment_input.py --input references/my-shirt-input.json
 
+      - name: Experiment with measurement normalization before final HRNet detection
+        working-directory: backend
+        run: |
+          python3 scripts/experiment_measurement_pre_normalization.py \
+            --input references/my-shirt-input.json \
+            --model /tmp/fitted-model/hrnet.pth \
+            --max-width 1600 \
+            --output-dir image/test/garment_reconstruction/measurement-normalization-experiment
+
+      - name: Verify pre-normalization experiment outputs
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          root = Path("image/test/garment_reconstruction/measurement-normalization-experiment")
+          report = json.loads((root / "measurement-normalization-experiment.json").read_text())
+          assert report["canonical_frame"]["pixels_per_mm"] == 1.0
+          assert set(report["detection_comparison"]) == {"front", "back"}
+          for view in ("front", "back"):
+              image = root / report["normalized_images"][view]["path"]
+              assert image.is_file() and image.stat().st_size > 0
+              assert report["detection_comparison"][view]["common_landmark_count"] > 0
+          print("Measurement-normalized images and second-pass HRNet comparisons verified.")
+          for view, result in report["detection_comparison"].items():
+              print(
+                  f"{view}: {result['common_landmark_count']} shared landmarks; "
+                  f"median detection shift={result['median_detection_shift_px']:.2f}px"
+              )
+          PY
+
       - name: Build diagnostic my-shirt panels with strict HRNet loading
         working-directory: backend
         run: |
@@ -171,5 +203,6 @@ jobs:
           path: |
             backend/image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json
             backend/image/test/garment_reconstruction/my-shirt-input-debug-hrnet/**
+            backend/image/test/garment_reconstruction/measurement-normalization-experiment/**
           if-no-files-found: ignore
           retention-days: 7
