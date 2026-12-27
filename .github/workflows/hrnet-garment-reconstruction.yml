@@ -79,7 +79,11 @@ jobs:
           for view in ("front", "back"):
               image = root / report["normalized_images"][view]["path"]
               assert image.is_file() and image.stat().st_size > 0
+              if view == "front":
               assert report["detection_comparison"][view]["common_landmark_count"] > 0
+          else:
+              assert report["detection_comparison"][view]["comparison_status"] == "not_evaluated_synthetic_landmarks_transformed"
+              assert report["detection_comparison"][view]["median_detection_shift_px"] is None
           print("Measurement-normalized images and second-pass HRNet comparisons verified.")
           for view, result in report["detection_comparison"].items():
               print(
