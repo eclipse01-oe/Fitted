@@ -587,5 +587,37 @@ class GarmentInputTests(unittest.TestCase):
         self.assertEqual(normalized.images["back"]["source_type"], "synthetic_estimated")
 
 
+    def test_synthetic_back_uses_shared_finished_garment_measurements_as_fallbacks(self):
+        self.document["images"]["back"] = {
+            "garment_face": "back",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "source_type": "synthetic_estimated",
+            "capture": {},
+            "provenance": {
+                "method": "procedural_geometry_proxy",
+                "is_photographic_observation": False,
+            },
+        }
+        self.document["measurements"]["finished_garment"].extend([
+            {"name": "back_neck_depth", "value": 2, "unit": "cm", "source": "tape_measure"},
+            {"name": "armhole_depth", "value": 22, "unit": "cm", "source": "tape_measure"},
+        ])
+        self._write()
+
+        normalized = normalize_garment_manifest(self.manifest)
+        landmarks = normalized.images["back"]["semantic_landmarks"]
+        shared = normalized.measurements["finished_garment"]
+        mm_per_x_px = shared["flat_chest_width"]["value_mm"] / 340.0
+        mm_per_y_px = shared["body_length"]["value_mm"] / 675.0
+
+        shoulder_width = abs(landmarks["shoulder_r"][0] - landmarks["shoulder_l"][0]) * mm_per_x_px
+        neck_depth = abs(landmarks["collar_center_inner"][1] - landmarks["collar_center_outer"][1]) * mm_per_y_px
+        armhole_depth = abs(landmarks["armpit_l"][1] - landmarks["shoulder_l"][1]) * mm_per_y_px
+
+        self.assertAlmostEqual(shoulder_width, shared["shoulder_width"]["value_mm"], places=5)
+        self.assertAlmostEqual(neck_depth, shared["back_neck_depth"]["value_mm"], places=5)
+        self.assertAlmostEqual(armhole_depth, shared["armhole_depth"]["value_mm"], places=5)
+
+
 if __name__ == "__main__":
     unittest.main()
