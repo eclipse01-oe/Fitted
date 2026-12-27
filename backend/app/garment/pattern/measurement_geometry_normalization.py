@@ -873,6 +873,13 @@ def normalize_measurement_geometry(
                         name: list(point) for name, point in landmarks.items()
                     }
 
+    # Deform the existing preview boundary only when its source-view anchors
+    # actually moved. This retains the original polygon topology.
+    for piece_name in ("left_sleeve", "right_sleeve"):
+        sleeve_piece = piece_by_name.get(piece_name)
+        if sleeve_piece is not None:
+            _deform_sleeve_outline(sleeve_piece, piece_name)
+
     synthetic_back_reconciliations = []
     # A procedural back is an estimate, not an independent photograph. Once
     # measured front adjustments are complete, reconcile its mating shoulder
@@ -885,13 +892,6 @@ def normalize_measurement_geometry(
             transformed_edges=transformed_edges,
             transformed_landmarks_by_piece=transformed_landmarks_by_piece,
         )
-
-    # Deform the existing preview boundary only when its source-view anchors
-    # actually moved. This retains the original polygon topology.
-    for piece_name in ("left_sleeve", "right_sleeve"):
-        sleeve_piece = piece_by_name.get(piece_name)
-        if sleeve_piece is not None:
-            _deform_sleeve_outline(sleeve_piece, piece_name)
 
     return {
         "method": "measurement_constrained_local_geometry_v1",
