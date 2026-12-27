@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Check out FITTED
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -144,6 +146,75 @@ jobs:
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
 
+      - name: Check exploratory Blender preview eligibility
+        id: blender_gate
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          document = json.loads(
+              Path("image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json").read_text()
+          )
+          measurements = document["measurement_validation"]
+          sewing = document["sewing_validation"]
+          measurement_ok = (
+              measurements.get("normalized_diagnostic_mismatch_count") == 0
+              and bool(measurements.get("checks"))
+              and all(
+                  item.get("normalized_diagnostic_status") == "within_tolerance"
+                  for item in measurements["checks"]
+              )
+          )
+          seams_ok = (
+              sewing.get("diagnostic_mismatch_count") == 0
+              and bool(sewing.get("checks"))
+              and all(
+                  item.get("diagnostic_status") == "within_tolerance"
+                  and float(item.get("relative_difference", 1.0)) <= 0.15
+                  for item in sewing["checks"]
+              )
+          )
+          eligible = (
+              len(document.get("pieces", [])) == 4
+              and len(document.get("seams", [])) == 10
+              and measurement_ok
+              and seams_ok
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"eligible={'true' if eligible else 'false'}\\n")
+          print(f"Exploratory Blender preview eligible: {eligible}")
+          print(f"Normalized measurements compatible: {measurement_ok}")
+          print(f"All seam lengths within 15%: {seams_ok}")
+          if not eligible:
+              print("Blender preview is skipped; the 2D geometry still needs correction.")
+          PY
+
+      - name: Install Blender for static exploratory preview
+        if: steps.blender_gate.outputs.eligible == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y blender
+          blender --version
+
+      - name: Assemble and render static exploratory Blender preview
+        if: steps.blender_gate.outputs.eligible == 'true'
+        working-directory: backend
+        run: |
+          blender --background --python app/blender/assemble_image_guided_garment.py -- \\
+            --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \\
+            --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \\
+            --pattern image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json \\
+            --segments models/hmr2/data/smpl_vert_seg.json \\
+            --output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.obj \\
+            --blend-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.blend \\
+            --report-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory-report.json \\
+            --render-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.png \\
+            --frames 1 --gravity-scale 0 --no-simulate \\
+            --exploratory-preview --confirm-pattern-review
+
       - name: Publish compact HRNet seam diagnostics to dev
         if: success()
         run: |
@@ -209,5 +280,6 @@ jobs:
             backend/image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json
             backend/image/test/garment_reconstruction/my-shirt-input-debug-hrnet/**
             backend/image/test/garment_reconstruction/measurement-normalization-experiment/**
+            backend/image/test/garment_reconstruction/blender-preview/**
           if-no-files-found: ignore
           retention-days: 7
