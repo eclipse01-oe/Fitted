@@ -7,6 +7,7 @@ on:
     paths:
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/**"
+      - "backend/app/garment/pattern/test_garment_input.py"
       - "backend/scripts/build_garment_pattern.py"
       - "backend/scripts/build_image_guided_pattern.py"
       - "backend/scripts/validate_garment_input.py"
@@ -83,6 +84,7 @@ jobs:
           assert document["garment_input"]["image_capture"]["front"]["source_type"] == "catalog_product_image"
           assert document["garment_input"]["image_capture"]["back"]["source_type"] == "synthetic_estimated"
           assert document["garment_input"]["validation"]["can_reconstruct"] is True
+          assert not any(reason.startswith("Complete 2D panel reconstruction requires") for reason in document["pipeline_readiness"]["reasons"])
 
           edges = {
               edge["name"]: edge
