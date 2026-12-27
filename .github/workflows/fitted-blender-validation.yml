@@ -105,9 +105,9 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.landmark.test_body_garment_correspondence -v
 
-      - name: Test strict HRNet checkpoint loading
+      - name: Test strict HRNet checkpoint state validation
         working-directory: backend
-        run: python -m unittest app.garment.landmark.test_landmark_service -v
+        run: python -m unittest app.garment.landmark.test_checkpoint_validation -v
 
       - name: Test two-axis coordinate calibration
         working-directory: backend
