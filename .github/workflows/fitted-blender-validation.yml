@@ -117,6 +117,10 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_panel_geometry_reconstruction -v
 
+      - name: Test landmark confidence and silhouette quality diagnostics
+        working-directory: backend
+        run: python -m unittest app.garment.pattern.test_landmark_quality -v
+
       - name: Test garment input validation and measurement normalization
         working-directory: backend
         run: |
