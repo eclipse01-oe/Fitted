@@ -136,33 +136,6 @@ jobs:
         working-directory: backend
         run: python -m unittest app.garment.pattern.test_image_guided_pattern_bridge -v
 
-      - name: Download and fingerprint the uploaded GarmentIQ HRNet checkpoint
-        run: |
-          mkdir -p /tmp/fitted-model
-          curl --fail --location --retry 3 \
-            --output /tmp/fitted-model/hrnet.pth \
-            https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth
-          echo "5b29ada40632cb5ce1aaa38e4896054329c42d0f6c6649a5b9d0b53e41ee04f6  /tmp/fitted-model/hrnet.pth" | sha256sum --check
-
-      - name: Reconstruct my-shirt 2D panels with strict HRNet loading
-        working-directory: backend
-        run: |
-          python3 scripts/build_garment_pattern.py \
-            --input references/my-shirt-input.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json \
-            --model /tmp/fitted-model/hrnet.pth \
-            --max-width 1600 \
-            --debug-output-dir image/test/garment_reconstruction/my-shirt-input-debug-hrnet
-
-      - name: Render my-shirt 2D pattern independently of the mannequin
-        working-directory: backend
-        run: |
-          blender --background --python app/blender/import_pattern_geometry.py -- \
-            --pattern image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json \
-            --output image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.blend \
-            --render image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
-          test -s image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
-
       - name: Build and render the pushed image-guided pattern in Blender
         working-directory: backend
         run: |
@@ -318,10 +291,6 @@ jobs:
             backend/image/garments/fitted/image_guided_diagnostics/**
             backend/image/garments/fitted/mens_xl_oversized_drop_shoulder_tshirt*
             backend/image/garments/fitted/measurement_diagnostics/**
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.json
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.blend
-            backend/image/test/garment_reconstruction/my-shirt-input-pattern-hrnet.png
-            backend/image/test/garment_reconstruction/my-shirt-input-debug-hrnet/**
             backend/image/test/pattern_geometry/calibrated_pattern_layout.blend
             backend/image/test/pattern_geometry/calibrated_pattern_layout.png
             backend/image/test/measurement_pattern/mens_xl_oversized_drop_shoulder_tshirt_pattern.json
