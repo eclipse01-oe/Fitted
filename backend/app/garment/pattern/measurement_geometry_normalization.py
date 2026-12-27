@@ -413,19 +413,15 @@ def _reconcile_synthetic_back_seams(
     transformed_edges: dict[str, tuple[Point, ...]],
     transformed_landmarks_by_piece: dict[str, dict[str, Point]],
 ) -> list[dict[str, Any]]:
-    """Use front geometry to constrain estimated back shoulder/underarm seams.
-
-    The back is explicitly a procedural estimate in this fixture. Its shoulder
-    neckline anchors and sleeve underarm curves may therefore be adjusted to
-    mate with the measured front geometry, while the back shoulder span,
-    underarm width and body length remain fixed.
-    """
+    """Carry final normalized front geometry into the estimated back proxy."""
     if "front_bodice" not in piece_by_name or "back_bodice" not in piece_by_name:
         return []
     reconciliations: list[dict[str, Any]] = []
     back_bodice = piece_by_name["back_bodice"]
     back_landmarks = transformed_landmarks_by_piece.get("back_bodice", {})
 
+    # First reconcile the synthetic back neckline anchors to the measured
+    # front shoulder seams while preserving the declared shoulder span.
     for side in ("l", "r"):
         front_name = f"front_{'left' if side == 'l' else 'right'}_shoulder"
         back_name = f"back_{'left' if side == 'l' else 'right'}_shoulder"
@@ -446,8 +442,11 @@ def _reconcile_synthetic_back_seams(
         shoulder = back_landmarks.get(shoulder_name)
         if collar is None or shoulder is None:
             continue
-        collar_index = 0 if _distance(back_points[0], collar) <= _distance(back_points[-1], collar) else -1
-        shoulder_point = back_points[-1] if collar_index == 0 else back_points[0]
+        collar_index = (
+            0
+            if _distance(back_points[0], collar) <= _distance(back_points[-1], collar)
+            else -1
+        )
         fixed_point = shoulder
         ray = _subtract(collar, fixed_point)
         current_distance = hypot(*ray)
@@ -456,8 +455,7 @@ def _reconcile_synthetic_back_seams(
         new_collar = _add(fixed_point, _scale(ray, target_length / current_distance))
         displacement = _subtract(new_collar, collar)
         if _distance(displacement, _ZERO) > 1e-5:
-            radius = max(current_distance, target_length) * 1.001
-            anchors = [(collar, displacement, radius)]
+            anchors = [(collar, displacement, max(current_distance, target_length) * 1.001)]
             back_bodice["outline"] = [
                 list(_warp_point(_point(point), anchors))
                 for point in back_bodice["outline"]
@@ -469,10 +467,6 @@ def _reconcile_synthetic_back_seams(
                 ]
                 edge_document["points"] = [list(point) for point in edge_points]
                 transformed_edges[edge_document["name"]] = tuple(edge_points)
-            # Shoulder seams are straight joins on this plain knit profile.
-            # Rebuild this estimated edge from the adjusted collar anchor to
-            # the fixed shoulder anchor so its sewn length is exactly the
-            # corresponding measured-front edge length.
             reconciled_shoulder = _fit_path_length(
                 [new_collar, fixed_point],
                 target_length,
@@ -486,16 +480,77 @@ def _reconcile_synthetic_back_seams(
                 name: list(point) for name, point in back_landmarks.items()
             }
             reconciliations.append({
-                "feature": f"back_{'left' if side == 'l' else 'right'}_shoulder",
+                "feature": back_name,
                 "method": "synthetic_back_neck_anchor_to_front_seam_length",
                 "target_length_mm": target_length,
                 "previous_length_mm": _path_length(back_points),
                 "new_collar_landmark_mm": list(new_collar),
             })
 
-    # The synthetic sleeve cap is derived from the front sleeve. Reconcile
-    # the synthetic back bodice armhole to that same cap length so the local
-    # measurement deformation is not rejected as a new cross-view seam gap.
+    # The back sleeve is a synthetic estimate. Reapply the final normalized
+    # front sleeve paths after all independent front measurement adjustments;
+    # otherwise separate cuff shifts create a false back underarm mismatch.
+    for piece_name in ("left_sleeve", "right_sleeve"):
+        sleeve_piece = piece_by_name.get(piece_name)
+        if sleeve_piece is None:
+            continue
+        edge_documents = {item["name"]: item for item in sleeve_piece["edges"]}
+        required = ("cap", "outline", "cuff", "underarm")
+        if not all(
+            f"{piece_name}_front_{feature}" in transformed_edges
+            and f"{piece_name}_back_{feature}" in edge_documents
+            for feature in required
+        ):
+            continue
+        previous_lengths = {}
+        for feature in required:
+            front_name = f"{piece_name}_front_{feature}"
+            back_name = f"{piece_name}_back_{feature}"
+            front_points = tuple(transformed_edges[front_name])
+            previous_lengths[feature] = _path_length(
+                [_point(point) for point in edge_documents[back_name]["points"]]
+            )
+            # Back cuff and underarm edges run in the opposite sewing direction.
+            back_points = (
+                tuple(reversed(front_points))
+                if feature in ("cuff", "underarm")
+                else front_points
+            )
+            edge_documents[back_name]["points"] = [list(point) for point in back_points]
+            transformed_edges[back_name] = back_points
+
+        boundary_paths = [
+            transformed_edges[f"{piece_name}_front_cap"],
+            transformed_edges[f"{piece_name}_front_outline"],
+            transformed_edges[f"{piece_name}_front_cuff"],
+            tuple(reversed(transformed_edges[f"{piece_name}_front_underarm"])),
+        ]
+        outline: list[Point] = []
+        for path_points in boundary_paths:
+            points = [_point(point) for point in path_points]
+            if not points:
+                continue
+            if not outline:
+                outline.extend(points)
+                continue
+            if _distance(outline[-1], points[0]) > 1e-4:
+                outline.append(points[0])
+            outline.extend(points[1:])
+        if len(outline) > 2 and _distance(outline[0], outline[-1]) <= 1e-4:
+            outline.pop()
+        sleeve_piece["outline"] = [list(point) for point in outline]
+        reconciliations.append({
+            "feature": f"{piece_name}_synthetic_back_sleeve",
+            "method": "copy_final_normalized_front_sleeve_paths_and_rebuild_outline",
+            "previous_back_edge_lengths_mm": previous_lengths,
+            "final_front_edge_lengths_mm": {
+                feature: _path_length(list(transformed_edges[f"{piece_name}_front_{feature}"]))
+                for feature in required
+            },
+        })
+
+    # Match each estimated back bodice armhole to its now front-derived sleeve
+    # cap. Endpoints stay fixed; only the synthetic curve is reshaped.
     for side, sleeve_name in (("l", "left_sleeve"), ("r", "right_sleeve")):
         sleeve_cap_name = f"{sleeve_name}_back_cap"
         armhole_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
@@ -525,57 +580,6 @@ def _reconcile_synthetic_back_seams(
         reconciliations.append({
             "feature": armhole_name,
             "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
-            "target_length_mm": target_length,
-            "previous_length_mm": old_length,
-            "new_length_mm": new_length,
-        })
-
-    for side, piece_name in (("l", "left_sleeve"), ("r", "right_sleeve")):
-        sleeve_piece = piece_by_name.get(piece_name)
-        if sleeve_piece is None:
-            continue
-        front_name = f"{piece_name}_front_underarm"
-        back_name = f"{piece_name}_back_underarm"
-        front_points = transformed_edges.get(front_name)
-        back_edge = next(
-            (item for item in sleeve_piece["edges"] if item["name"] == back_name),
-            None,
-        )
-        if front_points is None or back_edge is None:
-            continue
-        target_length = _path_length(list(front_points))
-        old_points = [_point(point) for point in back_edge["points"]]
-        old_length = _path_length(old_points)
-        if old_length <= 1e-8 or target_length <= 1e-8:
-            continue
-        if abs(target_length - old_length) / ((target_length + old_length) / 2.0) <= 0.01:
-            continue
-        new_points = _fit_path_length(old_points, target_length)
-        new_length = _path_length(new_points)
-        if abs(new_length - old_length) <= 1e-5:
-            continue
-        back_edge["points"] = [list(point) for point in new_points]
-        transformed_edges[back_name] = tuple(new_points)
-        displacement_anchors = [
-            (old, _subtract(new, old), 32.0)
-            for old, new in zip(
-                old_points if len(old_points) == len(new_points) else [
-                    (
-                        old_points[0][0] + (old_points[-1][0] - old_points[0][0]) * i / (len(new_points) - 1),
-                        old_points[0][1] + (old_points[-1][1] - old_points[0][1]) * i / (len(new_points) - 1),
-                    )
-                    for i in range(len(new_points))
-                ],
-                new_points,
-            )
-        ]
-        sleeve_piece["outline"] = [
-            list(_warp_point(_point(point), displacement_anchors))
-            for point in sleeve_piece["outline"]
-        ]
-        reconciliations.append({
-            "feature": f"{piece_name}_back_underarm",
-            "method": "synthetic_back_underarm_curve_to_front_seam_length",
             "target_length_mm": target_length,
             "previous_length_mm": old_length,
             "new_length_mm": new_length,
