@@ -80,13 +80,17 @@ jobs:
           assert document["requires_visual_review"] is True
           assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
           assert set(document["landmark_quality"]) == {"front", "back"}
-          assert len(document["unresolved_edges"]) == 8
+          candidates = document["auto_traced_feature_paths"]
+          assert {item["name"] for item in candidates} == {"front_left_armhole", "front_right_armhole"}
+          assert all(item["accepted"] and item["confidence"] >= 0.72 for item in candidates)
+          assert len(document["unresolved_edges"]) == 4
+          assert all("back" in edge["name"] for edge in document["unresolved_edges"])
           garment_input = document["garment_input"]
           assert garment_input["validation"]["can_reconstruct"] is False
           assert garment_input["image_capture"]["front"]["source_type"] == "catalog_product_image"
           assert garment_input["image_capture"]["back"]["source_type"] == "synthetic_estimated"
           assert garment_input["validation"]["missing_feature_seams"]
-          print("HRNet landmark diagnostics saved; eight internal seam curves remain explicitly unresolved and 3D fitting is blocked.")
+          print("HRNet landmarks and two front seam traces passed diagnostics; four back seam edges remain unresolved and 3D fitting is blocked.")
           for view, report in document["landmark_quality"].items():
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
