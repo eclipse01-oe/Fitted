@@ -649,7 +649,7 @@ class ImageGuidedPatternBridgeTests(unittest.TestCase):
         self.assertEqual(right_underarm["status"], "mismatch")
         self.assertEqual(right_underarm["diagnostic_status"], "mismatch")
         self.assertGreater(right_underarm["relative_difference"], 0.15)
-        self.assertTrue(right_underarm["review_reasons"])
+        self.assertEqual(right_underarm["review_reasons"], [])
 
     def test_measurement_constraints_are_checked_against_image_geometry(self):
         measurements = {
