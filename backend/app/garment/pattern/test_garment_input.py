@@ -626,6 +626,8 @@ class GarmentInputTests(unittest.TestCase):
         self.assertAlmostEqual(armhole_depth, shared["armhole_depth"]["value_mm"], places=5)
         back_constraints = normalized.to_document()["validation"]["back_view_geometry_constraints"]
         self.assertEqual(back_constraints["shoulder_width"]["source_status"], "shared_finished_garment_measurement")
+        self.assertEqual(back_constraints["chest_width"]["source_status"], "shared_finished_garment_measurement")
+        self.assertEqual(back_constraints["body_length"]["source_status"], "shared_finished_garment_measurement")
         self.assertEqual(back_constraints["neck_depth"]["source_status"], "shared_finished_garment_measurement")
         self.assertEqual(back_constraints["armhole_depth"]["source_status"], "shared_finished_garment_measurement")
 
