@@ -21,6 +21,7 @@ from app.garment.main import CreateGarment
 from app.garment.pattern.coordinate_calibration import ViewScaleReference
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from app.garment.pattern.landmark_quality import LandmarkQualityAssessor
 from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 from app.garment.pattern.garment_input import (
     GarmentInputValidationError,
@@ -121,6 +122,60 @@ def main() -> None:
         feature_paths_by_view=feature_paths_by_view,
     )
 
+    landmark_quality_assessor = LandmarkQualityAssessor()
+    landmark_quality_documents: dict[str, dict[str, Any]] = {}
+    for view, geometry in reconstruction.views.items():
+        boundary_names = tuple(dict.fromkeys(
+            name
+            for segment in geometry.outer_boundary_segments
+            for name in (segment.start_landmark, segment.end_landmark)
+        ))
+        junction_names = tuple(geometry.construction_junctions)
+        internal_names = tuple(
+            name
+            for name in geometry.landmarks
+            if name not in boundary_names and name not in junction_names
+        )
+        quality = landmark_quality_assessor.assess(
+            geometry,
+            outer_boundary_landmarks=boundary_names,
+            construction_junction_landmarks=junction_names,
+            internal_landmarks=internal_names,
+        )
+        landmark_quality_documents[view] = {
+            "view": quality.view,
+            "boundary_tolerance_px": quality.boundary_tolerance_px,
+            "review_count": quality.review_count,
+            "issue_counts": quality.issue_counts,
+            "missing_outer_boundary_landmarks": list(
+                geometry.outer_boundary_missing_landmarks
+            ),
+            "assessments": [
+                {
+                    "name": item.name,
+                    "point": list(item.point),
+                    "confidence": item.confidence,
+                    "is_outer_boundary": item.is_outer_boundary,
+                    "is_construction_junction": item.is_construction_junction,
+                    "is_internal_landmark": item.is_internal_landmark,
+                    "nearest_boundary_point": (
+                        list(item.nearest_boundary_point)
+                        if item.nearest_boundary_point is not None else None
+                    ),
+                    "boundary_distance_px": item.boundary_distance_px,
+                    "signed_contour_distance_px": item.signed_contour_distance_px,
+                    "status": item.status,
+                    "issues": list(item.issues),
+                }
+                for item in quality.assessments
+            ],
+        }
+
+    landmark_quality_requires_review = any(
+        item["review_count"] > 0 or item["missing_outer_boundary_landmarks"]
+        for item in landmark_quality_documents.values()
+    )
+
     construction = garment.profile.construction
     if construction is None:
         raise ValueError(f"Profile {garment.profile.name!r} has no physical pattern construction.")
@@ -137,6 +192,9 @@ def main() -> None:
         },
     )
     document["garment_input"] = normalized.to_document()
+    document["landmark_quality"] = landmark_quality_documents
+    if landmark_quality_requires_review:
+        document["requires_visual_review"] = True
     catalog_front_view = normalized.images["front"]["source_type"] == "catalog_product_image"
     synthetic_back_view = normalized.images["back"]["source_type"] == "synthetic_estimated"
     if catalog_front_view or synthetic_back_view:
@@ -170,6 +228,7 @@ def main() -> None:
             "review_required"
             if document["requires_visual_review"]
             or measurement_validation.get("status") != "passed"
+            or landmark_quality_requires_review
             else "ready_for_review_signoff"
         ),
         "length_compatibility": (
@@ -206,6 +265,12 @@ def main() -> None:
                 "or the change worsened seam compatibility."
                 if measurement_normalization.get("skipped_constraints")
                 else ""
+            ),
+            (
+                "Landmark quality checks flagged low-confidence detections, missing "
+                "boundary projections, or silhouette offsets; inspect the original "
+                "detector points before approval."
+                if landmark_quality_requires_review else ""
             ),
             "A human must approve the 2D panel outlines and seam paths before 3D fitting.",
             "Length compatibility alone is not proof of a sewable 3D garment.",
