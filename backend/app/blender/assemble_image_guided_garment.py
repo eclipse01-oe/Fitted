@@ -1148,7 +1148,6 @@ def main() -> None:
     garment["panel_count"] = len(pieces)
     garment["seam_count"] = len(seams)
     garment["sewing_spring_edges"] = sewing_edge_count
-    garment["seam_vertex_pairs_welded"] = seam_weld_report["welded_pair_count"]
     garment["seams_coincident_before_simulation"] = True
     garment["body_height_cm"] = height_cm
     garment["seam_allowances_included"] = False
@@ -1211,6 +1210,7 @@ def main() -> None:
         tolerance_m=args.seam_weld_tolerance_mm / 1000.0,
     )
     topology_after_assembly = seam_weld_report["topology"]
+    garment["seam_vertex_pairs_welded"] = seam_weld_report["welded_pair_count"]
     if topology_after_assembly["non_manifold_edge_count"] != 0:
         raise ValueError(
             "The garment build produced non-manifold edges: "
