@@ -205,6 +205,23 @@ def main() -> None:
 
     comparisons: dict[str, Any] = {}
     for view in ("front", "back"):
+        # The current synthetic back supplies explicit semantic landmarks.
+        # They are transformed with the image, not independently detected by
+        # HRNet, so a zero-shift comparison would be tautological and misleading.
+        if view == "back" and raw_back_landmarks:
+            comparisons[view] = {
+                "comparison_status": "not_evaluated_synthetic_landmarks_transformed",
+                "common_landmark_count": 0,
+                "median_detection_shift_px": None,
+                "p95_detection_shift_px": None,
+                "landmarks": [],
+                "note": (
+                    "Back landmarks were supplied by the synthetic-view generator "
+                    "and transformed with the image; they were not independently "
+                    "detected by HRNet in this experiment."
+                ),
+            }
+            continue
         before = bootstrap.views[view].geometry_landmarks
         after = final_reconstruction.views[view].geometry_landmarks
         affine = affine_by_view[view]
