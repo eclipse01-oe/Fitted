@@ -580,15 +580,58 @@ def _render_synthetic_back_proxy(garment_id: str, template_name: str, landmarks:
     mask_draw = ImageDraw.Draw(mask)
     points = landmarks or _SYNTHETIC_BACK_TEMPLATE_LANDMARKS
     def xy(name):
-        return (round(points[name][0]), round(points[name][1]))
-    silhouette = [
-        xy("collar_l"), xy("collar_center_outer"), xy("collar_r"),
-        xy("shoulder_r"), xy("sleeve_r_outer_edge_mid"), xy("cuff_r"),
+        return (float(points[name][0]), float(points[name][1]))
+
+    def smooth_path(anchors, steps=10):
+        """Sample a Catmull-Rom contour through ordered silhouette landmarks."""
+        result = []
+        for index in range(len(anchors) - 1):
+            p0 = anchors[max(0, index - 1)]
+            p1 = anchors[index]
+            p2 = anchors[index + 1]
+            p3 = anchors[min(len(anchors) - 1, index + 2)]
+            c1 = (p1[0] + (p2[0] - p0[0]) / 6.0,
+                  p1[1] + (p2[1] - p0[1]) / 6.0)
+            c2 = (p2[0] - (p3[0] - p1[0]) / 6.0,
+                  p2[1] - (p3[1] - p1[1]) / 6.0)
+            for sample in range(steps):
+                t = sample / steps
+                u = 1.0 - t
+                x = u**3*p1[0] + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t**3*p2[0]
+                y = u**3*p1[1] + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t**3*p2[1]
+                result.append((round(x), round(y)))
+        result.append((round(anchors[-1][0]), round(anchors[-1][1])))
+        return result
+
+    right_outer = smooth_path([
+        xy("collar_r"), xy("shoulder_r"),
+        xy("sleeve_r_outer_edge_mid"), xy("cuff_r"),
+    ])
+    right_inner = smooth_path([
         xy("cuff_r_inner"), xy("sleeve_r_inner_edge"), xy("armpit_r"),
-        xy("hem_r_corner"), xy("hem_center"), xy("hem_l_corner"),
+    ])
+    left_inner = smooth_path([
         xy("armpit_l"), xy("sleeve_l_inner_edge"), xy("cuff_l_inner"),
-        xy("cuff_l"), xy("sleeve_l_outer_edge_mid"), xy("shoulder_l"),
-    ]
+    ])
+    left_outer = smooth_path([
+        xy("cuff_l"), xy("sleeve_l_outer_edge_mid"),
+        xy("shoulder_l"), xy("collar_l"),
+    ])
+    neckline = smooth_path([
+        xy("collar_l"), xy("collar_center_outer"), xy("collar_r"),
+    ])
+    silhouette = (
+        neckline
+        + right_outer[1:]
+        + [tuple(map(round, xy("cuff_r_inner")))]
+        + right_inner[1:]
+        + [tuple(map(round, xy("hem_r_corner"))),
+           tuple(map(round, xy("hem_center"))),
+           tuple(map(round, xy("hem_l_corner")))]
+        + left_inner[1:]
+        + [tuple(map(round, xy("cuff_l")))]
+        + left_outer[1:]
+    )
     mask_draw.polygon(silhouette, fill=255)
 
     fabric = Image.new("RGBA", (width, height), (190, 192, 194, 255))
