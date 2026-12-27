@@ -297,38 +297,55 @@ def _unresolved_seam_pairs(
     construction,
     feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    """Resolve a seam pair when either side has one observed shared trace."""
+    """Report unresolved construction-inference seam pairs by source view."""
+    edge_map = {edge.name: edge for edge in construction.edges}
     available = {
         view: {path.name for path in feature_paths.get(view, ())}
         for view in ("front", "back")
     }
     unresolved_pairs: list[dict[str, Any]] = []
     unresolved_edges: list[dict[str, str]] = []
-    for seam in construction.seams:
-        front_names = (seam.front_bodice_edge, seam.front_sleeve_edge)
-        back_names = (seam.back_bodice_edge, seam.back_sleeve_edge)
-        front_observed = any(name in available["front"] for name in front_names)
-        back_observed = any(name in available["back"] for name in back_names)
-        if not front_observed or not back_observed:
-            unresolved_pairs.append({
-                "pair_id": seam.pair_id,
-                "front_edge_names": list(front_names),
-                "front_observed": front_observed,
-                "back_edge_names": list(back_names),
-                "back_observed": back_observed,
-            })
-        if not front_observed:
-            unresolved_edges.extend(
-                {"name": name, "reason": f"No observed front trace for seam pair {seam.pair_id}."}
-                for name in front_names
-            )
-        if not back_observed:
-            unresolved_edges.extend(
-                {"name": name, "reason": f"No observed back trace for seam pair {seam.pair_id}."}
-                for name in back_names
-            )
-    return unresolved_pairs, unresolved_edges
 
+    for seam in construction.seams:
+        edge_a = edge_map[seam.edge_a]
+        edge_b = edge_map[seam.edge_b]
+        if (
+            edge_a.geometry_source != "construction_inference"
+            and edge_b.geometry_source != "construction_inference"
+        ):
+            continue
+        if edge_a.source_view != edge_b.source_view:
+            unresolved_pairs.append({
+                "seam_name": seam.name,
+                "seam_type": seam.seam_type,
+                "edge_names": [seam.edge_a, seam.edge_b],
+                "source_views": [edge_a.source_view, edge_b.source_view],
+                "observed": False,
+                "reason": "Paired construction-inference edges do not share one source view.",
+            })
+            unresolved_edges.extend(
+                {"name": name, "reason": f"Seam pair {seam.name} has incompatible source views."}
+                for name in (seam.edge_a, seam.edge_b)
+            )
+            continue
+
+        source_view = edge_a.source_view
+        observed = seam.edge_a in available[source_view] or seam.edge_b in available[source_view]
+        if not observed:
+            unresolved_pairs.append({
+                "seam_name": seam.name,
+                "seam_type": seam.seam_type,
+                "edge_names": [seam.edge_a, seam.edge_b],
+                "source_views": [source_view],
+                "observed": False,
+                "reason": f"No observed {source_view} trace supplied for this seam pair.",
+            })
+            unresolved_edges.extend(
+                {"name": name, "reason": f"No observed {source_view} trace for seam pair {seam.name}."}
+                for name in (seam.edge_a, seam.edge_b)
+            )
+
+    return unresolved_pairs, unresolved_edges
 
 def _auto_trace_front_armholes(
     garment,
