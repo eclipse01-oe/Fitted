@@ -1002,8 +1002,8 @@
     "status": "review_required",
     "provisional_check_count": 8,
     "diagnostic_mismatch_count": 2,
-    "normalized_diagnostic_mismatch_count": 0,
-    "normalization_adjustment_count": 3,
+    "normalized_diagnostic_mismatch_count": 2,
+    "normalization_adjustment_count": 0,
     "all_checked_dimensions_compatible": false,
     "missing_measurements": [],
     "missing_geometry_checks": [],
@@ -1019,21 +1019,20 @@
         "measurement_name": "shoulder_width",
         "measured_mm": 480.0,
         "observed_mm": 558.3999227574777,
-        "normalized_mm": 480.0,
-        "adjustment_mm": -78.39992275747773,
+        "normalized_mm": 558.3999227574777,
+        "adjustment_mm": 0.0,
         "relative_difference": 0.16333317241141193,
-        "normalized_relative_difference": 0.0,
+        "normalized_relative_difference": 0.16333317241141193,
         "status": "provisional",
         "diagnostic_status": "mismatch",
-        "normalized_diagnostic_status": "within_tolerance",
-        "normalization_applied": true,
+        "normalized_diagnostic_status": "mismatch",
+        "normalization_applied": false,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
-          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
         ],
         "measurement_path": null,
         "comparison_definition": "landmark_to_landmark_straight_line"
@@ -1089,8 +1088,8 @@
         "measurement_name": "shoulder_width",
         "measured_mm": 480.0,
         "observed_mm": 480.00000000000006,
-        "normalized_mm": 479.99999999999994,
-        "adjustment_mm": -1.1368683772161603e-13,
+        "normalized_mm": 480.00000000000006,
+        "adjustment_mm": 0.0,
         "relative_difference": 1.1842378929335003e-16,
         "normalized_relative_difference": 1.1842378929335003e-16,
         "status": "provisional",
@@ -1158,21 +1157,20 @@
         "measurement_name": "sleeve_length",
         "measured_mm": 220.0,
         "observed_mm": 242.95143247996668,
-        "normalized_mm": 220.0579408097158,
-        "adjustment_mm": -22.89349167025088,
+        "normalized_mm": 242.95143247996668,
+        "adjustment_mm": 0.0,
         "relative_difference": 0.10432469309075765,
-        "normalized_relative_difference": 0.0002633673168900104,
+        "normalized_relative_difference": 0.10432469309075765,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "normalized_diagnostic_status": "within_tolerance",
-        "normalization_applied": true,
+        "normalization_applied": false,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
-          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
         ],
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord"
@@ -1182,21 +1180,20 @@
         "measurement_name": "sleeve_length",
         "measured_mm": 220.0,
         "observed_mm": 267.47423545383117,
-        "normalized_mm": 220.1788629549866,
-        "adjustment_mm": -47.29537249884456,
+        "normalized_mm": 267.47423545383117,
+        "adjustment_mm": 0.0,
         "relative_difference": 0.21579197933559624,
-        "normalized_relative_difference": 0.0008130134317573317,
+        "normalized_relative_difference": 0.21579197933559624,
         "status": "provisional",
         "diagnostic_status": "mismatch",
-        "normalized_diagnostic_status": "within_tolerance",
-        "normalization_applied": true,
+        "normalized_diagnostic_status": "mismatch",
+        "normalization_applied": false,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
-          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
         ],
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord"
@@ -1208,150 +1205,7 @@
     "method": "measurement_constrained_local_geometry_v1",
     "preserved_observed_geometry": true,
     "maximum_automatic_adjustment_ratio": 0.35,
-    "adjustments": [
-      {
-        "feature": "front_shoulder_width",
-        "piece_name": "front_bodice",
-        "source_view": "front",
-        "measurement_name": "shoulder_width",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 480.0,
-        "observed_mm": 558.3999227574777,
-        "normalized_mm": 480.0,
-        "adjustment_mm": -78.39992275747773,
-        "relative_adjustment": -0.14040102722494124,
-        "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "applied",
-        "left_anchor_displacement_mm": [
-          39.17930108046315,
-          1.2725324911514484
-        ],
-        "right_anchor_displacement_mm": [
-          -39.17930108046315,
-          -1.2725324911514448
-        ],
-        "preserved_constraints": [
-          "underarm_width",
-          "body_length"
-        ]
-      },
-      {
-        "feature": "back_shoulder_width",
-        "piece_name": "back_bodice",
-        "source_view": "back",
-        "measurement_name": "shoulder_width",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 480.0,
-        "observed_mm": 480.00000000000006,
-        "normalized_mm": 480.0,
-        "adjustment_mm": -5.684341886080802e-14,
-        "relative_adjustment": -1.1842378929335e-16,
-        "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "applied",
-        "left_anchor_displacement_mm": [
-          5.684341886080802e-14,
-          0.0
-        ],
-        "right_anchor_displacement_mm": [
-          -5.684341886080802e-14,
-          0.0
-        ],
-        "preserved_constraints": [
-          "underarm_width",
-          "body_length"
-        ]
-      },
-      {
-        "feature": "left_sleeve_front_sleeve_length",
-        "piece_name": "left_sleeve",
-        "source_view": "front",
-        "measurement_name": "sleeve_length",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 220.0,
-        "observed_mm": 263.46826240242933,
-        "normalized_mm": 220.0,
-        "adjustment_mm": -43.46826240242933,
-        "relative_adjustment": -0.16498481451262847,
-        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
-        "cuff_displacement_mm": [
-          -5.751873266437799,
-          -43.08602778411221
-        ],
-        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
-        "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
-      },
-      {
-        "feature": "left_sleeve_back_sleeve_length",
-        "piece_name": "left_sleeve",
-        "source_view": "back",
-        "measurement_name": "sleeve_length",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 220.0,
-        "observed_mm": 283.2731472507285,
-        "normalized_mm": 220.0,
-        "adjustment_mm": -63.27314725072853,
-        "relative_adjustment": -0.2233644376984476,
-        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
-        "cuff_displacement_mm": [
-          -7.259256820479682,
-          -62.85534466874472
-        ],
-        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
-        "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
-      },
-      {
-        "feature": "right_sleeve_front_sleeve_length",
-        "piece_name": "right_sleeve",
-        "source_view": "front",
-        "measurement_name": "sleeve_length",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 220.0,
-        "observed_mm": 289.40988952867144,
-        "normalized_mm": 220.0,
-        "adjustment_mm": -69.40988952867144,
-        "relative_adjustment": -0.23983247304268468,
-        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
-        "cuff_displacement_mm": [
-          -7.883928399985168,
-          -68.96068762248736
-        ],
-        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
-        "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
-      },
-      {
-        "feature": "right_sleeve_back_sleeve_length",
-        "piece_name": "right_sleeve",
-        "source_view": "back",
-        "measurement_name": "sleeve_length",
-        "measurement_source": "tape_measure",
-        "measurement_confidence": null,
-        "measured_mm": 220.0,
-        "observed_mm": 283.2731472507285,
-        "normalized_mm": 220.0,
-        "adjustment_mm": -63.27314725072853,
-        "relative_adjustment": -0.2233644376984476,
-        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "applied",
-        "cuff_displacement_mm": [
-          -4.018647808181874,
-          -63.14540072567574
-        ],
-        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
-        "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
-      }
-    ],
+    "adjustments": [],
     "synthetic_back_reconciliations": [
       {
         "feature": "back_left_shoulder",
@@ -1374,21 +1228,21 @@
         ]
       },
       {
-        "feature": "left_sleeve_back_underarm",
-        "method": "synthetic_back_underarm_curve_to_front_seam_length",
-        "target_length_mm": 62.25335624352471,
-        "previous_length_mm": 58.44038402316512,
-        "new_length_mm": 62.25335624352472
-      },
-      {
-        "feature": "right_sleeve_back_underarm",
-        "method": "synthetic_back_underarm_curve_to_front_seam_length",
-        "target_length_mm": 73.72379261239863,
-        "previous_length_mm": 58.44038402316518,
-        "new_length_mm": 73.72379261239863
+        "feature": "back_left_armhole",
+        "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
+        "target_length_mm": 192.94067325238794,
+        "previous_length_mm": 179.07490036382578,
+        "new_length_mm": 192.94067325238794
       }
     ],
-    "skipped_constraints": [],
+    "skipped_constraints": [
+      {
+        "feature": "measurement_geometry_normalization",
+        "measurement_name": null,
+        "status": "not_applied",
+        "reason": "The proposed local adjustments pushed a seam beyond the configured length tolerance or materially worsened a seam already outside tolerance. The complete adjustment transaction was rolled back. Regressions: left_sleeve_underarm 0.0% -> 24.0%; right_sleeve_underarm 0.0% -> 19.9%"
+      }
+    ],
     "inference_policy": {
       "existing_profile_inferred_edges_are_adjusted_at_their_anchors": true,
       "unmeasured_hidden_edge_shapes_remain_profile_construction_estimates": true,
@@ -1403,11 +1257,188 @@
       "Original physical outlines, edge paths and landmarks are retained under observed_geometry.",
       "Adjustments above the automatic bound are flagged and left unchanged rather than forcing implausible geometry."
     ],
+    "rejected_adjustments": [
+      {
+        "feature": "front_shoulder_width",
+        "piece_name": "front_bodice",
+        "source_view": "front",
+        "measurement_name": "shoulder_width",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 480.0,
+        "observed_mm": 558.3999227574777,
+        "normalized_mm": 480.0,
+        "adjustment_mm": -78.39992275747773,
+        "relative_adjustment": -0.14040102722494124,
+        "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
+        "status": "rolled_back",
+        "left_anchor_displacement_mm": [
+          39.17930108046315,
+          1.2725324911514484
+        ],
+        "right_anchor_displacement_mm": [
+          -39.17930108046315,
+          -1.2725324911514448
+        ],
+        "preserved_constraints": [
+          "underarm_width",
+          "body_length"
+        ],
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      },
+      {
+        "feature": "back_shoulder_width",
+        "piece_name": "back_bodice",
+        "source_view": "back",
+        "measurement_name": "shoulder_width",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 480.0,
+        "observed_mm": 480.00000000000006,
+        "normalized_mm": 480.0,
+        "adjustment_mm": -5.684341886080802e-14,
+        "relative_adjustment": -1.1842378929335e-16,
+        "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
+        "status": "rolled_back",
+        "left_anchor_displacement_mm": [
+          5.684341886080802e-14,
+          0.0
+        ],
+        "right_anchor_displacement_mm": [
+          -5.684341886080802e-14,
+          0.0
+        ],
+        "preserved_constraints": [
+          "underarm_width",
+          "body_length"
+        ],
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      },
+      {
+        "feature": "left_sleeve_front_sleeve_length",
+        "piece_name": "left_sleeve",
+        "source_view": "front",
+        "measurement_name": "sleeve_length",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 220.0,
+        "observed_mm": 263.46826240242933,
+        "normalized_mm": 220.0,
+        "adjustment_mm": -43.46826240242933,
+        "relative_adjustment": -0.16498481451262847,
+        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
+        "status": "rolled_back",
+        "cuff_displacement_mm": [
+          -5.751873266437799,
+          -43.08602778411221
+        ],
+        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
+        "measurement_path_declared": true,
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      },
+      {
+        "feature": "left_sleeve_back_sleeve_length",
+        "piece_name": "left_sleeve",
+        "source_view": "back",
+        "measurement_name": "sleeve_length",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 220.0,
+        "observed_mm": 242.8680248836435,
+        "normalized_mm": 220.0,
+        "adjustment_mm": -22.8680248836435,
+        "relative_adjustment": -0.09415823632855508,
+        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
+        "status": "rolled_back",
+        "cuff_displacement_mm": [
+          -0.017714130750212633,
+          -22.86801802274325
+        ],
+        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
+        "measurement_path_declared": true,
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      },
+      {
+        "feature": "right_sleeve_front_sleeve_length",
+        "piece_name": "right_sleeve",
+        "source_view": "front",
+        "measurement_name": "sleeve_length",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 220.0,
+        "observed_mm": 289.40988952867144,
+        "normalized_mm": 220.0,
+        "adjustment_mm": -69.40988952867144,
+        "relative_adjustment": -0.23983247304268468,
+        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
+        "status": "rolled_back",
+        "cuff_displacement_mm": [
+          -7.883928399985168,
+          -68.96068762248736
+        ],
+        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
+        "measurement_path_declared": true,
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      },
+      {
+        "feature": "right_sleeve_back_sleeve_length",
+        "piece_name": "right_sleeve",
+        "source_view": "back",
+        "measurement_name": "sleeve_length",
+        "measurement_source": "tape_measure",
+        "measurement_confidence": null,
+        "measured_mm": 220.0,
+        "observed_mm": 267.3820461740347,
+        "normalized_mm": 220.0,
+        "adjustment_mm": -47.38204617403471,
+        "relative_adjustment": -0.17720728392958177,
+        "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
+        "status": "rolled_back",
+        "cuff_displacement_mm": [
+          0.13262578531663938,
+          -47.381860559072884
+        ],
+        "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
+        "measurement_path_declared": true,
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
+        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+      }
+    ],
     "seam_safety_guard": {
-      "status": "passed",
+      "status": "rolled_back",
       "seam_length_tolerance": 0.15,
       "material_worsening_threshold": 0.005,
-      "regressions": []
+      "regressions": [
+        {
+          "seam": "left_sleeve_underarm",
+          "before_relative_difference": 0.0,
+          "after_relative_difference": 0.23982763821477748,
+          "before_lengths_mm": [
+            101.08924939144481,
+            101.08924939144481
+          ],
+          "after_lengths_mm": [
+            62.25335624352471,
+            79.21768964969768
+          ]
+        },
+        {
+          "seam": "right_sleeve_underarm",
+          "before_relative_difference": 0.0,
+          "after_relative_difference": 0.19855937308945606,
+          "before_lengths_mm": [
+            134.80232416688926,
+            134.80232416688926
+          ],
+          "after_lengths_mm": [
+            73.72379261239863,
+            89.97584091664936
+          ]
+        }
+      ]
     },
     "scale_reference_constraints": [
       {
@@ -1465,9 +1496,9 @@
         "name": "left_front_armhole",
         "edge_a": "front_left_armhole",
         "edge_b": "left_sleeve_front_cap",
-        "length_a_mm": 192.6537570306552,
-        "length_b_mm": 193.67444945914824,
-        "relative_difference": 0.005284068889336769,
+        "length_a_mm": 192.9406732523877,
+        "length_b_mm": 192.940673252388,
+        "relative_difference": 1.4730802454091808e-15,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1486,9 +1517,9 @@
         "name": "left_back_armhole",
         "edge_a": "back_left_armhole",
         "edge_b": "left_sleeve_back_cap",
-        "length_a_mm": 179.07490036382578,
-        "length_b_mm": 179.0749789465963,
-        "relative_difference": 4.3882617343606946e-07,
+        "length_a_mm": 179.07497894659627,
+        "length_b_mm": 192.940673252388,
+        "relative_difference": 0.07454360709734448,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1507,9 +1538,9 @@
         "name": "right_front_armhole",
         "edge_a": "front_right_armhole",
         "edge_b": "right_sleeve_front_cap",
-        "length_a_mm": 176.53247011139175,
-        "length_b_mm": 174.95442748981057,
-        "relative_difference": 0.008979240093163449,
+        "length_a_mm": 170.23396463387357,
+        "length_b_mm": 170.23396463387343,
+        "relative_difference": 8.347837486934908e-16,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1528,9 +1559,9 @@
         "name": "right_back_armhole",
         "edge_a": "back_right_armhole",
         "edge_b": "right_sleeve_back_cap",
-        "length_a_mm": 179.07489387985947,
-        "length_b_mm": 179.07497894659636,
-        "relative_difference": 4.750342989946781e-07,
+        "length_a_mm": 179.0749789465963,
+        "length_b_mm": 170.23396463387343,
+        "relative_difference": 0.05062002834568812,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1549,9 +1580,9 @@
         "name": "left_shoulder",
         "edge_a": "front_left_shoulder",
         "edge_b": "back_left_shoulder",
-        "length_a_mm": 114.70322237080187,
-        "length_b_mm": 114.70322237080187,
-        "relative_difference": 0.0,
+        "length_a_mm": 152.06870243360234,
+        "length_b_mm": 168.62336774977797,
+        "relative_difference": 0.10324337179094717,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1573,9 +1604,9 @@
         "name": "right_shoulder",
         "edge_a": "front_right_shoulder",
         "edge_b": "back_right_shoulder",
-        "length_a_mm": 110.25414650426676,
-        "length_b_mm": 110.25414650426676,
-        "relative_difference": 0.0,
+        "length_a_mm": 147.15331310253666,
+        "length_b_mm": 168.62336774977797,
+        "relative_difference": 0.13598252150406653,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1645,9 +1676,9 @@
         "name": "left_sleeve_underarm",
         "edge_a": "left_sleeve_front_underarm",
         "edge_b": "left_sleeve_back_underarm",
-        "length_a_mm": 62.25335624352471,
-        "length_b_mm": 62.25335624352472,
-        "relative_difference": 1.1413725759308072e-16,
+        "length_a_mm": 101.08924939144481,
+        "length_b_mm": 101.08924939144481,
+        "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1669,8 +1700,8 @@
         "name": "right_sleeve_underarm",
         "edge_a": "right_sleeve_front_underarm",
         "edge_b": "right_sleeve_back_underarm",
-        "length_a_mm": 73.72379261239863,
-        "length_b_mm": 73.72379261239863,
+        "length_a_mm": 134.80232416688926,
+        "length_b_mm": 134.80232416688926,
         "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
@@ -1713,5 +1744,5 @@
       "Landmark quality checks flagged detections requiring review."
     ]
   },
-  "source_commit": "8d82c9246bc96df7192d54b188fa8e67bb9f8313"
+  "source_commit": "da0a6febb747169fcecd75c109b5edb61d1f746b"
 }
