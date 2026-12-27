@@ -11,6 +11,8 @@ on:
       - "backend/scripts/build_garment_pattern.py"
       - "backend/scripts/build_image_guided_pattern.py"
       - "backend/scripts/validate_garment_input.py"
+      - "backend/app/blender/assemble_image_guided_garment.py"
+      - "backend/app/blender/assemble_mens_xl_shirt.py"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - ".github/workflows/hrnet-garment-reconstruction.yml"
