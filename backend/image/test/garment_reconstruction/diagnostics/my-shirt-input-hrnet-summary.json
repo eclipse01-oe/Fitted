@@ -482,236 +482,217 @@
     },
     "back": {
       "view": "back",
-      "boundary_tolerance_px": 13.546793901141331,
-      "review_count": 25,
+      "boundary_tolerance_px": 16.0,
+      "review_count": 2,
       "issue_counts": {
-        "low_confidence": 25
+        "outside_silhouette": 1,
+        "low_confidence": 1
       },
       "missing_outer_boundary_landmarks": [],
       "assessments": [
         {
           "name": "collar_center_outer",
           "point": [
-            400.0,
-            145.0
+            496.52777777777777,
+            141.13888888888889
           ],
-          "confidence": 0.1,
+          "confidence": 0.9059590101242065,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "collar_l",
           "point": [
-            355.0,
-            160.0
+            378.47222222222223,
+            127.25000000000003
           ],
-          "confidence": 0.1,
+          "confidence": 0.9187422394752502,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            355.0,
-            160.0
+            374.0,
+            121.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 7.685263274926806,
+          "signed_contour_distance_px": 7.68526722133852,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "collar_inner_edge_anchor_1",
           "point": [
-            379.0,
-            172.0
+            413.19444444444446,
+            203.63888888888889
           ],
-          "confidence": 0.1,
+          "confidence": 0.913061261177063,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "collar_center_inner",
           "point": [
-            400.0,
-            180.0
+            489.58333333333337,
+            252.25000000000003
           ],
-          "confidence": 0.1,
+          "confidence": 0.885195791721344,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "collar_inner_edge_anchor_2",
           "point": [
-            421.0,
-            172.0
+            572.9166666666666,
+            203.63888888888883
           ],
-          "confidence": 0.1,
+          "confidence": 0.945127010345459,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "collar_r",
           "point": [
-            445.0,
-            160.0
+            607.6388888888889,
+            120.30555555555554
           ],
-          "confidence": 0.1,
+          "confidence": 0.878973126411438,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            445.0,
-            160.0
+            608.0,
+            119.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 1.35457614891516,
+          "signed_contour_distance_px": 1.354570551632363,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "shoulder_l",
           "point": [
-            251.63636363636363,
-            180.0
+            253.47222222222223,
+            175.86111111111111
           ],
-          "confidence": 0.1,
+          "confidence": 0.8655487895011902,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            251.8181818181818,
-            180.1818181818182
+            253.30555555555554,
+            175.69444444444446
           ],
-          "boundary_distance_px": 0.2571297386132973,
-          "signed_contour_distance_px": -0.2571267959969576,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 0.23570226039552256,
+          "signed_contour_distance_px": 0.2357094534576617,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "sleeve_l_outer_edge_mid",
           "point": [
-            160.0,
-            245.0
+            156.25,
+            280.0277777777778
           ],
-          "confidence": 0.1,
+          "confidence": 0.8794851899147034,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            160.0,
-            245.0
+            156.25,
+            281.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 0.9722222222221717,
+          "signed_contour_distance_px": -0.97222900390625,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "cuff_l",
           "point": [
-            100.0,
-            355.0
+            72.91666666666667,
+            377.25
           ],
-          "confidence": 0.1,
+          "confidence": 0.8974133133888245,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            100.0,
-            355.0
+            72.58333333333334,
+            377.5833333333333
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 0.47140452079101497,
+          "signed_contour_distance_px": 0.4714027225254952,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "cuff_l_inner",
           "point": [
-            172.0,
-            395.0
+            225.69444444444446,
+            502.25
           ],
-          "confidence": 0.1,
+          "confidence": 0.9003362655639648,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            172.0,
-            395.0
+            225.69444444444446,
+            496.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
+          "boundary_distance_px": 6.25,
+          "signed_contour_distance_px": -6.25,
           "status": "review",
           "issues": [
-            "low_confidence"
+            "outside_silhouette"
           ]
         },
         {
           "name": "sleeve_l_inner_edge",
           "point": [
-            212.0,
-            345.0
+            253.47222222222223,
+            453.6388888888889
           ],
-          "confidence": 0.1,
+          "confidence": 0.6951220631599426,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "armpit_l",
           "point": [
-            230.0,
-            340.0
+            260.4166666666667,
+            363.3611111111111
           ],
-          "confidence": 0.1,
+          "confidence": 0.46682143211364746,
           "is_outer_boundary": false,
           "is_construction_junction": true,
           "is_internal_landmark": false,
@@ -726,263 +707,237 @@
         {
           "name": "side_seam_l_upper",
           "point": [
-            230.0,
-            500.0
+            260.4166666666667,
+            398.08333333333337
           ],
-          "confidence": 0.1,
+          "confidence": 0.5269275307655334,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "side_seam_l_mid",
           "point": [
-            230.0,
-            680.0
+            246.52777777777777,
+            675.8611111111112
           ],
-          "confidence": 0.1,
+          "confidence": 0.6747588515281677,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "hem_l_corner",
           "point": [
-            230.0,
-            820.0
+            232.63888888888889,
+            953.638888888889
           ],
-          "confidence": 0.1,
+          "confidence": 0.9325291514396667,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            230.0,
-            820.0
+            234.0,
+            953.638888888889
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 1.3611111111111143,
+          "signed_contour_distance_px": -1.361114501953125,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "hem_center",
           "point": [
-            400.0,
-            820.0
+            482.6388888888889,
+            960.5833333333334
           ],
-          "confidence": 0.1,
+          "confidence": 0.7941240072250366,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            400.0,
-            820.0
+            482.6388888888889,
+            963.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 2.4166666666666288,
+          "signed_contour_distance_px": 2.41668701171875,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "hem_r_corner",
           "point": [
-            570.0,
-            820.0
+            732.6388888888889,
+            960.5833333333334
           ],
-          "confidence": 0.1,
+          "confidence": 0.8815336227416992,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            570.0,
-            820.0
+            732.6388888888889,
+            963.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 2.4166666666666288,
+          "signed_contour_distance_px": 2.41668701171875,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "side_seam_r_mid",
           "point": [
-            570.0,
-            680.0
+            732.6388888888889,
+            675.8611111111112
           ],
-          "confidence": 0.1,
+          "confidence": 0.7020278573036194,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "side_seam_r_upper",
           "point": [
-            570.0,
-            500.0
+            725.6944444444445,
+            411.9722222222223
           ],
-          "confidence": 0.1,
+          "confidence": 0.5234304666519165,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "armpit_r",
           "point": [
-            570.0,
-            340.0
+            718.75,
+            370.30555555555554
           ],
-          "confidence": 0.1,
+          "confidence": 0.510005533695221,
           "is_outer_boundary": false,
           "is_construction_junction": true,
           "is_internal_landmark": false,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "sleeve_r_inner_edge",
           "point": [
-            588.0,
-            345.0
+            732.6388888888889,
+            446.69444444444446
           ],
-          "confidence": 0.1,
+          "confidence": 0.6752347350120544,
           "is_outer_boundary": false,
           "is_construction_junction": false,
           "is_internal_landmark": true,
           "nearest_boundary_point": null,
           "boundary_distance_px": null,
           "signed_contour_distance_px": null,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "cuff_r_inner",
           "point": [
-            628.0,
-            395.0
+            753.4722222222223,
+            488.3611111111112
           ],
-          "confidence": 0.1,
+          "confidence": 0.9023090600967407,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            628.0,
-            395.0
+            752.4166666666667,
+            489.41666666666674
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 1.4927809825049159,
+          "signed_contour_distance_px": 1.4927833801923156,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "cuff_r",
           "point": [
-            700.0,
-            355.0
+            913.1944444444445,
+            377.25
           ],
-          "confidence": 0.1,
+          "confidence": 0.9391030073165894,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            700.0,
-            355.0
+            912.4722222222222,
+            376.52777777777777
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 1.0213764617139511,
+          "signed_contour_distance_px": -1.0213860524634297,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "sleeve_r_outer_edge_mid",
           "point": [
-            640.0,
-            245.0
+            822.9166666666667,
+            273.08333333333326
           ],
-          "confidence": 0.1,
+          "confidence": 0.8326575756072998,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            640.0,
-            245.0
+            823.0,
+            273.0
           ],
-          "boundary_distance_px": 0.0,
-          "signed_contour_distance_px": -0.0,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 0.11785113019765074,
+          "signed_contour_distance_px": 0.11784393713561206,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "shoulder_r",
           "point": [
-            548.3636363636364,
-            180.0
+            725.6944444444445,
+            175.86111111111106
           ],
-          "confidence": 0.1,
+          "confidence": 0.8336734771728516,
           "is_outer_boundary": true,
           "is_construction_junction": false,
           "is_internal_landmark": false,
           "nearest_boundary_point": [
-            548.1818181818182,
-            180.1818181818182
+            729.0,
+            173.0
           ],
-          "boundary_distance_px": 0.25712973861325716,
-          "signed_contour_distance_px": -0.2571375855901764,
-          "status": "review",
-          "issues": [
-            "low_confidence"
-          ]
+          "boundary_distance_px": 4.371802182279897,
+          "signed_contour_distance_px": 4.3717941460459215,
+          "status": "ok",
+          "issues": []
         },
         {
           "name": "high_point_shoulder_center",
           "point": [
-            400.0,
-            160.0
+            493.05555555555554,
+            123.77777777777779
           ],
           "confidence": null,
           "is_outer_boundary": false,
@@ -1001,9 +956,9 @@
     "tolerance": 0.15,
     "status": "review_required",
     "provisional_check_count": 8,
-    "diagnostic_mismatch_count": 2,
-    "normalized_diagnostic_mismatch_count": 2,
-    "normalization_adjustment_count": 0,
+    "diagnostic_mismatch_count": 3,
+    "normalized_diagnostic_mismatch_count": 0,
+    "normalization_adjustment_count": 4,
     "all_checked_dimensions_compatible": false,
     "missing_measurements": [],
     "missing_geometry_checks": [],
@@ -1019,20 +974,21 @@
         "measurement_name": "shoulder_width",
         "measured_mm": 480.0,
         "observed_mm": 558.3999227574777,
-        "normalized_mm": 558.3999227574777,
-        "adjustment_mm": 0.0,
+        "normalized_mm": 480.0,
+        "adjustment_mm": -78.39992275747773,
         "relative_difference": 0.16333317241141193,
-        "normalized_relative_difference": 0.16333317241141193,
+        "normalized_relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "mismatch",
-        "normalized_diagnostic_status": "mismatch",
-        "normalization_applied": false,
+        "normalized_diagnostic_status": "within_tolerance",
+        "normalization_applied": true,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
+          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
         ],
         "measurement_path": null,
         "comparison_definition": "landmark_to_landmark_straight_line"
@@ -1087,21 +1043,22 @@
         "name": "back_shoulder_width",
         "measurement_name": "shoulder_width",
         "measured_mm": 480.0,
-        "observed_mm": 480.00000000000006,
-        "normalized_mm": 480.00000000000006,
-        "adjustment_mm": 0.0,
-        "relative_difference": 1.1842378929335003e-16,
+        "observed_mm": 566.5932413839766,
+        "normalized_mm": 479.99999999999994,
+        "adjustment_mm": -86.5932413839767,
+        "relative_difference": 0.180402586216618,
         "normalized_relative_difference": 1.1842378929335003e-16,
         "status": "provisional",
-        "diagnostic_status": "within_tolerance",
+        "diagnostic_status": "mismatch",
         "normalized_diagnostic_status": "within_tolerance",
-        "normalization_applied": false,
+        "normalization_applied": true,
         "source_view": "back",
         "source_type": "synthetic_estimated",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The back source is 'synthetic_estimated', not a verified flat-lay photograph of the measured garment."
+          "The back source is 'synthetic_estimated', not a verified flat-lay photograph of the measured garment.",
+          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
         ],
         "measurement_path": null,
         "comparison_definition": "landmark_to_landmark_straight_line"
@@ -1157,20 +1114,21 @@
         "measurement_name": "sleeve_length",
         "measured_mm": 220.0,
         "observed_mm": 242.95143247996668,
-        "normalized_mm": 242.95143247996668,
-        "adjustment_mm": 0.0,
+        "normalized_mm": 220.0579408097158,
+        "adjustment_mm": -22.89349167025088,
         "relative_difference": 0.10432469309075765,
-        "normalized_relative_difference": 0.10432469309075765,
+        "normalized_relative_difference": 0.0002633673168900104,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "normalized_diagnostic_status": "within_tolerance",
-        "normalization_applied": false,
+        "normalization_applied": true,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
+          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
         ],
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord"
@@ -1180,20 +1138,21 @@
         "measurement_name": "sleeve_length",
         "measured_mm": 220.0,
         "observed_mm": 267.47423545383117,
-        "normalized_mm": 267.47423545383117,
-        "adjustment_mm": 0.0,
+        "normalized_mm": 220.1788629549866,
+        "adjustment_mm": -47.29537249884456,
         "relative_difference": 0.21579197933559624,
-        "normalized_relative_difference": 0.21579197933559624,
+        "normalized_relative_difference": 0.0008130134317573317,
         "status": "provisional",
         "diagnostic_status": "mismatch",
-        "normalized_diagnostic_status": "mismatch",
-        "normalization_applied": false,
+        "normalized_diagnostic_status": "within_tolerance",
+        "normalization_applied": true,
         "source_view": "front",
         "source_type": "catalog_product_image",
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "review_reasons": [
-          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment."
+          "The front source is 'catalog_product_image', not a verified flat-lay photograph of the measured garment.",
+          "The image-derived geometry was locally adjusted to satisfy this measurement. Review the normalized panel and adjoining seam paths."
         ],
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord"
@@ -1205,59 +1164,7 @@
     "method": "measurement_constrained_local_geometry_v1",
     "preserved_observed_geometry": true,
     "maximum_automatic_adjustment_ratio": 0.35,
-    "adjustments": [],
-    "synthetic_back_reconciliations": [
-      {
-        "feature": "back_left_shoulder",
-        "method": "synthetic_back_neck_anchor_to_front_seam_length",
-        "target_length_mm": 114.70322237080187,
-        "previous_length_mm": 168.6233677497779,
-        "new_collar_landmark_mm": [
-          -126.26099833508508,
-          15.158547156221228
-        ]
-      },
-      {
-        "feature": "back_right_shoulder",
-        "method": "synthetic_back_neck_anchor_to_front_seam_length",
-        "target_length_mm": 110.25414650426676,
-        "previous_length_mm": 171.30864509385128,
-        "new_collar_landmark_mm": [
-          130.67267428395522,
-          15.734213195123926
-        ]
-      },
-      {
-        "feature": "back_left_armhole",
-        "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
-        "target_length_mm": 192.94067325238794,
-        "previous_length_mm": 179.07490036382578,
-        "new_length_mm": 192.94067325238794
-      }
-    ],
-    "skipped_constraints": [
-      {
-        "feature": "measurement_geometry_normalization",
-        "measurement_name": null,
-        "status": "not_applied",
-        "reason": "The proposed local adjustments pushed a seam beyond the configured length tolerance or materially worsened a seam already outside tolerance. The complete adjustment transaction was rolled back. Regressions: left_sleeve_underarm 0.0% -> 24.0%; right_sleeve_underarm 0.0% -> 19.9%"
-      }
-    ],
-    "inference_policy": {
-      "existing_profile_inferred_edges_are_adjusted_at_their_anchors": true,
-      "unmeasured_hidden_edge_shapes_remain_profile_construction_estimates": true,
-      "missing_required_landmarks_are_not_fabricated": true,
-      "missing_required_landmarks_block_reconstruction": true
-    },
-    "notes": [
-      "flat_chest_width and body_length are applied by per-view affine calibration before local geometry normalization.",
-      "shoulder_width and sleeve_length remain validation-only unless apply_to_geometry is explicitly true.",
-      "Image provenance controls confidence and review gates; it does not disable explicitly approved physical measurement constraints.",
-      "sleeve_length additionally requires an explicit straight_line_shoulder_to_cuff_center_chord measurement_path.",
-      "Original physical outlines, edge paths and landmarks are retained under observed_geometry.",
-      "Adjustments above the automatic bound are flagged and left unchanged rather than forcing implausible geometry."
-    ],
-    "rejected_adjustments": [
+    "adjustments": [
       {
         "feature": "front_shoulder_width",
         "piece_name": "front_bodice",
@@ -1271,7 +1178,7 @@
         "adjustment_mm": -78.39992275747773,
         "relative_adjustment": -0.14040102722494124,
         "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "rolled_back",
+        "status": "applied",
         "left_anchor_displacement_mm": [
           39.17930108046315,
           1.2725324911514484
@@ -1283,8 +1190,7 @@
         "preserved_constraints": [
           "underarm_width",
           "body_length"
-        ],
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        ]
       },
       {
         "feature": "back_shoulder_width",
@@ -1294,25 +1200,24 @@
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "measured_mm": 480.0,
-        "observed_mm": 480.00000000000006,
+        "observed_mm": 566.5932413839766,
         "normalized_mm": 480.0,
-        "adjustment_mm": -5.684341886080802e-14,
-        "relative_adjustment": -1.1842378929335e-16,
+        "adjustment_mm": -86.59324138397665,
+        "relative_adjustment": -0.15283140542315957,
         "method": "symmetric_shoulder_anchor_adjustment_with_shared_boundary_warp",
-        "status": "rolled_back",
+        "status": "applied",
         "left_anchor_displacement_mm": [
-          5.684341886080802e-14,
-          0.0
+          43.29406592624011,
+          -0.4703391545362976
         ],
         "right_anchor_displacement_mm": [
-          -5.684341886080802e-14,
-          0.0
+          -43.29406592624011,
+          0.4703391545362976
         ],
         "preserved_constraints": [
           "underarm_width",
           "body_length"
-        ],
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        ]
       },
       {
         "feature": "left_sleeve_front_sleeve_length",
@@ -1327,15 +1232,14 @@
         "adjustment_mm": -43.46826240242933,
         "relative_adjustment": -0.16498481451262847,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "rolled_back",
+        "status": "applied",
         "cuff_displacement_mm": [
           -5.751873266437799,
           -43.08602778411221
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
       },
       {
         "feature": "left_sleeve_back_sleeve_length",
@@ -1345,20 +1249,19 @@
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "measured_mm": 220.0,
-        "observed_mm": 242.8680248836435,
+        "observed_mm": 275.10684140144343,
         "normalized_mm": 220.0,
-        "adjustment_mm": -22.8680248836435,
-        "relative_adjustment": -0.09415823632855508,
+        "adjustment_mm": -55.10684140144343,
+        "relative_adjustment": -0.20031069064193144,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "rolled_back",
+        "status": "applied",
         "cuff_displacement_mm": [
-          -0.017714130750212633,
-          -22.86801802274325
+          -8.129666537990717,
+          -54.503875928459564
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
       },
       {
         "feature": "right_sleeve_front_sleeve_length",
@@ -1373,15 +1276,14 @@
         "adjustment_mm": -69.40988952867144,
         "relative_adjustment": -0.23983247304268468,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "rolled_back",
+        "status": "applied",
         "cuff_displacement_mm": [
           -7.883928399985168,
           -68.96068762248736
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
       },
       {
         "feature": "right_sleeve_back_sleeve_length",
@@ -1391,54 +1293,109 @@
         "measurement_source": "tape_measure",
         "measurement_confidence": null,
         "measured_mm": 220.0,
-        "observed_mm": 267.3820461740347,
+        "observed_mm": 287.5036530440302,
         "normalized_mm": 220.0,
-        "adjustment_mm": -47.38204617403471,
-        "relative_adjustment": -0.17720728392958177,
+        "adjustment_mm": -67.50365304403022,
+        "relative_adjustment": -0.23479233160801702,
         "method": "shoulder_anchored_cuff_translation_with_edge_interpolation",
-        "status": "rolled_back",
+        "status": "applied",
         "cuff_displacement_mm": [
-          0.13262578531663938,
-          -47.381860559072884
+          -7.324790472238254,
+          -67.10507148365626
         ],
         "comparison_definition": "straight_line_shoulder_to_cuff_center_chord",
         "measurement_path_declared": true,
-        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path.",
-        "rollback_reason": "The complete measurement-adjustment transaction was rolled back because it materially worsened at least one mating seam."
+        "review_note": "The declared measurement path is the straight-line shoulder-to-cuff-centre chord. Review the result if the tape-measure method used a different path."
       }
     ],
+    "synthetic_back_reconciliations": [
+      {
+        "feature": "back_left_shoulder",
+        "method": "synthetic_back_neck_anchor_to_front_seam_length",
+        "target_length_mm": 114.70322237080187,
+        "previous_length_mm": 114.33614176929949,
+        "new_collar_landmark_mm": [
+          -136.54619178874097,
+          -10.50758068085564
+        ]
+      },
+      {
+        "feature": "back_right_shoulder",
+        "method": "synthetic_back_neck_anchor_to_front_seam_length",
+        "target_length_mm": 110.25414650426676,
+        "previous_length_mm": 109.63063952679958,
+        "new_collar_landmark_mm": [
+          137.39402842728413,
+          -19.596299593795283
+        ]
+      },
+      {
+        "feature": "left_sleeve_synthetic_back_sleeve",
+        "method": "copy_final_normalized_front_sleeve_paths_and_rebuild_outline",
+        "previous_back_edge_lengths_mm": {
+          "cap": 185.04776951142233,
+          "outline": 316.36484386179814,
+          "cuff": 274.82082004282216,
+          "underarm": 53.401731801069715
+        },
+        "final_front_edge_lengths_mm": {
+          "cap": 193.67444945914824,
+          "outline": 321.5609698659612,
+          "cuff": 274.8208200428224,
+          "underarm": 62.25335624352471
+        }
+      },
+      {
+        "feature": "right_sleeve_synthetic_back_sleeve",
+        "method": "copy_final_normalized_front_sleeve_paths_and_rebuild_outline",
+        "previous_back_edge_lengths_mm": {
+          "cap": 180.66223734856425,
+          "outline": 332.4197076283324,
+          "cuff": 252.56324117053117,
+          "underarm": 75.0543917395233
+        },
+        "final_front_edge_lengths_mm": {
+          "cap": 174.95442748981057,
+          "outline": 328.96402367781235,
+          "cuff": 252.5632411705313,
+          "underarm": 73.72379261239863
+        }
+      },
+      {
+        "feature": "back_left_armhole",
+        "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
+        "target_length_mm": 193.67444945914824,
+        "previous_length_mm": 185.87456015988195,
+        "new_length_mm": 193.6744494591482
+      },
+      {
+        "feature": "back_right_armhole",
+        "method": "synthetic_back_armhole_to_front_derived_sleeve_cap_length",
+        "target_length_mm": 174.95442748981057,
+        "previous_length_mm": 187.1509099797107,
+        "new_length_mm": 174.95442748981057
+      }
+    ],
+    "skipped_constraints": [],
+    "inference_policy": {
+      "existing_profile_inferred_edges_are_adjusted_at_their_anchors": true,
+      "unmeasured_hidden_edge_shapes_remain_profile_construction_estimates": true,
+      "missing_required_landmarks_are_not_fabricated": true,
+      "missing_required_landmarks_block_reconstruction": true
+    },
+    "notes": [
+      "flat_chest_width and body_length are applied by per-view affine calibration before local geometry normalization.",
+      "shoulder_width and sleeve_length remain validation-only unless apply_to_geometry is explicitly true.",
+      "Image provenance controls confidence and review gates; it does not disable explicitly approved physical measurement constraints.",
+      "sleeve_length additionally requires an explicit straight_line_shoulder_to_cuff_center_chord measurement_path.",
+      "Original physical outlines, edge paths and landmarks are retained under observed_geometry.",
+      "Adjustments above the automatic bound are flagged and left unchanged rather than forcing implausible geometry."
+    ],
     "seam_safety_guard": {
-      "status": "rolled_back",
+      "status": "passed",
       "seam_length_tolerance": 0.15,
       "material_worsening_threshold": 0.005,
-      "regressions": [
-        {
-          "seam": "left_sleeve_underarm",
-          "before_relative_difference": 0.0,
-          "after_relative_difference": 0.23982763821477748,
-          "before_lengths_mm": [
-            101.08924939144481,
-            101.08924939144481
-          ],
-          "after_lengths_mm": [
-            62.25335624352471,
-            79.21768964969768
-          ]
-        },
-        {
-          "seam": "right_sleeve_underarm",
-          "before_relative_difference": 0.0,
-          "after_relative_difference": 0.19855937308945606,
-          "before_lengths_mm": [
-            134.80232416688926,
-            134.80232416688926
-          ],
-          "after_lengths_mm": [
-            73.72379261239863,
-            89.97584091664936
-          ]
-        }
-      ]
+      "regressions": []
     },
     "scale_reference_constraints": [
       {
@@ -1496,9 +1453,9 @@
         "name": "left_front_armhole",
         "edge_a": "front_left_armhole",
         "edge_b": "left_sleeve_front_cap",
-        "length_a_mm": 192.9406732523877,
-        "length_b_mm": 192.940673252388,
-        "relative_difference": 1.4730802454091808e-15,
+        "length_a_mm": 192.6537570306552,
+        "length_b_mm": 193.67444945914824,
+        "relative_difference": 0.005284068889336769,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1517,9 +1474,9 @@
         "name": "left_back_armhole",
         "edge_a": "back_left_armhole",
         "edge_b": "left_sleeve_back_cap",
-        "length_a_mm": 179.07497894659627,
-        "length_b_mm": 192.940673252388,
-        "relative_difference": 0.07454360709734448,
+        "length_a_mm": 193.6744494591482,
+        "length_b_mm": 193.67444945914824,
+        "relative_difference": 1.4674991724398321e-16,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1538,9 +1495,9 @@
         "name": "right_front_armhole",
         "edge_a": "front_right_armhole",
         "edge_b": "right_sleeve_front_cap",
-        "length_a_mm": 170.23396463387357,
-        "length_b_mm": 170.23396463387343,
-        "relative_difference": 8.347837486934908e-16,
+        "length_a_mm": 176.53247011139175,
+        "length_b_mm": 174.95442748981057,
+        "relative_difference": 0.008979240093163449,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1559,9 +1516,9 @@
         "name": "right_back_armhole",
         "edge_a": "back_right_armhole",
         "edge_b": "right_sleeve_back_cap",
-        "length_a_mm": 179.0749789465963,
-        "length_b_mm": 170.23396463387343,
-        "relative_difference": 0.05062002834568812,
+        "length_a_mm": 174.95442748981057,
+        "length_b_mm": 174.95442748981057,
+        "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "shared_inference",
@@ -1580,9 +1537,9 @@
         "name": "left_shoulder",
         "edge_a": "front_left_shoulder",
         "edge_b": "back_left_shoulder",
-        "length_a_mm": 152.06870243360234,
-        "length_b_mm": 168.62336774977797,
-        "relative_difference": 0.10324337179094717,
+        "length_a_mm": 114.70322237080187,
+        "length_b_mm": 114.70322237080185,
+        "relative_difference": 1.2389237565848396e-16,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1604,9 +1561,9 @@
         "name": "right_shoulder",
         "edge_a": "front_right_shoulder",
         "edge_b": "back_right_shoulder",
-        "length_a_mm": 147.15331310253666,
-        "length_b_mm": 168.62336774977797,
-        "relative_difference": 0.13598252150406653,
+        "length_a_mm": 110.25414650426676,
+        "length_b_mm": 110.25414650426676,
+        "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1629,8 +1586,8 @@
         "edge_a": "front_left_side",
         "edge_b": "back_left_side",
         "length_a_mm": 497.3394270354154,
-        "length_b_mm": 523.6363636363636,
-        "relative_difference": 0.05151334016185722,
+        "length_b_mm": 508.80910131969625,
+        "relative_difference": 0.02279916724229953,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1653,8 +1610,8 @@
         "edge_a": "front_right_side",
         "edge_b": "back_right_side",
         "length_a_mm": 523.0164571898817,
-        "length_b_mm": 523.6363636363636,
-        "relative_difference": 0.0011845502809470537,
+        "length_b_mm": 509.07974480450304,
+        "relative_difference": 0.027006615000516272,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
         "comparison_basis": "cross_view_physical_estimate",
@@ -1676,8 +1633,8 @@
         "name": "left_sleeve_underarm",
         "edge_a": "left_sleeve_front_underarm",
         "edge_b": "left_sleeve_back_underarm",
-        "length_a_mm": 101.08924939144481,
-        "length_b_mm": 101.08924939144481,
+        "length_a_mm": 62.25335624352471,
+        "length_b_mm": 62.25335624352471,
         "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
@@ -1700,8 +1657,8 @@
         "name": "right_sleeve_underarm",
         "edge_a": "right_sleeve_front_underarm",
         "edge_b": "right_sleeve_back_underarm",
-        "length_a_mm": 134.80232416688926,
-        "length_b_mm": 134.80232416688926,
+        "length_a_mm": 73.72379261239863,
+        "length_b_mm": 73.72379261239863,
         "relative_difference": 0.0,
         "status": "provisional",
         "diagnostic_status": "within_tolerance",
@@ -1744,5 +1701,5 @@
       "Landmark quality checks flagged detections requiring review."
     ]
   },
-  "source_commit": "da0a6febb747169fcecd75c109b5edb61d1f746b"
+  "source_commit": "90680ef5732de715808a17cb20f0135844bcb97d"
 }
