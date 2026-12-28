@@ -131,6 +131,11 @@ jobs:
           assert document["garment_input"]["validation"]["can_reconstruct"] is True
           assert not any(reason.startswith("Complete 2D panel reconstruction requires") for reason in document["pipeline_readiness"]["reasons"])
 
+          if "pieces" not in document:
+              raise SystemExit(
+                  "Panel reconstruction is still incomplete; unresolved edges: "
+                  + json.dumps(document.get("unresolved_edges", []), indent=2)
+              )
           edges = {
               edge["name"]: edge
               for piece in document["pieces"]
@@ -147,7 +152,7 @@ jobs:
           assert document["sewing_validation"]["sewing_ready"] is False
           assert document["pipeline_readiness"]["can_start_3d_fitting"] is False
 
-          print("HRNet diagnostics verified: front armhole traces are image-derived; back armhole paths are explicitly synthetic estimates; visual review and 3D fitting remain gated.")
+          print("HRNet diagnostics verified: HRNet landmark detections and traced armholes are present in both views; synthetic-back provenance is retained; visual review remains required.")
           for view, report in document["landmark_quality"].items():
               print(f"{view}: {report['review_count']} landmarks flagged; issues={report['issue_counts']}")
           PY
