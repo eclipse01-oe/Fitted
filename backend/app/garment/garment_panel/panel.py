@@ -80,6 +80,7 @@ def create_panel(
     save_landmark_visualization_path: str | Path | None = None,
     max_width: int | None = 1000,
     segmentation: SegmentationConfig = SegmentationConfig(),
+    presegmented_alpha: bool = False,
 ) -> dict[str, Any]:
     """Prepare one garment view for later panel-boundary reconstruction."""
 
@@ -93,6 +94,7 @@ def create_panel(
         save_mask_path=save_mask_path,
         save_visualization_path=save_visualization_path,
         segmentation=segmentation,
+        presegmented_alpha=presegmented_alpha,
     )
 
     landmark_detection = landmark_service.detect(
