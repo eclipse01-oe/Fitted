@@ -31,7 +31,7 @@ jobs:
         working-directory: backend
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install numpy trimesh pydantic-settings pillow opencv-python-headless "rembg[cpu]"
+          python3 -m pip install numpy trimesh pydantic-settings pillow opencv-python-headless
 
       - name: Check Python syntax in Blender and reconstruction scripts
         working-directory: backend
