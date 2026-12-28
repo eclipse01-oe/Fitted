@@ -773,6 +773,7 @@ def _build_sleeve_surface_from_armholes(
     joints: dict[str, Vector],
     physical_vertices: list[Vector],
     segmentation: dict[str, list[int]],
+    surface_clearance_m: float,
 ) -> dict[str, Any]:
     """Build a two-half sleeve tube whose cap boundaries follow both bodice armholes.
 
@@ -880,7 +881,7 @@ def _build_sleeve_surface_from_armholes(
         )
     upper_radii.sort()
     upper_radius = upper_radii[len(upper_radii) // 2]
-    upper_radius = max(upper_radius, cuff_radius * 1.05)
+    upper_radius = max(upper_radius, cuff_radius * 1.05) + max(0.0, surface_clearance_m)
 
     centre0, tangent0 = sample_arm_centerline(arm_path, 0.0)
 
@@ -1124,11 +1125,16 @@ def _build_sleeve_surface_from_armholes(
             f"{underarm_seam_max_gap_mm:.4f} mm."
         )
 
+    radial_separations = []
+    for sample_index in range(1, sample_count - 1):
+        dot = max(
+            -1.0,
+            min(1.0, front_radials[sample_index].dot(back_radials[sample_index])),
+        )
+        radial_separations.append(math.degrees(math.acos(dot)))
+    radial_separations.sort()
     midpoint_index = sample_count // 2
-    front_mid = front_radials[midpoint_index]
-    back_mid = back_radials[midpoint_index]
-    radial_dot = max(-1.0, min(1.0, front_mid.dot(back_mid)))
-    radial_separation_deg = math.degrees(math.acos(radial_dot))
+    radial_separation_deg = radial_separations[len(radial_separations) // 2]
     return {
         "method": "front_back_armhole_loft",
         "front_cap_samples": sample_count,
@@ -1139,6 +1145,10 @@ def _build_sleeve_surface_from_armholes(
         "upper_radius_mm": upper_radius * 1000.0,
         "cuff_radius_mm": cuff_radius * 1000.0,
         "front_back_radial_separation_deg": radial_separation_deg,
+        "front_back_radial_separation_min_deg": radial_separations[0],
+        "front_back_radial_separation_median_deg": radial_separation_deg,
+        "front_back_radial_separation_max_deg": radial_separations[-1],
+        "surface_clearance_mm": surface_clearance_m * 1000.0,
         "shared_shoulder_endpoint_gap_before_alignment_mm": shoulder_gap_mm,
         "shared_underarm_endpoint_gap_before_alignment_mm": underarm_gap_mm,
         "underarm_seam_max_gap_mm": underarm_seam_max_gap_mm,
@@ -1575,6 +1585,7 @@ def main() -> None:
             joints=joints,
             physical_vertices=physical_vertices,
             segmentation=segmentation,
+            surface_clearance_m=args.surface_clearance,
         )
 
     # Match each sleeve-cap arc directly to its front/back bodice armhole.
