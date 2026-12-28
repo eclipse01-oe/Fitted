@@ -633,6 +633,19 @@ def _map_image_guided_sleeve(
     )
     cap_front = panel["edge_verts"][cap_names[0]]
     cap_back = panel["edge_verts"][cap_names[1]]
+    shared_cap_vertices = {
+        vertex.index for vertex in cap_front
+    } & {
+        vertex.index for vertex in cap_back
+    }
+    if len(shared_cap_vertices) > 2:
+        raise ValueError(
+            f"Sleeve {panel['name']} front/back cap guides collapse onto the same "
+            f"panel boundary: {len(shared_cap_vertices)} shared vertices "
+            f"({len(cap_front)} front, {len(cap_back)} back). Only the two "
+            "construction junctions may be shared; the front and back cap arcs "
+            "must remain separate boundary paths before 3D placement."
+        )
     cuff_vertices = _deduplicate_vertices([
         vertex
         for name in cuff_names
