@@ -510,27 +510,39 @@ class PatternPanelGeometryReconstructor:
             _midpoint(*aligned_landmarks[f"armpit_{side}"]),
             _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
         )
-        outline_edge = _average_paths(
-            front_paths["front_outline"],
-            back_paths["back_outline"],
-            self._SLEEVE_EDGE_SAMPLES,
-            _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
-            _midpoint(*aligned_landmarks[f"cuff_{side}"]),
-        )
-        cuff = _average_paths(
-            front_paths["front_cuff"],
-            back_paths["back_cuff"],
-            self._SLEEVE_EDGE_SAMPLES,
-            _midpoint(*aligned_landmarks[f"cuff_{side}"]),
-            _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
-        )
-        underarm = _average_paths(
-            front_paths["front_underarm"],
-            back_paths["back_underarm"],
-            self._SLEEVE_EDGE_SAMPLES,
-            _midpoint(*aligned_landmarks[f"armpit_{side}"]),
-            _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
-        )
+        if synthetic_back:
+            # These three perimeter paths are explicitly inherited from the
+            # front proxy above. Do not re-average them against synthetic-back
+            # landmarks: the rigid six-landmark registration can leave those
+            # anchors displaced from the inherited front paths, and forcing
+            # midpoint endpoints would introduce artificial spikes/folds into
+            # an otherwise identical contour. The back sleeve cap remains a
+            # separate registered estimate and is handled independently.
+            outline_edge = front_paths["front_outline"]
+            cuff = front_paths["front_cuff"]
+            underarm = front_paths["front_underarm"]
+        else:
+            outline_edge = _average_paths(
+                front_paths["front_outline"],
+                back_paths["back_outline"],
+                self._SLEEVE_EDGE_SAMPLES,
+                _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+                _midpoint(*aligned_landmarks[f"cuff_{side}"]),
+            )
+            cuff = _average_paths(
+                front_paths["front_cuff"],
+                back_paths["back_cuff"],
+                self._SLEEVE_EDGE_SAMPLES,
+                _midpoint(*aligned_landmarks[f"cuff_{side}"]),
+                _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
+            )
+            underarm = _average_paths(
+                front_paths["front_underarm"],
+                back_paths["back_underarm"],
+                self._SLEEVE_EDGE_SAMPLES,
+                _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+                _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
+            )
 
         # The averaged cap is only a candidate for the approximate sleeve
         # outline. When the two source-view curves diverge, their midpoint can
