@@ -807,7 +807,20 @@ def _build_sleeve_surface_from_armholes(
         )
     if (front_boundary[-1].co - shoulder).length < (front_boundary[0].co - shoulder).length:
         front_boundary.reverse()
-    back_boundary = orient_edge_pair(front_boundary, back_boundary)
+    # The independently triangulated front and back armholes can have
+    # different vertex counts. orient_edge_pair() is intentionally strict for
+    # one-to-one sewing, so determine direction from endpoints only here; the
+    # curves are arc-length-resampled immediately below.
+    direct_endpoint_gap = (
+        (front_boundary[0].co - back_boundary[0].co).length
+        + (front_boundary[-1].co - back_boundary[-1].co).length
+    )
+    reverse_endpoint_gap = (
+        (front_boundary[0].co - back_boundary[-1].co).length
+        + (front_boundary[-1].co - back_boundary[0].co).length
+    )
+    if reverse_endpoint_gap < direct_endpoint_gap:
+        back_boundary.reverse()
 
     def resample_boundary(
         boundary: list[bmesh.types.BMVert],
