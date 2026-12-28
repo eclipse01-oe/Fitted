@@ -1656,10 +1656,28 @@ def configure_garment_render(
     links = fabric_material.node_tree.links
     nodes.clear()
     output = nodes.new("ShaderNodeOutputMaterial")
-    emission = nodes.new("ShaderNodeEmission")
-    emission.inputs["Color"].default_value = (0.12, 0.34, 0.56, 1.0)
-    emission.inputs["Strength"].default_value = 1.0
-    links.new(emission.outputs["Emission"], output.inputs["Surface"])
+    principled = nodes.new("ShaderNodeBsdfPrincipled")
+    principled.inputs["Base Color"].default_value = (0.12, 0.34, 0.56, 1.0)
+    principled.inputs["Roughness"].default_value = 0.82
+    principled.inputs["Metallic"].default_value = 0.0
+    links.new(principled.outputs["BSDF"], output.inputs["Surface"])
+
+    if show_mannequin:
+        mannequin_material = bpy.data.materials.new("FITTED_Mannequin_Render_Material")
+        mannequin_material.diffuse_color = (0.66, 0.68, 0.72, 1.0)
+        mannequin_material.use_nodes = True
+        mannequin_nodes = mannequin_material.node_tree.nodes
+        mannequin_links = mannequin_material.node_tree.links
+        mannequin_nodes.clear()
+        mannequin_output = mannequin_nodes.new("ShaderNodeOutputMaterial")
+        mannequin_shader = mannequin_nodes.new("ShaderNodeBsdfPrincipled")
+        mannequin_shader.inputs["Base Color"].default_value = (0.66, 0.68, 0.72, 1.0)
+        mannequin_shader.inputs["Roughness"].default_value = 0.92
+        mannequin_links.new(mannequin_shader.outputs["BSDF"], mannequin_output.inputs["Surface"])
+        mannequin.data.materials.clear()
+        mannequin.data.materials.append(mannequin_material)
+        for polygon in mannequin.data.polygons:
+            polygon.material_index = 0
     render_mesh.materials.append(fabric_material)
 
     for polygon in render_mesh.polygons:
@@ -1688,14 +1706,9 @@ def configure_garment_render(
     if not points:
         raise RuntimeError("Cannot render the garment: its mesh contains no vertices.")
 
+    # Frame tightly around the garment even when the mannequin is visible;
+    # otherwise the full-body mesh makes the shirt too small to inspect.
     framing_points = list(points)
-    if show_mannequin:
-        framing_points.extend(
-            mannequin.matrix_world @ vertex.co
-            for vertex in mannequin.data.vertices
-        )
-        if not framing_points:
-            raise RuntimeError("Cannot frame the garment and mannequin: both meshes are empty.")
 
     minimum = Vector((
         min(point.x for point in framing_points),
@@ -1792,6 +1805,10 @@ def configure_garment_render(
     scene.render.engine = "BLENDER_EEVEE"
     scene.view_settings.view_transform = "Standard"
     scene.render.use_compositing = False
+    if hasattr(scene, "eevee"):
+        scene.eevee.use_gtao = True
+        scene.eevee.gtao_distance = 0.12
+        scene.eevee.gtao_factor = 1.25
     scene.render.use_sequencer = False
     scene.render.resolution_x = 1400
     scene.render.resolution_y = 1400
