@@ -627,6 +627,10 @@ def _render_synthetic_back_proxy(
     mirrored_bgra = cv2.flip(front_bgra, 1)
     mirrored_mask = cv2.flip(front_mask, 1)
     mirrored_bgra[:, :, 3] = mirrored_mask
+    # HRNet reads the PNG as BGR and therefore ignores alpha. Keep the
+    # transparent background's RGB colour white so detector input matches
+    # the usual product-image background while preserving the exact mask.
+    mirrored_bgra[mirrored_mask == 0, :3] = 255
 
     # Project legacy semantic anchor ratios into the actual mirrored mask
     # bounds. This does not claim those anchors were detected from the image.
