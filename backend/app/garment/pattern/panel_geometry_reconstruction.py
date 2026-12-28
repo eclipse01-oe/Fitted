@@ -210,8 +210,19 @@ class PatternPanelGeometryReconstructor:
     ) -> tuple[PatternPieceGeometry, ...]:
         """Return one closed 2D geometry for every configured physical piece."""
         edge_definitions = {edge.name: edge for edge in construction.edges}
+        source_types_by_view = source_types_by_view or {}
+        source_views = reconstruction.views
+        if source_types_by_view.get("back") == "synthetic_estimated":
+            # A synthetic back is a construction choice, not an independent
+            # observation. Derive each back armhole from the front armhole in
+            # the registered back-view coordinate frame. The bodice armhole
+            # and sleeve-cap mate then resolve from the exact same path.
+            source_views = self._constrain_synthetic_back_armholes(
+                source_views,
+                calibration=calibration,
+            )
         resolved_views = self._share_observed_seam_traces(
-            reconstruction.views,
+            source_views,
             construction,
             edge_definitions,
         )
@@ -267,6 +278,73 @@ class PatternPanelGeometryReconstructor:
                 )
 
         return tuple(geometries)
+
+    @classmethod
+    def _constrain_synthetic_back_armholes(
+        cls,
+        views: dict[str, GarmentViewReconstruction],
+        *,
+        calibration: CoordinateCalibrationReport | None,
+    ) -> dict[str, GarmentViewReconstruction]:
+        """Construct synthetic back armholes from the front's sewing geometry.
+
+        The six-landmark rigid registration is used only to express the front
+        armhole in back-image coordinates. No scaling or shearing is applied.
+        The back bodice edge and its sleeve-cap mate subsequently share this
+        single constrained trace. This is an explicit synthetic construction,
+        not a second HRNet observation.
+        """
+        front = views["front"]
+        back = views["back"]
+        back_paths = dict(back.observed_feature_path_map)
+
+        for side in ("l", "r"):
+            front_name = f"front_{'left' if side == 'l' else 'right'}_armhole"
+            front_path = front.observed_feature_path_map.get(front_name)
+            if front_path is None:
+                raise PatternGeometryIncompleteError((
+                    ResolvedPatternEdge(
+                        name=front_name,
+                        piece_name="front_bodice",
+                        source_view="front",
+                        role="armhole",
+                        geometry="curve",
+                        geometry_source="construction_inference",
+                        status="unresolved",
+                        reason="Synthetic back construction requires the front armhole trace.",
+                    ),
+                ))
+
+            back_to_front, _ = cls._fit_back_to_front(
+                side,
+                front,
+                back,
+                calibration=calibration,
+            )
+            front_to_back = _invert_row_affine_transform(back_to_front)
+            constrained_points = _transform_path(
+                front_path.points,
+                front_to_back,
+            )
+            back_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
+            back_paths[back_name] = ObservedFeaturePath(
+                name=back_name,
+                points=constrained_points,
+                source="synthetic_constrained_from_front",
+                confidence=front_path.confidence,
+                assumption=(
+                    "Constructed from the front armhole using rigid six-landmark "
+                    "registration; not an independent back-view detection."
+                ),
+            )
+
+        return {
+            **views,
+            "back": replace(
+                back,
+                observed_feature_paths=tuple(back_paths.values()),
+            ),
+        }
 
     @staticmethod
     def _share_observed_seam_traces(
@@ -870,6 +948,19 @@ class PatternPanelGeometryReconstructor:
             fit_space=fit_space,
         )
         return transform, diagnostics
+
+def _invert_row_affine_transform(transform: np.ndarray) -> np.ndarray:
+    """Invert a 3x2 row-vector affine transform without introducing shear."""
+    matrix = np.eye(3, dtype=np.float64)
+    matrix[:2, :2] = transform[:2, :]
+    matrix[2, :2] = transform[2, :]
+    if matrix.shape != (3, 3) or not np.isfinite(matrix).all():
+        raise ValueError("Cannot invert a non-finite affine transform.")
+    if abs(float(np.linalg.det(matrix))) <= 1e-12:
+        raise ValueError("Cannot invert a singular affine transform.")
+    inverse = np.linalg.inv(matrix)
+    return inverse[:, :2]
+
 
 def _transform_path(
     points: tuple[Point2D, ...],
