@@ -1778,7 +1778,7 @@ def configure_garment_render(
     # EEVEE renders the explicit emission material and camera directly in
     # background mode. The previous Workbench path produced uniform grey PNGs
     # despite a visible proxy and valid camera-space bounds.
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "BLENDER_EEVEE"
     scene.view_settings.view_transform = "Standard"
     scene.render.use_compositing = False
     scene.render.use_sequencer = False
