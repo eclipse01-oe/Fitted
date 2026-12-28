@@ -588,126 +588,78 @@ def _inspect_image(path: Path, label: str, issues: list[str]) -> dict[str, Any] 
     }
 
 
-def _render_synthetic_back_proxy(garment_id: str, template_name: str, landmarks: dict[str, tuple[float, float]] | None = None) -> Path:
-    """Render a deterministic, clearly synthetic back-view proxy for a plain T-shirt.
+def _render_synthetic_back_proxy(
+    garment_id: str,
+    template_name: str,
+    landmarks: dict[str, tuple[float, float]] | None = None,
+    *,
+    front_image_path: str | Path,
+) -> tuple[Path, dict[str, tuple[float, float]]]:
+    """Create an inferred back proxy by mirroring the segmented front garment.
 
-    This is a provisional geometric cue for image-guided reconstruction, not a
-    photograph and not a claim about the physical shirt's exact rear silhouette.
+    Source garment pixels and the alpha silhouette are flipped together. The
+    template supplies only low-confidence semantic anchor ratios; it no longer
+    draws the garment silhouette or fabric appearance.
     """
-    from PIL import Image, ImageDraw
+    import cv2
+    import numpy as np
 
     if template_name != "plain_short_sleeve_crew_neck_v1":
         raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
+
+    source_path = Path(front_image_path).expanduser().resolve()
+    if not source_path.is_file():
+        raise ValueError(f"Front image for mirrored back proxy does not exist: {source_path}")
+
+    from ..garment_utils.garment_img_preprocessing import process_garment_img
+    from ..garment_config.garment_profiles import get_garment_profile
+
+    profile = get_garment_profile("short_sleeve_shirt")
+    front_bgra = process_garment_img(
+        source_path,
+        max_width=1000,
+        segmentation=profile.segmentation,
+    )
+    front_mask = np.where(front_bgra[:, :, 3] >= 128, 255, 0).astype(np.uint8)
+    if cv2.countNonZero(front_mask) == 0:
+        raise ValueError("Front garment segmentation produced an empty mask.")
+
+    mirrored_bgra = cv2.flip(front_bgra, 1)
+    mirrored_mask = cv2.flip(front_mask, 1)
+    mirrored_bgra[:, :, 3] = mirrored_mask
+
+    # Project legacy semantic anchor ratios into the actual mirrored mask
+    # bounds. This does not claim those anchors were detected from the image.
+    template = landmarks or _SYNTHETIC_BACK_TEMPLATE_LANDMARKS
+    template_points = np.asarray(
+        list(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS.values()), dtype=np.float32
+    )
+    template_min = template_points.min(axis=0)
+    template_max = template_points.max(axis=0)
+    ys, xs = np.where(mirrored_mask > 0)
+    x0, x1 = float(xs.min()), float(xs.max())
+    y0, y1 = float(ys.min()), float(ys.max())
+    template_width = max(1.0, float(template_max[0] - template_min[0]))
+    template_height = max(1.0, float(template_max[1] - template_min[1]))
+    mapped_landmarks = {}
+    for name, point in template.items():
+        nx = (float(point[0]) - float(template_min[0])) / template_width
+        ny = (float(point[1]) - float(template_min[1])) / template_height
+        mapped_landmarks[name] = (
+            x0 + nx * max(1.0, x1 - x0),
+            y0 + ny * max(1.0, y1 - y0),
+        )
 
     safe_id = re.sub(r"[^a-zA-Z0-9_-]+", "-", garment_id).strip("-") or "garment"
     output = (
         Path(tempfile.gettempdir())
         / "fitted-garment-inputs"
-        / f"{safe_id}-{template_name}.png"
+        / f"{safe_id}-{template_name}-mirrored.png"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-
-    width, height = 800, 1000
-    mask = Image.new("L", (width, height), 0)
-    mask_draw = ImageDraw.Draw(mask)
-    points = landmarks or _SYNTHETIC_BACK_TEMPLATE_LANDMARKS
-    def xy(name):
-        return (float(points[name][0]), float(points[name][1]))
-
-    def smooth_path(anchors, steps=10):
-        """Sample a Catmull-Rom contour through ordered silhouette landmarks."""
-        result = []
-        for index in range(len(anchors) - 1):
-            p0 = anchors[max(0, index - 1)]
-            p1 = anchors[index]
-            p2 = anchors[index + 1]
-            p3 = anchors[min(len(anchors) - 1, index + 2)]
-            c1 = (p1[0] + (p2[0] - p0[0]) / 6.0,
-                  p1[1] + (p2[1] - p0[1]) / 6.0)
-            c2 = (p2[0] - (p3[0] - p1[0]) / 6.0,
-                  p2[1] - (p3[1] - p1[1]) / 6.0)
-            for sample in range(steps):
-                t = sample / steps
-                u = 1.0 - t
-                x = u**3*p1[0] + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t**3*p2[0]
-                y = u**3*p1[1] + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t**3*p2[1]
-                result.append((round(x), round(y)))
-        result.append((round(anchors[-1][0]), round(anchors[-1][1])))
-        return result
-
-    right_outer = smooth_path([
-        xy("collar_r"), xy("shoulder_r"),
-        xy("sleeve_r_outer_edge_mid"), xy("cuff_r"),
-    ])
-    right_inner = smooth_path([
-        xy("cuff_r_inner"), xy("sleeve_r_inner_edge"), xy("armpit_r"),
-    ])
-    left_inner = smooth_path([
-        xy("armpit_l"), xy("sleeve_l_inner_edge"), xy("cuff_l_inner"),
-    ])
-    left_outer = smooth_path([
-        xy("cuff_l"), xy("sleeve_l_outer_edge_mid"),
-        xy("shoulder_l"), xy("collar_l"),
-    ])
-    neckline = smooth_path([
-        xy("collar_l"), xy("collar_center_outer"), xy("collar_r"),
-    ])
-    silhouette = (
-        neckline
-        + right_outer[1:]
-        + [tuple(map(round, xy("cuff_r_inner")))]
-        + right_inner[1:]
-        + [tuple(map(round, xy("hem_r_corner"))),
-           tuple(map(round, xy("hem_center"))),
-           tuple(map(round, xy("hem_l_corner")))]
-        + left_inner[1:]
-        + [tuple(map(round, xy("cuff_l")))]
-        + left_outer[1:]
-    )
-    mask_draw.polygon(silhouette, fill=255)
-
-    fabric = Image.new("RGBA", (width, height), (190, 192, 194, 255))
-    fabric_draw = ImageDraw.Draw(fabric)
-    for y in range(height):
-        shade = 188 + int(4 * math.sin((y / height) * math.pi))
-        fabric_draw.line(
-            (0, y, width, y),
-            fill=(shade, shade + 1, shade + 2, 255),
-        )
-
-    # Transparency is intentional: the synthetic panel has an exact mask and
-    # must not depend on a learned photographic background-removal model.
-    canvas = Image.new("RGBA", (width, height), (250, 250, 250, 0))
-    canvas.paste(fabric, (0, 0), mask)
-    draw = ImageDraw.Draw(canvas)
-
-    outline = tuple(silhouette + [silhouette[0]])
-    draw.line(outline, fill=(125, 127, 129, 255), width=5, joint="curve")
-
-    # Shallow rear crew-neck opening and collar stitching.
-    neck_left = xy("collar_l")
-    neck_right = xy("collar_r")
-    neck_box = (
-        min(neck_left[0], neck_right[0]),
-        min(xy("collar_center_outer")[1], neck_left[1]) - 12,
-        max(neck_left[0], neck_right[0]),
-        max(neck_left[1], neck_right[1]) + 30,
-    )
-    draw.arc(neck_box, start=0, end=180, fill=(105, 107, 109, 255), width=8)
-    draw.arc((neck_box[0] + 7, neck_box[1] + 7, neck_box[2] - 7, neck_box[3] - 7), start=0, end=180, fill=(218, 219, 220, 255), width=3)
-
-    # Sleeve hems, side seams and lower hem are construction cues, not measured edges.
-    draw.line((*xy("cuff_l"), *xy("cuff_l_inner")), fill=(132, 134, 136, 255), width=5)
-    draw.line((*xy("cuff_r"), *xy("cuff_r_inner")), fill=(132, 134, 136, 255), width=5)
-    draw.line((*xy("armpit_l"), *xy("hem_l_corner")), fill=(145, 147, 149, 255), width=2)
-    draw.line((*xy("armpit_r"), *xy("hem_r_corner")), fill=(145, 147, 149, 255), width=2)
-    draw.line((*xy("hem_l_corner"), *xy("hem_r_corner")), fill=(120, 122, 124, 255), width=5)
-
-    # Preserve the silhouette alpha exactly; decorative stitching must never
-    # create extra mask components outside the garment boundary.
-    canvas.putalpha(mask)
-    canvas.save(output, format="PNG", optimize=True)
-    return output
+    if not cv2.imwrite(str(output), mirrored_bgra):
+        raise OSError(f"Could not save mirrored back proxy: {output}")
+    return output, mapped_landmarks
 
 
 def _normalize_measurement_groups(
@@ -1017,8 +969,11 @@ def normalize_garment_manifest(
                     view_measurements=measurements.get("back_view", {}),
                     shared_measurements=measurements.get("finished_garment", {}),
                 )
-                resolved_image_path = _render_synthetic_back_proxy(
-                    garment_id, template_name, synthetic_landmarks
+                resolved_image_path, synthetic_landmarks = _render_synthetic_back_proxy(
+                    garment_id,
+                    template_name,
+                    synthetic_landmarks,
+                    front_image_path=images["front"]["path"],
                 )
             except ValueError as exc:
                 issues.append(f"images.{view}.path: {exc}")
