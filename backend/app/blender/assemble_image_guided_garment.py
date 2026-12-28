@@ -1279,6 +1279,10 @@ def main() -> None:
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     bm.verts.index_update()
+
+    # Diagnose shared sleeve-cap vertices while the BMesh is still alive.
+    # A sleeve vertex used by both a front and back armhole can only occupy
+    # one 3D position. Record every requested body target before freeing BMesh.
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
 
     garment_mesh = bpy.data.meshes.new("FITTED_ImageGuided_Garment_Mesh")
