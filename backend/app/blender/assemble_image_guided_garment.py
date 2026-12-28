@@ -461,18 +461,19 @@ def _build_projected_panel(
             else averaged_underarm,
             back_count,
         )
-    armhole_edge_names = tuple(
-        edge["name"] for edge in piece_edges if edge.get("role") == "armhole"
-    )
+    # Every named sewing path is a boundary guide. Align only its two
+    # construction-junction endpoints to the authoritative panel outline;
+    # interior samples still pass through the strict 10 mm projection gate.
+    boundary_edge_names = tuple(source_edges)
     endpoint_adjustments: dict[str, list[dict[str, Any]]] = {}
-    if armhole_edge_names:
-        adjusted_armholes, endpoint_adjustments = snap_edge_endpoints_to_outline(
+    if boundary_edge_names:
+        adjusted_edges, endpoint_adjustments = snap_edge_endpoints_to_outline(
             piece["outline"],
-            {name: source_edges[name] for name in armhole_edge_names},
-            edge_names=armhole_edge_names,
+            source_edges,
+            edge_names=boundary_edge_names,
             max_endpoint_distance_mm=12.0,
         )
-        source_edges.update(adjusted_armholes)
+        source_edges.update(adjusted_edges)
 
     projected = project_edges_to_outline(
         piece["outline"],
