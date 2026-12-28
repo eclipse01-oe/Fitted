@@ -65,7 +65,8 @@ class PanelBoundaryProjectionTests(unittest.TestCase):
         projected = project_edges_to_outline(
             self.outline, adjusted, max_distance_mm=10.0
         )
-        self.assertEqual(projected.edge_points["armhole"][1], (50.0, 2.0))
+        self.assertEqual(adjusted["armhole"][1], (50.0, 2.0))
+        self.assertEqual(projected.edge_points["armhole"][1], (50.0, 0.0))
 
     def test_rejects_armhole_endpoint_beyond_local_snap_limit(self):
         with self.assertRaisesRegex(EdgeBoundaryProjectionError, "endpoint snap limit"):
