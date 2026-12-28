@@ -1281,9 +1281,37 @@ def main() -> None:
     bm.verts.index_update()
 
     # Diagnose shared sleeve-cap vertices while the BMesh is still alive.
-    # A sleeve vertex used by both a front and back armhole can only occupy
-    # one 3D position. Record every requested body target before freeing BMesh.
+    # Use stable integer indices and copied coordinates only: BMVert wrappers
+    # become invalid as soon as the BMesh is freed below.
     pin_indices = sorted({vertex.index for vertex in pinned_vertices})
+    shared_armhole_vertex_targets: dict[int, list[dict[str, Any]]] = {}
+    for seam_name, (body_vertices, sleeve_vertices) in aligned_seam_pairs.items():
+        for body_vertex, sleeve_vertex in zip(body_vertices, sleeve_vertices):
+            shared_armhole_vertex_targets.setdefault(sleeve_vertex.index, []).append({
+                "seam": seam_name,
+                "sleeve_vertex_index": int(sleeve_vertex.index),
+                "body_vertex_index": int(body_vertex.index),
+                "target_m": [float(value) for value in body_vertex.co],
+            })
+    shared_armhole_vertex_conflicts = []
+    for targets in shared_armhole_vertex_targets.values():
+        if len(targets) < 2:
+            continue
+        target_vectors = [Vector(item["target_m"]) for item in targets]
+        max_target_spread_mm = max(
+            (a - b).length * 1000.0
+            for index, a in enumerate(target_vectors)
+            for b in target_vectors[index + 1:]
+        )
+        shared_armhole_vertex_conflicts.append({
+            "sleeve_vertex_index": targets[0]["sleeve_vertex_index"],
+            "seam_targets": targets,
+            "max_target_spread_mm": max_target_spread_mm,
+        })
+    print(
+        "SHARED ARMHOLE VERTEX DIAGNOSTIC: "
+        f"{len(shared_armhole_vertex_conflicts)} sleeve vertices have multiple seam targets"
+    )
 
     garment_mesh = bpy.data.meshes.new("FITTED_ImageGuided_Garment_Mesh")
     bm.to_mesh(garment_mesh)
@@ -1420,30 +1448,6 @@ def main() -> None:
 
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
 
-    shared_armhole_vertex_targets: dict[int, list[dict[str, Any]]] = {}
-    for seam_name, (body_vertices, sleeve_vertices) in aligned_seam_pairs.items():
-        for body_vertex, sleeve_vertex in zip(body_vertices, sleeve_vertices):
-            shared_armhole_vertex_targets.setdefault(id(sleeve_vertex), []).append({
-                "seam": seam_name,
-                "sleeve_vertex_index": sleeve_vertex.index,
-                "body_vertex_index": body_vertex.index,
-                "target_m": [float(value) for value in body_vertex.co],
-            })
-    shared_armhole_vertex_conflicts = []
-    for targets in shared_armhole_vertex_targets.values():
-        if len(targets) < 2:
-            continue
-        target_vectors = [Vector(item["target_m"]) for item in targets]
-        max_target_spread_mm = max(
-            (a - b).length * 1000.0
-            for index, a in enumerate(target_vectors)
-            for b in target_vectors[index + 1:]
-        )
-        shared_armhole_vertex_conflicts.append({
-            "sleeve_vertex_index": targets[0]["sleeve_vertex_index"],
-            "seam_targets": targets,
-            "max_target_spread_mm": max_target_spread_mm,
-        })
 
     report = {
         "schema_version": 1,
