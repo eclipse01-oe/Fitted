@@ -1440,7 +1440,11 @@ def equalize_sewing_boundary_samples(
     )
     unique_fractions = []
     for fraction in fractions:
-        if not unique_fractions or fraction - unique_fractions[-1] > 1e-9:
+        # Do not collapse merely-nearby samples from opposite boundaries.
+        # Each original BMesh vertex must have a corresponding sample on the
+        # partner chain; a coarse fraction tolerance can silently discard one
+        # sample on only one side and leave the chains with different counts.
+        if not unique_fractions or fraction - unique_fractions[-1] > 1e-12:
             unique_fractions.append(fraction)
 
     for chain in (chain_a, chain_b):
