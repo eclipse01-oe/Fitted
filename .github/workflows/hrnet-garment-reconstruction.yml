@@ -203,6 +203,68 @@ jobs:
               print("Blender preview is skipped; the 2D geometry still needs correction.")
           PY
 
+      - name: Install Blender runtime libraries
+        if: steps.blender_gate.outputs.eligible == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0
+
+      - name: Install pinned Blender 4.0.2
+        if: steps.blender_gate.outputs.eligible == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/blender"
+          curl --fail --location --retry 3 \
+            https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz \
+            -o "$RUNNER_TEMP/blender.tar.xz"
+          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
+          echo "$RUNNER_TEMP/blender" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/blender:$PATH"
+          blender --version
+
+      - name: Assemble and render static exploratory Blender preview
+        if: steps.blender_gate.outputs.eligible == 'true'
+        working-directory: backend
+        run: |
+          blender --background --python app/blender/assemble_image_guided_garment.py -- \
+            --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
+            --metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
+            --pattern image/test/garment_reconstruction/my-shirt-input-hrnet-landmark-diagnostics.json \
+            --segments models/hmr2/data/smpl_vert_seg.json \
+            --output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.obj \
+            --blend-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.blend \
+            --report-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory-report.json \
+            --render-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.png \
+            --frames 1 --gravity-scale 0 --no-simulate \
+            --exploratory-preview --confirm-pattern-review
+
+      - name: Verify static Blender preview outputs
+        if: steps.blender_gate.outputs.eligible == 'true'
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          output_dir = Path("image/test/garment_reconstruction/blender-preview")
+          expected = {
+              "obj": output_dir / "my-shirt-input-exploratory.obj",
+              "blend": output_dir / "my-shirt-input-exploratory.blend",
+              "render": output_dir / "my-shirt-input-exploratory.png",
+              "report": output_dir / "my-shirt-input-exploratory-report.json",
+          }
+          missing = [name for name, path in expected.items() if not path.is_file() or path.stat().st_size == 0]
+          if missing:
+              raise SystemExit("Blender preview outputs missing or empty: " + ", ".join(missing))
+          report = json.loads(expected["report"].read_text(encoding="utf-8"))
+          assert report.get("assembly_mode") == "exploratory_preview"
+          assert report.get("physical_fit_validated") is False
+          assert report.get("pattern_review_signoff") == "assistant_exploratory_visual_review"
+          assert isinstance(report.get("seam_validation_passed"), bool)
+          print("Verified OBJ, BLEND, PNG and exploratory-only report.")
+          print("Seam validation passed:", report["seam_validation_passed"])
+          print("Maximum seam gap (mm):", max((item["max_gap_mm"] for item in report["seam_gaps_before_simulation"]), default=0.0))
+          PY
+
       - name: Publish compact HRNet seam diagnostics to dev
         if: success()
         run: |
