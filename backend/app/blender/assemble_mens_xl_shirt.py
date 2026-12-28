@@ -1649,7 +1649,7 @@ def configure_garment_render(
     render_mesh.materials.clear()
 
     fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
-    fabric_material.diffuse_color = (0.12, 0.34, 0.56, 1.0)
+    fabric_material.diffuse_color = (0.035, 0.16, 0.34, 1.0)
     fabric_material.use_backface_culling = False
     fabric_material.use_nodes = True
     nodes = fabric_material.node_tree.nodes
@@ -1664,7 +1664,7 @@ def configure_garment_render(
 
     if show_mannequin:
         mannequin_material = bpy.data.materials.new("FITTED_Mannequin_Render_Material")
-        mannequin_material.diffuse_color = (0.66, 0.68, 0.72, 1.0)
+        mannequin_material.diffuse_color = (0.26, 0.29, 0.34, 1.0)
         mannequin_material.use_nodes = True
         mannequin_nodes = mannequin_material.node_tree.nodes
         mannequin_links = mannequin_material.node_tree.links
@@ -1779,7 +1779,7 @@ def configure_garment_render(
         )
 
     light_data = bpy.data.lights.new("FITTED_Garment_Render_Light", type="AREA")
-    light_data.energy = 900.0
+    light_data.energy = 220.0
     light_data.shape = "DISK"
     light_data.size = span * 1.8
     light = bpy.data.objects.new("FITTED_Garment_Render_Light", light_data)
