@@ -1114,14 +1114,14 @@ def _build_sleeve_surface_from_armholes(
             f"{len(shared_cap_ids)} (expected the single shoulder junction)."
         )
 
-    underarm_gap_mm = max(
+    underarm_seam_max_gap_mm = max(
         (front.co - back.co).length * 1000.0
         for front, back in zip(front_underarm, back_underarm)
     )
-    if underarm_gap_mm > 1e-4:
+    if underarm_seam_max_gap_mm > 1e-4:
         raise ValueError(
             f"Sleeve {panel_name} underarm half-surfaces do not meet: "
-            f"{underarm_gap_mm:.4f} mm."
+            f"{underarm_seam_max_gap_mm:.4f} mm."
         )
 
     midpoint_index = sample_count // 2
@@ -1141,7 +1141,7 @@ def _build_sleeve_surface_from_armholes(
         "front_back_radial_separation_deg": radial_separation_deg,
         "shared_shoulder_endpoint_gap_before_alignment_mm": shoulder_gap_mm,
         "shared_underarm_endpoint_gap_before_alignment_mm": underarm_gap_mm,
-        "underarm_seam_max_gap_mm": underarm_gap_mm,
+        "underarm_seam_max_gap_mm": underarm_seam_max_gap_mm,
     }
 
 
