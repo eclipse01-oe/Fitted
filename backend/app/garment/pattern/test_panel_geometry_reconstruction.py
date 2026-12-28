@@ -258,7 +258,15 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
         for side in ("left", "right"):
             sleeve = piece_map[f"{side}_sleeve"]
             edges = sleeve.edge_map
-            # Front and back bodice armholes are separate sewing curves.
+            back_bodice_edges = piece_map["back_bodice"].edge_map
+            # The synthetic back bodice armhole and its sleeve-cap mate must
+            # use the same constrained trace, with opposite sewing direction.
+            self.assertEqual(
+                back_bodice_edges[f"back_{side}_armhole"],
+                tuple(reversed(edges[f"{side}_sleeve_back_cap"])),
+            )
+            # Front and back remain separate pattern-coordinate paths because
+            # the latter is expressed in its registered back-view frame.
             # A synthetic back must not alias the front cap, or Blender maps
             # both armhole seams onto the same sleeve vertices.
             self.assertNotEqual(
