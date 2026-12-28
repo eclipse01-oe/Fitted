@@ -1416,6 +1416,31 @@ def main() -> None:
 
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
 
+    shared_armhole_vertex_targets: dict[int, list[dict[str, Any]]] = {}
+    for seam_name, (body_vertices, sleeve_vertices) in aligned_seam_pairs.items():
+        for body_vertex, sleeve_vertex in zip(body_vertices, sleeve_vertices):
+            shared_armhole_vertex_targets.setdefault(id(sleeve_vertex), []).append({
+                "seam": seam_name,
+                "sleeve_vertex_index": sleeve_vertex.index,
+                "body_vertex_index": body_vertex.index,
+                "target_m": [float(value) for value in body_vertex.co],
+            })
+    shared_armhole_vertex_conflicts = []
+    for targets in shared_armhole_vertex_targets.values():
+        if len(targets) < 2:
+            continue
+        target_vectors = [Vector(item["target_m"]) for item in targets]
+        max_target_spread_mm = max(
+            (a - b).length * 1000.0
+            for index, a in enumerate(target_vectors)
+            for b in target_vectors[index + 1:]
+        )
+        shared_armhole_vertex_conflicts.append({
+            "sleeve_vertex_index": targets[0]["sleeve_vertex_index"],
+            "seam_targets": targets,
+            "max_target_spread_mm": max_target_spread_mm,
+        })
+
     report = {
         "schema_version": 1,
         "profile_name": pattern["profile_name"],
@@ -1448,6 +1473,7 @@ def main() -> None:
         "arm_mapping": arm_mapping_report,
         "sewing_seam_lengths": seam_checks,
         "seam_gaps_before_simulation": seam_gap_report,
+        "shared_armhole_vertex_conflicts": shared_armhole_vertex_conflicts,
         "seam_topology_before_simulation": topology_before_simulation,
         "seam_topology_after_assembly": topology_after_assembly,
         "simulation": {
