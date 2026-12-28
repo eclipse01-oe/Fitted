@@ -210,6 +210,10 @@ def _manifest_feature_paths(normalized) -> dict[str, tuple[ObservedFeaturePath, 
     result: dict[str, tuple[ObservedFeaturePath, ...]] = {}
     for view in ("front", "back"):
         paths = normalized.images[view].get("feature_paths", [])
+        if view == "back" and normalized.images[view].get("source_type") == "synthetic_estimated":
+            # Replace template-derived seam curves with traces from the actual
+            # mirrored garment pixels after HRNet detects this back proxy.
+            paths = [item for item in paths if item.get("source") != "synthetic_estimate"]
         if paths:
             result[view] = tuple(
                 ObservedFeaturePath(
@@ -349,56 +353,48 @@ def _unresolved_seam_pairs(
 
     return unresolved_pairs, unresolved_edges
 
-def _auto_trace_front_armholes(
+def _auto_trace_armholes(
+    view: str,
     garment,
     reconstruction,
     feature_paths: dict[str, tuple[ObservedFeaturePath, ...]],
     debug_output_dir: Path | None,
 ) -> list[dict[str, Any]]:
-    """Trace visible front armhole seams and retain their evidence and scores."""
-    panel = garment.panels["front"]
-    image_input = garment.source_images.front.image
+    """Trace armhole ridges in one view, preserving synthetic-back provenance."""
+    if view not in ("front", "back"):
+        raise ValueError("Armhole tracing view must be front or back.")
+    panel = garment.panels[view]
+    image_input = garment.source_images.front.image if view == "front" else garment.source_images.back.image
     source = cv2.imread(str(image_input), cv2.IMREAD_COLOR)
     if source is None:
-        raise ValueError(f"Could not read front source image for seam tracing: {image_path}")
+        raise ValueError(f"Could not read {view} source image for seam tracing: {image_input}")
 
     processed_height, processed_width = panel.boundary.processed_shape
     if source.shape[:2] != (processed_height, processed_width):
-        source = cv2.resize(
-            source,
-            (processed_width, processed_height),
-            interpolation=cv2.INTER_AREA,
-        )
+        source = cv2.resize(source, (processed_width, processed_height), interpolation=cv2.INTER_AREA)
 
     image_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
     mask = np.asarray(panel.boundary.mask)
     if mask.dtype == np.bool_ or (mask.size and float(mask.max()) <= 1.0):
         mask = mask.astype(np.uint8) * 255
 
-    scale_x, scale_y = reconstruction.views["front"].coordinate_scale
-    landmarks = reconstruction.views["front"].landmarks
+    scale_x, scale_y = reconstruction.views[view].coordinate_scale
+    landmarks = reconstruction.views[view].landmarks
     candidates: list[dict[str, Any]] = []
     accepted_paths: list[ObservedFeaturePath] = []
     overlay = source.copy()
+    path_source = "image_trace" if view == "front" else "synthetic_estimate"
 
     for side in ("l", "r"):
         start = landmarks[f"shoulder_{side}"]
         end = landmarks[f"armpit_{side}"]
-        name = f"front_{'left' if side == 'l' else 'right'}_armhole"
-        candidate = trace_dark_ridge_path(
-            image_rgb,
-            mask,
-            name=name,
-            start=start,
-            end=end,
-        )
-        original_points = tuple(
-            (point[0] * scale_x, point[1] * scale_y)
-            for point in candidate.points
-        )
+        side_name = "left" if side == "l" else "right"
+        name = f"{view}_{side_name}_armhole"
+        candidate = trace_dark_ridge_path(image_rgb, mask, name=name, start=start, end=end)
+        original_points = tuple((point[0] * scale_x, point[1] * scale_y) for point in candidate.points)
         candidate_document = {
             "name": candidate.name,
-            "source": "image_trace",
+            "source": path_source,
             "method": candidate.method,
             "confidence": candidate.confidence,
             "confidence_semantics": "heuristic quality score; not a calibrated probability",
@@ -411,46 +407,28 @@ def _auto_trace_front_armholes(
             "points_original_image_px": [list(point) for point in original_points],
         }
         candidates.append(candidate_document)
-
         points = np.rint(np.asarray(candidate.points)).astype(np.int32)
         colour = (0, 0, 255) if candidate.accepted else (0, 165, 255)
         cv2.polylines(overlay, [points], False, colour, 3, cv2.LINE_AA)
         cv2.circle(overlay, tuple(points[0]), 6, (255, 0, 0), -1)
         cv2.circle(overlay, tuple(points[-1]), 6, (0, 255, 0), -1)
-        cv2.putText(
-            overlay,
-            f"{name}: {candidate.confidence:.2f} {'accepted' if candidate.accepted else 'review'}",
-            (max(5, int(start[0]) - 80), max(20, int(start[1]) - 12)),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.48,
-            colour,
-            1,
-            cv2.LINE_AA,
-        )
-
+        cv2.putText(overlay, f"{name}: {candidate.confidence:.2f} {'accepted' if candidate.accepted else 'review'}",
+                    (max(5, int(start[0]) - 80), max(20, int(start[1]) - 12)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, colour, 1, cv2.LINE_AA)
         if candidate.accepted:
             accepted_paths.append(ObservedFeaturePath(
-                name=candidate.name,
-                points=original_points,
-                source="image_trace",
+                name=candidate.name, points=original_points, source=path_source,
                 confidence=candidate.confidence,
+                assumption=("Traced on a horizontally mirrored front cutout; not observed on the physical back." if view == "back" else None),
             ))
 
     if accepted_paths:
-        feature_paths["front"] = (
-            *feature_paths.get("front", ()),
-            *accepted_paths,
-        )
-
+        feature_paths[view] = (*feature_paths.get(view, ()), *accepted_paths)
     if debug_output_dir is not None:
         debug_output_dir.mkdir(parents=True, exist_ok=True)
-        cv2.imwrite(
-            str(debug_output_dir / "auto-traced-front-seams.png"),
-            overlay,
-        )
-
+        filename = "auto-traced-front-seams.png" if view == "front" else "auto-traced-back-seams.png"
+        cv2.imwrite(str(debug_output_dir / filename), overlay)
     return candidates
-
 
 def main() -> None:
     args = parse_args()
@@ -474,9 +452,9 @@ def main() -> None:
             view: data["source_type"]
             for view, data in normalized_input.images.items()
         }
-        synthetic_back_landmarks = normalized_input.images["back"].get(
-            "semantic_landmarks"
-        )
+        # The mirrored back proxy carries its exact alpha mask. Run HRNet on
+        # that view rather than substituting the old bounding-box template anchors.
+        synthetic_back_landmarks = None
         profile_name = normalized_input.profile_name
     else:
         missing = [
@@ -526,17 +504,17 @@ def main() -> None:
         back_image=back_path,
         profile_name=profile_name,
         synthetic_back_landmarks=synthetic_back_landmarks,
+        presegmented_back=(source_types_by_view is not None and source_types_by_view.get("back") == "synthetic_estimated"),
     )
     reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
         garment,
         feature_paths_by_view=feature_paths,
     )
-    auto_traced_feature_paths = _auto_trace_front_armholes(
-        garment,
-        reconstruction,
-        feature_paths,
-        args.debug_output_dir,
-    )
+    auto_traced_feature_paths = []
+    for view in ("front", "back"):
+        auto_traced_feature_paths.extend(_auto_trace_armholes(
+            view, garment, reconstruction, feature_paths, args.debug_output_dir
+        ))
     if any(item["accepted"] for item in auto_traced_feature_paths):
         reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
             garment,
