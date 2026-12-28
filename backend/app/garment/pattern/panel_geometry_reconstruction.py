@@ -439,7 +439,6 @@ class PatternPanelGeometryReconstructor:
             front,
             back,
             calibration=calibration,
-            synthetic_back=synthetic_back,
         )
 
         edge_names = {
@@ -472,33 +471,14 @@ class PatternPanelGeometryReconstructor:
         back_paths["back_underarm"] = tuple(reversed(back_paths["back_underarm"]))
 
         if synthetic_back:
-            # The mirrored back's left/right sleeves come from opposite sides
-            # of the front image. Reflect the opposite front cap into this
-            # sleeve's local frame so the two sewing arcs do not collapse onto
-            # the same BMesh vertices after registration.
-            opposite_piece = "right_sleeve" if side == "l" else "left_sleeve"
-            opposite_cap = self._edge_points(
-                f"{opposite_piece}_front_cap", resolved_edges
-            )
-            center_x = 0.5 * (
-                front.geometry_landmarks["shoulder_l"][0]
-                + front.geometry_landmarks["shoulder_r"][0]
-                + front.geometry_landmarks["armpit_l"][0]
-                + front.geometry_landmarks["armpit_r"][0]
-            )
-            mirrored_cap = tuple(
-                (2.0 * center_x - point[0], point[1])
-                for point in opposite_cap
-            )
-            mirrored_cap = _orient_path_like(
-                front_paths["front_cap"], mirrored_cap
-            )
-            back_paths["back_cap"] = (
-                front_paths["front_cap"][0],
-                *mirrored_cap[1:-1],
-                front_paths["front_cap"][-1],
-            )
-            # The other perimeter paths are shared by this symmetric proxy.
+            # The synthetic back is already derived in its own normalized
+            # back-view frame. Keep its cap observation distinct: the front
+            # and back bodice armholes are different sewing curves and must
+            # not collapse onto one sleeve boundary. The cap is registered
+            # below before it contributes to the closed sleeve outline.
+            # The remaining perimeter edges describe the same physical cuff
+            # and underarm boundaries in this proxy, so retain the shared
+            # front-derived paths for those edges.
             back_paths["back_outline"] = front_paths["front_outline"]
             back_paths["back_cuff"] = front_paths["front_cuff"]
             back_paths["back_underarm"] = front_paths["front_underarm"]
@@ -518,12 +498,6 @@ class PatternPanelGeometryReconstructor:
             )
             for name in landmark_names
         }
-        if synthetic_back:
-            # The mirrored cap is endpoint-anchored to the front panel so it
-            # remains connected to the inherited outline/cuff/underarm paths.
-            for name in (f"armpit_{side}", f"shoulder_{side}"):
-                point = front.geometry_landmarks[name]
-                aligned_landmarks[name] = (point, point)
 
         back_cap_for_outline = _orient_path_like(
             front_paths["front_cap"],
@@ -577,10 +551,14 @@ class PatternPanelGeometryReconstructor:
         # self-intersection. The independently observed front/back sewing
         # edges below are never replaced by this outline-only choice.
         if synthetic_back:
-            # Use the midpoint of the two distinct cap estimates for the closed
-            # outline. Both source-view sewing paths remain independently named
-            # and are projected to this validated boundary below.
-            cap_candidates = (cap, front_paths["front_cap"], back_cap_for_outline)
+            # A synthetic back is a registered proxy, not a second observation
+            # of the physical sleeve cap. Its shoulder/armpit anchors can differ
+            # from the front image's actual cap-to-outline junctions. Use the
+            # front-observed cap unchanged for the closed preview outline so
+            # its endpoints remain coincident with the front outer-edge path.
+            # Keep the registered back cap in named_edges below as a distinct,
+            # explicitly synthetic sewing estimate.
+            cap_candidates = (front_paths["front_cap"],)
         else:
             cap_candidates = (
                 cap,
@@ -692,12 +670,7 @@ class PatternPanelGeometryReconstructor:
             if resolved_edges[name].status == "provisional"
         )
         edge_sources = tuple(
-            (
-                name,
-                "synthetic_mirrored_opposite_front_side"
-                if synthetic_back and name == edge_names["back_cap"]
-                else resolved_edges[name].geometry_source,
-            )
+            (name, resolved_edges[name].geometry_source)
             for name in piece_edge_names
         )
         return PatternPieceGeometry(
@@ -720,7 +693,6 @@ class PatternPanelGeometryReconstructor:
         back: GarmentViewReconstruction,
         *,
         calibration: CoordinateCalibrationReport | None = None,
-        synthetic_back: bool = False,
     ) -> tuple[np.ndarray, SleeveAlignmentDiagnostics]:
         """Register the back view with a rigid transform, never scale or shear it.
 
@@ -729,17 +701,7 @@ class PatternPanelGeometryReconstructor:
         the shared frame. The returned matrix maps back-image pixels into
         front-image pixels so the sleeve outline remains in one coordinate space.
         """
-        # A mirrored back is a proxy, not an independent observation of the
-        # same armpit point. Excluding that junction from rigid registration
-        # preserves the back cap's own underarm endpoint instead of forcing
-        # its entire curve onto the front cap.
         names = (
-            f"shoulder_{side}",
-            f"sleeve_{side}_outer_edge_mid",
-            f"sleeve_{side}_inner_edge",
-            f"cuff_{side}",
-            f"cuff_{side}_inner",
-        ) if synthetic_back else (
             f"shoulder_{side}",
             f"armpit_{side}",
             f"sleeve_{side}_outer_edge_mid",
@@ -769,7 +731,7 @@ class PatternPanelGeometryReconstructor:
                 f"Cannot align the {side} sleeve views: landmark coordinates must be finite."
             )
 
-        method = "five_point_rigid_pixels" if synthetic_back else "six_point_rigid_pixels"
+        method = "six_point_rigid_pixels"
         fit_space = "front_image_pixels"
         source_fit = source_pixels
         target_fit = target_pixels
@@ -803,7 +765,7 @@ class PatternPanelGeometryReconstructor:
 
             source_fit = source_pixels @ back_matrix_array.T
             target_fit = target_pixels @ front_matrix_array.T
-            method = "five_point_rigid_per_view_mm" if synthetic_back else "six_point_rigid_per_view_mm"
+            method = "six_point_rigid_per_view_mm"
             fit_space = "per_view_mm_from_references"
             transform_back_to_front = (
                 back_matrix_array,
