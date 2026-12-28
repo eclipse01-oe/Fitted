@@ -1404,7 +1404,7 @@ def align_body_seams(
     edge_a: list[bmesh.types.BMVert],
     edge_b: list[bmesh.types.BMVert],
     seam_kind: str,
-) -> list[bmesh.types.BMVert]:
+) -> tuple[list[bmesh.types.BMVert], list[bmesh.types.BMVert]]:
     # Orient first, then add actual boundary vertices to the lower-density
     # chain. The resulting correspondence is topological, not a loose
     # nearest-neighbour pairing.
@@ -1421,7 +1421,7 @@ def align_body_seams(
         point = (a.co + b.co) * 0.5
         a.co = point
         b.co = point
-    return edge_b_aligned
+    return edge_a_aligned, edge_b_aligned
 
 
 def assign_sleeve_cap(
