@@ -391,29 +391,8 @@ def _auto_trace_armholes(
         side_name = "left" if side == "l" else "right"
         name = f"{view}_{side_name}_armhole"
         candidate = trace_dark_ridge_path(image_rgb, mask, name=name, start=start, end=end)
-        traced_points = [tuple(map(float, point)) for point in candidate.points]
-        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-        if not contours:
-            raise ValueError(f"No silhouette contour is available to anchor {name}.")
-        silhouette_points = np.vstack([contour.reshape(-1, 2) for contour in contours]).astype(np.float64)
-        endpoint_snap_distances: list[float] = []
-        endpoint_valid = True
-        # Landmark quality already permits a 16 px contour-localization band.
-        # Use that same evidence band to put the seam endpoints on the actual
-        # cutout boundary; keep the stricter 10 mm Blender projection gate.
-        for endpoint_index in (0, -1):
-            endpoint = np.asarray(traced_points[endpoint_index], dtype=np.float64)
-            squared_distances = np.sum((silhouette_points - endpoint) ** 2, axis=1)
-            nearest_index = int(np.argmin(squared_distances))
-            nearest = silhouette_points[nearest_index]
-            distance_px = float(np.sqrt(squared_distances[nearest_index]))
-            endpoint_snap_distances.append(distance_px)
-            if distance_px <= 16.0:
-                traced_points[endpoint_index] = (float(nearest[0]), float(nearest[1]))
-            else:
-                endpoint_valid = False
-        accepted = bool(candidate.accepted and endpoint_valid)
-        original_points = tuple((point[0] * scale_x, point[1] * scale_y) for point in traced_points)
+        accepted = bool(candidate.accepted)
+        original_points = tuple((point[0] * scale_x, point[1] * scale_y) for point in candidate.points)
         candidate_document = {
             "name": candidate.name,
             "source": path_source,
@@ -425,17 +404,11 @@ def _auto_trace_armholes(
             "ridge_continuity": candidate.ridge_continuity,
             "offset_std_px": candidate.offset_std_px,
             "mask_coverage": candidate.mask_coverage,
-            "endpoint_boundary_snap": {
-                "method": "nearest_outer_silhouette_pixel",
-                "start_distance_px": endpoint_snap_distances[0],
-                "end_distance_px": endpoint_snap_distances[1],
-                "maximum_allowed_px": 16.0,
-            },
-            "points_processed_image_px": [list(point) for point in traced_points],
+            "points_processed_image_px": [list(point) for point in candidate.points],
             "points_original_image_px": [list(point) for point in original_points],
         }
         candidates.append(candidate_document)
-        points = np.rint(np.asarray(traced_points)).astype(np.int32)
+        points = np.rint(np.asarray(candidate.points)).astype(np.int32)
         colour = (0, 0, 255) if accepted else (0, 165, 255)
         cv2.polylines(overlay, [points], False, colour, 3, cv2.LINE_AA)
         cv2.circle(overlay, tuple(points[0]), 6, (255, 0, 0), -1)
