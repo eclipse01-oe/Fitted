@@ -123,6 +123,59 @@ def _project_to_outline(
     return best
 
 
+def snap_edge_endpoints_to_outline(
+    outline_values: Sequence[Sequence[float]],
+    edge_values: Mapping[str, Sequence[Sequence[float]]],
+    *,
+    edge_names: Sequence[str],
+    max_endpoint_distance_mm: float = 12.0,
+) -> tuple[dict[str, tuple[Point2D, ...]], dict[str, list[dict[str, object]]]]:
+    """Align named seam endpoints to the authoritative outline.
+
+    Only explicitly selected edge endpoints are adjusted. Interior samples are
+    untouched and remain subject to the normal, stricter projection tolerance.
+    The small endpoint allowance handles junction localization differences
+    between independent HRNet/trace and panel-outline construction.
+    """
+    if not isfinite(max_endpoint_distance_mm) or max_endpoint_distance_mm <= 0:
+        raise ValueError("max_endpoint_distance_mm must be a positive finite number.")
+    outline = _clean_outline(outline_values)
+    cumulative, _ = _outline_lengths(outline)
+    adjusted = {
+        name: tuple(_point(point, f"edge '{name}' point {index}") for index, point in enumerate(path))
+        for name, path in edge_values.items()
+    }
+    diagnostics: dict[str, list[dict[str, object]]] = {}
+    for name in edge_names:
+        if name not in adjusted:
+            raise EdgeBoundaryProjectionError(f"Cannot snap missing edge '{name}'.")
+        points = list(adjusted[name])
+        if len(points) < 2:
+            raise EdgeBoundaryProjectionError(f"Edge '{name}' requires at least two samples.")
+        snaps: list[dict[str, object]] = []
+        for endpoint_name, endpoint_index in (("start", 0), ("end", -1)):
+            source = points[endpoint_index]
+            projection = _project_to_outline(source, outline, cumulative)
+            if projection.distance > max_endpoint_distance_mm:
+                raise EdgeBoundaryProjectionError(
+                    f"Edge '{name}' {endpoint_name} endpoint is "
+                    f"{projection.distance:.2f} mm from its panel outline "
+                    f"(endpoint snap limit {max_endpoint_distance_mm:.2f} mm)."
+                )
+            if projection.distance > 1e-7:
+                points[endpoint_index] = projection.point
+                snaps.append({
+                    "endpoint": endpoint_name,
+                    "distance_mm": projection.distance,
+                    "source_point_mm": list(source),
+                    "snapped_point_mm": list(projection.point),
+                })
+        adjusted[name] = tuple(points)
+        if snaps:
+            diagnostics[name] = snaps
+    return adjusted, diagnostics
+
+
 def _signed_arc_delta(previous: float, current: float, perimeter: float) -> float:
     return (current - previous + perimeter / 2.0) % perimeter - perimeter / 2.0
 
@@ -252,4 +305,5 @@ __all__ = [
     "EdgeProjectionDiagnostic",
     "ProjectedPanelBoundary",
     "project_edges_to_outline",
+    "snap_edge_endpoints_to_outline",
 ]
