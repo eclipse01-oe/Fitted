@@ -591,9 +591,36 @@ class PatternPanelGeometryReconstructor:
                     "area_px2": _polygon_area(candidate_boundary),
                     "intersections": _polygon_intersection_diagnostics(candidate_boundary)[:8],
                 })
+            component_diagnostics = {
+                "landmarks": {
+                    name: [list(front_point), list(back_point)]
+                    for name, (front_point, back_point) in aligned_landmarks.items()
+                },
+                "outline_edge": {
+                    "start": list(outline_edge[0]),
+                    "end": list(outline_edge[-1]),
+                    "first_samples": [list(point) for point in outline_edge[:4]],
+                    "last_samples": [list(point) for point in outline_edge[-4:]],
+                },
+                "cuff": {
+                    "start": list(cuff[0]),
+                    "end": list(cuff[-1]),
+                    "first_samples": [list(point) for point in cuff[:4]],
+                    "last_samples": [list(point) for point in cuff[-4:]],
+                },
+                "underarm": {
+                    "start": list(underarm[0]),
+                    "end": list(underarm[-1]),
+                    "first_samples": [list(point) for point in underarm[:4]],
+                    "last_samples": [list(point) for point in underarm[-4:]],
+                },
+                "front_outline_source": front_paths["front_outline"][:2] + front_paths["front_outline"][-2:],
+                "front_cuff_source": front_paths["front_cuff"][:2] + front_paths["front_cuff"][-2:],
+            }
             raise ValueError(
                 f"Cannot form a simple sleeve outline for '{piece_name}'. "
-                f"Boundary intersection diagnostics: {candidate_diagnostics}"
+                f"Boundary intersection diagnostics: {candidate_diagnostics}; "
+                f"component diagnostics: {component_diagnostics}"
             )
         # Named edges are the independently reconstructed source-view paths.
         # Averaging is permitted only for the closed preview/cutting outline
