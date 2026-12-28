@@ -940,22 +940,27 @@ def _join_paths(
     piece_name: str,
 ) -> tuple[Point2D, ...]:
     joined: list[Point2D] = []
-    for path in paths:
+    previous_path_index = -1
+    for path_index, path in enumerate(paths):
         if len(path) < 2:
             raise ValueError(f"Pattern piece '{piece_name}' contains an incomplete edge.")
         if joined:
+            previous_endpoint = joined[-1]
+            next_endpoint = path[0]
             gap = hypot(
-                joined[-1][0] - path[0][0],
-                joined[-1][1] - path[0][1],
+                previous_endpoint[0] - next_endpoint[0],
+                previous_endpoint[1] - next_endpoint[1],
             )
             if gap > maximum_gap:
                 raise ValueError(
                     f"Pattern piece '{piece_name}' has a {gap:.1f}px gap "
-                    "between adjacent boundary edges."
+                    f"between boundary path {previous_path_index} and {path_index}; "
+                    f"endpoints {previous_endpoint} -> {next_endpoint}."
                 )
             joined.extend(path[1:])
         else:
             joined.extend(path)
+        previous_path_index = path_index
 
     closing_gap = hypot(
         joined[-1][0] - joined[0][0],
