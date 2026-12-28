@@ -550,23 +550,33 @@ class PatternPanelGeometryReconstructor:
         # back to either registered source cap rather than accepting a
         # self-intersection. The independently observed front/back sewing
         # edges below are never replaced by this outline-only choice.
-        cap_candidates = (
-            cap,
-            _average_paths(
-                front_paths["front_cap"],
-                front_paths["front_cap"],
-                self._SLEEVE_EDGE_SAMPLES,
-                _midpoint(*aligned_landmarks[f"armpit_{side}"]),
-                _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
-            ),
-            _average_paths(
-                back_cap_for_outline,
-                back_cap_for_outline,
-                self._SLEEVE_EDGE_SAMPLES,
-                _midpoint(*aligned_landmarks[f"armpit_{side}"]),
-                _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
-            ),
-        )
+        if synthetic_back:
+            # A synthetic back is a registered proxy, not a second observation
+            # of the physical sleeve cap. Its shoulder/armpit anchors can differ
+            # from the front image's actual cap-to-outline junctions. Use the
+            # front-observed cap unchanged for the closed preview outline so
+            # its endpoints remain coincident with the front outer-edge path.
+            # Keep the registered back cap in named_edges below as a distinct,
+            # explicitly synthetic sewing estimate.
+            cap_candidates = (front_paths["front_cap"],)
+        else:
+            cap_candidates = (
+                cap,
+                _average_paths(
+                    front_paths["front_cap"],
+                    front_paths["front_cap"],
+                    self._SLEEVE_EDGE_SAMPLES,
+                    _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+                    _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+                ),
+                _average_paths(
+                    back_cap_for_outline,
+                    back_cap_for_outline,
+                    self._SLEEVE_EDGE_SAMPLES,
+                    _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+                    _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+                ),
+            )
         boundary = None
         for cap_candidate in cap_candidates:
             candidate_boundary = _join_paths(
