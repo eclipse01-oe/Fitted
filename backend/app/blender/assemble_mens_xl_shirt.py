@@ -1777,7 +1777,8 @@ def configure_garment_render(
 
     # Workbench renders reliably in headless Blender without depending on
     # EGL/GPU initialization. The same engine is already used by FITTED's
-    # successful 2D pattern-layout render.    scene.render.engine = "BLENDER_WORKBENCH"
+    # successful 2D pattern-layout render.
+    scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
     scene.display.shading.color_type = "MATERIAL"
     scene.display.shading.background_type = "WORLD"
