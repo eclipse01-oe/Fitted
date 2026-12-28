@@ -1827,9 +1827,23 @@ def main() -> None:
                 f"{stored_gap_mm:.3f} mm; samples={len(vertices_a)}"
             )
         else:
-            vertices_a = _edge_vertices(panels, seam["edge_a"])
-            vertices_b = _edge_vertices(panels, seam["edge_b"])
-            aligned_b = orient_edge_pair(vertices_a, vertices_b)
+            ref_a, ref_b = seam["edge_a"], seam["edge_b"]
+            vertices_a = _edge_vertices(panels, ref_a)
+            vertices_b = _edge_vertices(panels, ref_b)
+            vertices_b = _orient_unequal_edge_pair(vertices_a, vertices_b)
+            vertices_a, aligned_b = equalize_sewing_boundary_samples(
+                vertices_a,
+                vertices_b,
+            )
+            # Persist the subdivided chains: later seam checks and topology
+            # operations must use the same real BMesh boundary vertices.
+            panels[ref_a["piece"]]["edge_verts"][ref_a["name"]] = vertices_a
+            panels[ref_b["piece"]]["edge_verts"][ref_b["name"]] = aligned_b
+            aligned_seam_pairs[seam["name"]] = (vertices_a, aligned_b)
+            print(
+                f"ALIGNED SEWING BOUNDARY {seam['name']}: "
+                f"{len(vertices_a)} matched samples"
+            )
         gaps = [
             (a.co - b.co).length
             for a, b in zip(vertices_a, aligned_b)
@@ -1860,8 +1874,6 @@ def main() -> None:
                 f"EXPLORATORY PREVIEW ONLY: {seam['name']} remains open "
                 f"({max_gap * 1000.0:.3f} mm); skipping cloth simulation and weld."
             )
-        if seam["name"] not in aligned_seam_pairs:
-            aligned_b = orient_edge_pair(vertices_a, vertices_b)
         sewing_vertex_pairs.extend(
             (vertex_a.index, vertex_b.index)
             for vertex_a, vertex_b in zip(vertices_a, aligned_b)
