@@ -14,6 +14,7 @@ from app.garment.pattern.panel_geometry_reconstruction import (
     PatternGeometryIncompleteError,
     _polygon_self_intersects,
     _simplify_polyline,
+    _transform_path,
 )
 from app.garment.pattern.reconstruction_types import (
     GarmentReconstruction,
@@ -261,8 +262,18 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
             back_bodice_edges = piece_map["back_bodice"].edge_map
             # The synthetic back bodice armhole and its sleeve-cap mate must
             # use the same constrained trace, with opposite sewing direction.
-            self.assertEqual(
+            side_code = "l" if side == "left" else "r"
+            back_to_front, _ = PatternPanelGeometryReconstructor._fit_back_to_front(
+                side_code,
+                self.reconstruction.views["front"],
+                self.reconstruction.views["back"],
+            )
+            registered_back_armhole = _transform_path(
                 back_bodice_edges[f"back_{side}_armhole"],
+                back_to_front,
+            )
+            self.assertEqual(
+                registered_back_armhole,
                 tuple(reversed(edges[f"{side}_sleeve_back_cap"])),
             )
             # Front and back remain separate pattern-coordinate paths because
