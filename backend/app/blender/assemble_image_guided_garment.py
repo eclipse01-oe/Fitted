@@ -50,6 +50,8 @@ transform_metadata_vertices = _helpers.transform_metadata_vertices
 import_obj = _helpers.import_obj
 validate_mannequin_mesh = _helpers.validate_mannequin_mesh
 orient_edge_pair = _helpers.orient_edge_pair
+_orient_unequal_edge_pair = _helpers._orient_unequal_edge_pair
+equalize_sewing_boundary_samples = _helpers.equalize_sewing_boundary_samples
 place_shoulder_seam = _helpers.place_shoulder_seam
 align_body_seams = _helpers.align_body_seams
 align_sleeve_underarm_seam = _helpers.align_sleeve_underarm_seam
@@ -1747,10 +1749,18 @@ def main() -> None:
             raise ValueError(f"Armhole seam {seam['name']} does not join a bodice to a sleeve.")
         body_edge = _edge_vertices(panels, body_ref)
         sleeve_edge = _edge_vertices(panels, sleeve_ref)
-        aligned_sleeve = orient_edge_pair(body_edge, sleeve_edge)
-        if len(body_edge) != len(aligned_sleeve):
-            raise ValueError(f"Armhole seam {seam['name']} has inconsistent sample counts.")
-        for body_vertex, sleeve_vertex in zip(body_edge, aligned_sleeve):
+        # Synthetic back and front armholes can have different boundary
+        # tessellation counts. Subdivide the lower-density physical boundary
+        # along its existing BMesh edges, then retain the new chains so every
+        # later sewing stage sees the same topological samples.
+        sleeve_edge = _orient_unequal_edge_pair(body_edge, sleeve_edge)
+        body_edge, sleeve_edge = equalize_sewing_boundary_samples(
+            body_edge,
+            sleeve_edge,
+        )
+        panels[body_ref["piece"]]["edge_verts"][body_ref["name"]] = body_edge
+        panels[sleeve_ref["piece"]]["edge_verts"][sleeve_ref["name"]] = sleeve_edge
+        for body_vertex, sleeve_vertex in zip(body_edge, sleeve_edge):
             sleeve_vertex.co = body_vertex.co.copy()
 
     for seam in seams:
