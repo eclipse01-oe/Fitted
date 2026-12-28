@@ -23,6 +23,7 @@ def boundary_segments(
     min_hole_area: float = 25.0,
     max_width: int | None = 1000,
     segmentation: SegmentationConfig = SegmentationConfig(),
+    presegmented_alpha: bool = False,
     save_cutout_path: str | Path | None = None,
     save_mask_path: str | Path | None = None,
     save_visualization_path: str | Path | None = None,
@@ -64,17 +65,33 @@ def boundary_segments(
     if min_hole_area < 0:
         raise ValueError("min_hole_area cannot be negative.")
 
-    # Decode once to capture the source dimensions. Passing this BGR array
-    # onward avoids decoding paths/bytes a second time.
-    original_bgr = handle_img_types(image)
-    original_height, original_width = original_bgr.shape[:2]
-
-    bgra = process_garment_img(
-        original_bgr,
-        save_path=save_cutout_path,
-        max_width=max_width,
-        segmentation=segmentation,
-    )
+    if presegmented_alpha:
+        if not isinstance(image, (str, Path)):
+            raise TypeError("Pre-segmented alpha input must be a PNG filesystem path.")
+        bgra = cv2.imread(str(Path(image).expanduser().resolve()), cv2.IMREAD_UNCHANGED)
+        if bgra is None or bgra.ndim != 3 or bgra.shape[2] != 4:
+            raise ValueError("Pre-segmented garment input must be a readable four-channel image.")
+        original_height, original_width = bgra.shape[:2]
+        if max_width is not None and original_width > max_width:
+            scale = max_width / original_width
+            processed_height = max(1, round(original_height * scale))
+            bgra = cv2.resize(bgra, (max_width, processed_height), interpolation=cv2.INTER_AREA)
+        if save_cutout_path is not None:
+            destination = Path(save_cutout_path)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if not cv2.imwrite(str(destination), bgra):
+                raise OSError(f"Failed to save pre-segmented garment cutout: {destination}")
+    else:
+        # Decode once to capture the source dimensions. Passing this BGR array
+        # onward avoids decoding paths/bytes a second time.
+        original_bgr = handle_img_types(image)
+        original_height, original_width = original_bgr.shape[:2]
+        bgra = process_garment_img(
+            original_bgr,
+            save_path=save_cutout_path,
+            max_width=max_width,
+            segmentation=segmentation,
+        )
 
     processed_height, processed_width = bgra.shape[:2]
     alpha = bgra[:, :, 3]
