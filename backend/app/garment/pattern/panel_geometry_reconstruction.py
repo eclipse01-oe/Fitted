@@ -326,6 +326,18 @@ class PatternPanelGeometryReconstructor:
                 front_path.points,
                 front_to_back,
             )
+            # Rigid six-anchor registration is a best fit and can leave a
+            # residual at the armhole junctions. A synthetic back has no
+            # independent evidence to preserve that residual, so smoothly
+            # close the curve onto its declared shoulder/armpit anchors.
+            back_landmarks = back.geometry_landmarks
+            constrained_points = _fit_path_endpoints(
+                constrained_points,
+                (
+                    back_landmarks[f"shoulder_{side}"],
+                    back_landmarks[f"armpit_{side}"],
+                ),
+            )
             back_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
             back_paths[back_name] = ObservedFeaturePath(
                 name=back_name,
@@ -961,6 +973,29 @@ def _invert_row_affine_transform(transform: np.ndarray) -> np.ndarray:
     inverse = np.linalg.inv(matrix)
     return inverse[:, :2]
 
+
+def _fit_path_endpoints(
+    points: tuple[Point2D, ...],
+    endpoints: tuple[Point2D, Point2D],
+) -> tuple[Point2D, ...]:
+    """Smoothly fit a synthetic curve onto its declared endpoint anchors."""
+    values = np.asarray(points, dtype=np.float64)
+    if len(values) < 2:
+        raise ValueError("Endpoint fitting requires at least two path points.")
+    lengths = np.linalg.norm(np.diff(values, axis=0), axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(lengths)))
+    total = float(cumulative[-1])
+    if total <= 1e-12:
+        raise ValueError("Endpoint fitting requires a non-degenerate path.")
+    t = cumulative / total
+    start_weight = (1.0 - t) ** 2 * (1.0 + 2.0 * t)
+    end_weight = t ** 2 * (3.0 - 2.0 * t)
+    start_delta = np.asarray(endpoints[0], dtype=np.float64) - values[0]
+    end_delta = np.asarray(endpoints[1], dtype=np.float64) - values[-1]
+    fitted = values + start_weight[:, None] * start_delta + end_weight[:, None] * end_delta
+    fitted[0] = endpoints[0]
+    fitted[-1] = endpoints[1]
+    return tuple((float(x), float(y)) for x, y in fitted)
 
 def _transform_path(
     points: tuple[Point2D, ...],
