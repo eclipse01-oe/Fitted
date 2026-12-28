@@ -6,6 +6,7 @@ import unittest
 from app.garment.pattern.panel_boundary_projection import (
     EdgeBoundaryProjectionError,
     project_edges_to_outline,
+    snap_edge_endpoints_to_outline,
 )
 
 
@@ -49,6 +50,31 @@ class PanelBoundaryProjectionTests(unittest.TestCase):
         self.assertEqual(projected.edge_points["bottom_reversed"][0], (10.0, 100.0))
         self.assertEqual(projected.edge_points["bottom_reversed"][-1], (90.0, 100.0))
         self.assertEqual(projected.diagnostics["bottom_reversed"].direction, "reverse")
+
+    def test_snaps_only_named_edge_endpoints_before_strict_projection(self):
+        adjusted, diagnostics = snap_edge_endpoints_to_outline(
+            self.outline,
+            {"armhole": ((20.0, 10.0), (50.0, 2.0), (80.0, 10.0))},
+            edge_names=("armhole",),
+            max_endpoint_distance_mm=12.0,
+        )
+        self.assertEqual(adjusted["armhole"][0], (20.0, 0.0))
+        self.assertEqual(adjusted["armhole"][1], (50.0, 2.0))
+        self.assertEqual(adjusted["armhole"][-1], (80.0, 0.0))
+        self.assertAlmostEqual(diagnostics["armhole"][0]["distance_mm"], 10.0)
+        projected = project_edges_to_outline(
+            self.outline, adjusted, max_distance_mm=10.0
+        )
+        self.assertEqual(projected.edge_points["armhole"][1], (50.0, 2.0))
+
+    def test_rejects_armhole_endpoint_beyond_local_snap_limit(self):
+        with self.assertRaisesRegex(EdgeBoundaryProjectionError, "endpoint snap limit"):
+            snap_edge_endpoints_to_outline(
+                self.outline,
+                {"armhole": ((20.0, 13.0), (50.0, 2.0), (80.0, 0.0))},
+                edge_names=("armhole",),
+                max_endpoint_distance_mm=12.0,
+            )
 
     def test_rejects_edge_that_is_not_on_its_panel_boundary(self):
         with self.assertRaisesRegex(EdgeBoundaryProjectionError, "away from its panel outline"):
