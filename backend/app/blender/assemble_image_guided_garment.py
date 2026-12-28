@@ -1486,9 +1486,15 @@ def main() -> None:
         "Welded seam vertex pairs:",
         seam_weld_report["welded_pair_count"],
     )
+    max_gap_before_weld_mm = seam_weld_report.get("max_gap_before_weld_mm")
+    if max_gap_before_weld_mm is None:
+        max_gap_before_weld_mm = max(
+            (item["max_gap_mm"] for item in seam_gap_report),
+            default=0.0,
+        )
     print(
-        "Maximum simulated seam gap before welding:",
-        f"{seam_weld_report['max_gap_before_weld_mm']:.3f} mm",
+        "Maximum seam gap before welding:",
+        f"{max_gap_before_weld_mm:.3f} mm",
     )
     print(f"Connected face components: {topology_after_assembly['face_component_count']}")
     print(f"Physical scale: {scale_status}")
