@@ -24,7 +24,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app.garment.pattern.panel_boundary_projection import project_edges_to_outline
+from app.garment.pattern.panel_boundary_projection import (
+    project_edges_to_outline,
+    snap_edge_endpoints_to_outline,
+)
 
 
 def _load_xl_assembly_helpers():
@@ -458,6 +461,19 @@ def _build_projected_panel(
             else averaged_underarm,
             back_count,
         )
+    armhole_edge_names = tuple(
+        edge["name"] for edge in piece_edges if edge.get("role") == "armhole"
+    )
+    endpoint_adjustments: dict[str, list[dict[str, Any]]] = {}
+    if armhole_edge_names:
+        adjusted_armholes, endpoint_adjustments = snap_edge_endpoints_to_outline(
+            piece["outline"],
+            {name: source_edges[name] for name in armhole_edge_names},
+            edge_names=armhole_edge_names,
+            max_endpoint_distance_mm=12.0,
+        )
+        source_edges.update(adjusted_armholes)
+
     projected = project_edges_to_outline(
         piece["outline"],
         source_edges,
@@ -518,6 +534,7 @@ def _build_projected_panel(
         }
         for name, item in projected.diagnostics.items()
     }
+    diagnostics["endpoint_adjustments"] = endpoint_adjustments
     return panel, diagnostics
 
 
