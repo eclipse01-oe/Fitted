@@ -1775,20 +1775,11 @@ def configure_garment_render(
         background.inputs["Color"].default_value = (0.025, 0.035, 0.05, 1.0)
         background.inputs["Strength"].default_value = 0.35
 
-    # Workbench renders reliably in headless Blender without depending on
-    # EGL/GPU initialization. The same engine is already used by FITTED's
-    # successful 2D pattern-layout render.
-    scene.render.engine = "BLENDER_WORKBENCH"
-    scene.display.shading.light = "STUDIO"
-    scene.display.shading.color_type = "MATERIAL"
-    scene.display.shading.background_type = "WORLD"
-    scene.display.shading.show_shadows = True
-    scene.display.shading.show_cavity = True
-    scene.display.shading.cavity_type = "BOTH"
-    scene.display.shading.curvature_ridge_factor = 1.4
-    scene.display.shading.curvature_valley_factor = 1.1
-    scene.display.shading.show_specular_highlight = True
-    scene.display.shading.show_object_outline = False
+    # EEVEE renders the explicit emission material and camera directly in
+    # background mode. The previous Workbench path produced uniform grey PNGs
+    # despite a visible proxy and valid camera-space bounds.
+    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.view_settings.view_transform = "Standard"
     scene.render.use_compositing = False
     scene.render.use_sequencer = False
     scene.render.resolution_x = 1400
