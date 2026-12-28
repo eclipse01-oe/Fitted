@@ -55,6 +55,8 @@ align_body_seams = _helpers.align_body_seams
 align_sleeve_underarm_seam = _helpers.align_sleeve_underarm_seam
 map_sleeve_vertices = _helpers.map_sleeve_vertices
 build_sleeve_cap_profile = _helpers.build_sleeve_cap_profile
+build_arm_centerline_profile = _helpers.build_arm_centerline_profile
+sample_arm_centerline = _helpers.sample_arm_centerline
 interpolate_scalar = _helpers.interpolate_scalar
 connect_sewing_spring = _helpers.connect_sewing_spring
 rebuild_panel_edge_vertices = _helpers.rebuild_panel_edge_vertices
@@ -758,6 +760,391 @@ def _align_sleeve_underarm_preserving_cap(
             vertex_b.co = shared_position
 
 
+def _build_sleeve_surface_from_armholes(
+    *,
+    bm: bmesh.types.BMesh,
+    panel: dict[str, Any],
+    piece: dict[str, Any],
+    pattern: dict[str, Any],
+    front_body_edge: list[bmesh.types.BMVert],
+    back_body_edge: list[bmesh.types.BMVert],
+    xy_layer: Any,
+    panel_layer: Any,
+    joints: dict[str, Vector],
+    physical_vertices: list[Vector],
+    segmentation: dict[str, list[int]],
+) -> dict[str, Any]:
+    """Build a two-half sleeve tube whose cap boundaries follow both bodice armholes.
+
+    The image-derived sleeve silhouette is useful for length and cuff dimensions,
+    but it is not a valid 3D correspondence for both front and back armholes when
+    the synthetic back duplicates the front cap path. Build the sleeve surface
+    from two independent 3D cap curves instead. The halves share the outer-side
+    meridian and retain separate, coincident underarm seam edges.
+    """
+    panel_name = panel["name"]
+    body_side = "right" if panel_name == "left_sleeve" else "left"
+    shoulder = joints[f"{body_side}_shoulder"]
+    elbow = joints[f"{body_side}_elbow"]
+    arm_surface_vertices = [
+        physical_vertices[index]
+        for index in segmentation.get(f"{body_side}Arm", [])
+        if 0 <= index < len(physical_vertices)
+    ]
+    if len(arm_surface_vertices) < 8:
+        raise ValueError(
+            f"Sleeve {panel_name} requires segmented upper-arm vertices; "
+            f"found {len(arm_surface_vertices)}."
+        )
+
+    front_edge = list(front_body_edge)
+    if len(front_edge) < 8 or len(front_edge) != len(back_body_edge):
+        raise ValueError(
+            f"Sleeve {panel_name} requires matching front/back armhole samples; "
+            f"got {len(front_edge)} and {len(back_body_edge)}."
+        )
+    if (front_edge[-1].co - shoulder).length < (front_edge[0].co - shoulder).length:
+        front_edge.reverse()
+    back_edge = orient_edge_pair(front_edge, list(back_body_edge))
+
+    shoulder_gap_mm = (front_edge[0].co - back_edge[0].co).length * 1000.0
+    underarm_gap_mm = (front_edge[-1].co - back_edge[-1].co).length * 1000.0
+    if max(shoulder_gap_mm, underarm_gap_mm) > 12.0:
+        raise ValueError(
+            f"Sleeve {panel_name} front/back armhole junctions do not meet: "
+            f"shoulder={shoulder_gap_mm:.2f} mm, underarm={underarm_gap_mm:.2f} mm."
+        )
+    shoulder_position = (front_edge[0].co + back_edge[0].co) * 0.5
+    underarm_position = (front_edge[-1].co + back_edge[-1].co) * 0.5
+    front_edge[0].co = shoulder_position.copy()
+    back_edge[0].co = shoulder_position.copy()
+    front_edge[-1].co = underarm_position.copy()
+    back_edge[-1].co = underarm_position.copy()
+
+    measurements = pattern.get("garment_input", {}).get("measurements_mm", {})
+    sleeve_measurement = (
+        measurements.get("finished_garment", {}).get("sleeve_length", {})
+        if isinstance(measurements, dict) else {}
+    )
+    sleeve_length_mm = float(sleeve_measurement.get("value_mm", 0.0))
+    if not math.isfinite(sleeve_length_mm) or sleeve_length_mm <= 0:
+        raise ValueError(
+            f"Sleeve {panel_name} requires a positive finished sleeve-length measurement."
+        )
+
+    cuff_edge = next(
+        (
+            edge for edge in piece.get("edges", [])
+            if edge.get("role") == "cuff" and edge.get("name", "").endswith("_front_cuff")
+        ),
+        None,
+    )
+    if cuff_edge is None:
+        raise ValueError(f"Sleeve {panel_name} has no front cuff measurement edge.")
+    cuff_width_mm = polyline_length(cuff_edge["points"])
+    if cuff_width_mm <= 1.0:
+        raise ValueError(f"Sleeve {panel_name} has an invalid cuff width.")
+    cuff_radius = cuff_width_mm / (2.0 * math.pi * 1000.0)
+
+    arm_path = build_arm_centerline_profile(
+        shoulder,
+        elbow,
+        arm_surface_vertices,
+    )
+    arm_path_length = sum(
+        (arm_path[index + 1][1] - arm_path[index][1]).length
+        for index in range(len(arm_path) - 1)
+    )
+    if arm_path_length <= 1e-6:
+        raise ValueError(f"Sleeve {panel_name} has an invalid arm centreline.")
+    sleeve_reach = min(1.0, sleeve_length_mm / 1000.0 / arm_path_length)
+
+    # Estimate the upper-arm radius from the segmented mannequin surface,
+    # rather than inferring it from two coincident 2D cap paths.
+    upper_station = min(0.18, max(0.08, sleeve_reach * 0.18))
+    upper_center, upper_tangent = sample_arm_centerline(arm_path, upper_station)
+    axial_window = max(0.012, arm_path_length * 0.045)
+    upper_radii = []
+    for point in arm_surface_vertices:
+        offset = point - upper_center
+        axial = offset.dot(upper_tangent)
+        if abs(axial) > axial_window:
+            continue
+        radial = offset - upper_tangent * axial
+        if radial.length > 0.01:
+            upper_radii.append(radial.length)
+    if len(upper_radii) < 8:
+        raise ValueError(
+            f"Sleeve {panel_name} could not estimate an upper-arm radius "
+            f"from the segmented mesh ({len(upper_radii)} samples)."
+        )
+    upper_radii.sort()
+    upper_radius = upper_radii[len(upper_radii) // 2]
+    upper_radius = max(upper_radius, cuff_radius * 1.05)
+
+    centre0, tangent0 = sample_arm_centerline(arm_path, 0.0)
+
+    def radial_directions(edge: list[bmesh.types.BMVert]) -> list[Vector]:
+        raw = []
+        for vertex in edge:
+            offset = vertex.co - centre0
+            offset -= tangent0 * offset.dot(tangent0)
+            raw.append(offset)
+        valid = [index for index, vector in enumerate(raw) if vector.length > 1e-6]
+        if not valid:
+            raise ValueError(f"Sleeve {panel_name} has no usable armhole radial directions.")
+        for index, vector in enumerate(raw):
+            if vector.length <= 1e-6:
+                nearest = min(valid, key=lambda candidate: abs(candidate - index))
+                raw[index] = raw[nearest].copy()
+            raw[index].normalize()
+        return raw
+
+    front_radials = radial_directions(front_edge)
+    back_radials = radial_directions(back_edge)
+
+    def shared_direction(first: Vector, second: Vector) -> Vector:
+        result = first + second
+        if result.length <= 1e-6:
+            result = first.copy()
+        result.normalize()
+        return result
+
+    outer_direction = shared_direction(front_radials[0], back_radials[0])
+    underarm_direction = shared_direction(front_radials[-1], back_radials[-1])
+    front_radials[0] = outer_direction.copy()
+    back_radials[0] = outer_direction.copy()
+    front_radials[-1] = underarm_direction.copy()
+    back_radials[-1] = underarm_direction.copy()
+
+    sample_count = len(front_edge)
+    underarm_names = [
+        name for name, role in panel["edge_roles"].items()
+        if role == "underarm_seam"
+    ]
+    station_count = max(
+        12,
+        max((len(panel["edge_verts"].get(name, [])) for name in underarm_names), default=24),
+    )
+    station_count = min(station_count, 48)
+
+    # Remove the provisional silhouette face. The new sleeve is lofted from
+    # the real 3D front/back armhole curves, with a shared outer meridian and
+    # separate underarm seam edges.
+    old_vertices = [
+        vertex for vertex in bm.verts
+        if vertex[panel_layer] == panel["panel_id"]
+    ]
+    if not old_vertices:
+        raise ValueError(f"Sleeve {panel_name} has no provisional panel vertices to replace.")
+    bmesh.ops.delete(bm, geom=old_vertices, context="VERTS")
+
+    front_grid: list[list[bmesh.types.BMVert]] = [
+        [None for _ in range(sample_count)] for _ in range(station_count)
+    ]
+    back_grid: list[list[bmesh.types.BMVert]] = [
+        [None for _ in range(sample_count)] for _ in range(station_count)
+    ]
+
+    def create_vertex(
+        position: Vector,
+        station_index: int,
+        sample_index: int,
+    ) -> bmesh.types.BMVert:
+        vertex = bm.verts.new(position)
+        vertex[panel_layer] = panel["panel_id"]
+        # This is a stable parameter-space coordinate for seam-role checks;
+        # it is no longer used to project the lofted surface onto the 2D panel.
+        vertex[xy_layer] = Vector((float(sample_index), float(station_index), 0.0))
+        return vertex
+
+    for station_index in range(station_count):
+        station = station_index / (station_count - 1)
+        arm_station = station * sleeve_reach
+        centre, tangent = sample_arm_centerline(arm_path, arm_station)
+        radius = upper_radius + (cuff_radius - upper_radius) * station
+
+        for sample_index in range(sample_count):
+            front_top = front_edge[sample_index].co.copy()
+            back_top = back_edge[sample_index].co.copy()
+            if sample_index == 0:
+                front_top = shoulder_position.copy()
+                back_top = shoulder_position.copy()
+            elif sample_index == sample_count - 1:
+                front_top = underarm_position.copy()
+                back_top = underarm_position.copy()
+
+            front_radial = front_radials[sample_index]
+            back_radial = back_radials[sample_index]
+            front_radial = front_radial - tangent * front_radial.dot(tangent)
+            back_radial = back_radial - tangent * back_radial.dot(tangent)
+            if front_radial.length <= 1e-6:
+                front_radial = front_radials[sample_index].copy()
+            if back_radial.length <= 1e-6:
+                back_radial = back_radials[sample_index].copy()
+            front_radial.normalize()
+            back_radial.normalize()
+
+            front_target = centre + front_radial * radius
+            back_target = centre + back_radial * radius
+            blend = station * station * (3.0 - 2.0 * station)
+            front_position = (
+                front_top.copy()
+                if station_index == 0
+                else front_top.lerp(front_target, blend)
+            )
+            back_position = (
+                back_top.copy()
+                if station_index == 0
+                else back_top.lerp(back_target, blend)
+            )
+
+            if sample_index == 0:
+                shared_position = (front_position + back_position) * 0.5
+                shared_vertex = create_vertex(shared_position, station_index, sample_index)
+                front_grid[station_index][sample_index] = shared_vertex
+                back_grid[station_index][sample_index] = shared_vertex
+            else:
+                front_vertex = create_vertex(front_position, station_index, sample_index)
+                back_vertex = create_vertex(back_position, station_index, sample_index)
+                front_grid[station_index][sample_index] = front_vertex
+                back_grid[station_index][sample_index] = back_vertex
+
+    for station_index in range(station_count - 1):
+        for sample_index in range(sample_count - 1):
+            front_face = (
+                front_grid[station_index][sample_index],
+                front_grid[station_index + 1][sample_index],
+                front_grid[station_index + 1][sample_index + 1],
+                front_grid[station_index][sample_index + 1],
+            )
+            back_face = (
+                back_grid[station_index][sample_index + 1],
+                back_grid[station_index + 1][sample_index + 1],
+                back_grid[station_index + 1][sample_index],
+                back_grid[station_index][sample_index],
+            )
+            bm.faces.new(front_face)
+            bm.faces.new(back_face)
+
+    cap_names = [
+        name for name, role in panel["edge_roles"].items()
+        if role == "sleeve_cap"
+    ]
+    front_cap_name = next(
+        (name for name in cap_names if panel["edge_source_views"].get(name) == "front"),
+        None,
+    )
+    back_cap_name = next(
+        (name for name in cap_names if panel["edge_source_views"].get(name) == "back"),
+        None,
+    )
+    front_underarm_name = next(
+        (name for name in underarm_names if "_front_" in name),
+        None,
+    )
+    back_underarm_name = next(
+        (name for name in underarm_names if "_back_" in name),
+        None,
+    )
+    front_cuff_name = next(
+        (
+            name for name, role in panel["edge_roles"].items()
+            if role == "cuff" and "_front_" in name
+        ),
+        None,
+    )
+    back_cuff_name = next(
+        (
+            name for name, role in panel["edge_roles"].items()
+            if role == "cuff" and "_back_" in name
+        ),
+        None,
+    )
+    front_outline_name = next(
+        (
+            name for name, role in panel["edge_roles"].items()
+            if role == "outer_sleeve_outline" and "_front_" in name
+        ),
+        None,
+    )
+    back_outline_name = next(
+        (
+            name for name, role in panel["edge_roles"].items()
+            if role == "outer_sleeve_outline" and "_back_" in name
+        ),
+        None,
+    )
+    required_names = (
+        front_cap_name, back_cap_name,
+        front_underarm_name, back_underarm_name,
+        front_cuff_name, back_cuff_name,
+        front_outline_name, back_outline_name,
+    )
+    if any(name is None for name in required_names):
+        raise ValueError(f"Sleeve {panel_name} has incomplete front/back edge roles.")
+
+    front_underarm = [front_grid[index][-1] for index in range(station_count)]
+    back_underarm = [back_grid[index][-1] for index in range(station_count)]
+    front_outline = [front_grid[index][0] for index in range(station_count)]
+    back_outline = [back_grid[index][0] for index in range(station_count)]
+    panel["edge_verts"] = {
+        front_cap_name: front_grid[0],
+        back_cap_name: back_grid[0],
+        front_underarm_name: front_underarm,
+        back_underarm_name: back_underarm,
+        front_cuff_name: front_grid[-1],
+        back_cuff_name: back_grid[-1],
+        front_outline_name: front_outline,
+        back_outline_name: back_outline,
+    }
+
+    bm.verts.index_update()
+    bm.normal_update()
+
+    # Verify the two cap paths are now distinct except at their shared shoulder.
+    shared_cap_ids = {
+        vertex.index for vertex in panel["edge_verts"][front_cap_name]
+    } & {
+        vertex.index for vertex in panel["edge_verts"][back_cap_name]
+    }
+    if shared_cap_ids != {panel["edge_verts"][front_cap_name][0].index}:
+        raise ValueError(
+            f"Sleeve {panel_name} cap loft has unexpected shared vertices: "
+            f"{len(shared_cap_ids)} (expected the single shoulder junction)."
+        )
+
+    underarm_gap_mm = max(
+        (front.co - back.co).length * 1000.0
+        for front, back in zip(front_underarm, back_underarm)
+    )
+    if underarm_gap_mm > 1e-4:
+        raise ValueError(
+            f"Sleeve {panel_name} underarm half-surfaces do not meet: "
+            f"{underarm_gap_mm:.4f} mm."
+        )
+
+    midpoint_index = sample_count // 2
+    front_mid = front_radials[midpoint_index]
+    back_mid = back_radials[midpoint_index]
+    radial_dot = max(-1.0, min(1.0, front_mid.dot(back_mid)))
+    radial_separation_deg = math.degrees(math.acos(radial_dot))
+    return {
+        "method": "front_back_armhole_loft",
+        "front_cap_samples": sample_count,
+        "back_cap_samples": sample_count,
+        "longitudinal_stations": station_count,
+        "sleeve_length_mm": sleeve_length_mm,
+        "sleeve_reach_fraction": sleeve_reach,
+        "upper_radius_mm": upper_radius * 1000.0,
+        "cuff_radius_mm": cuff_radius * 1000.0,
+        "front_back_radial_separation_deg": radial_separation_deg,
+        "shared_shoulder_endpoint_gap_before_alignment_mm": shoulder_gap_mm,
+        "shared_underarm_endpoint_gap_before_alignment_mm": underarm_gap_mm,
+        "underarm_seam_max_gap_mm": underarm_gap_mm,
+    }
+
+
 def _face_component_sizes(bm: bmesh.types.BMesh) -> list[int]:
     """Return connected face-component sizes, traversing shared mesh edges."""
     unseen = set(bm.faces)
@@ -1152,9 +1539,37 @@ def main() -> None:
 
     arm_mapping_report = {}
     for sleeve_name in ("left_sleeve", "right_sleeve"):
-        arm_mapping_report[sleeve_name] = _map_image_guided_sleeve(
+        front_seam = next(
+            seam for seam in seams
+            if seam["type"] == "armhole"
+            and any(
+                ref["piece"] == sleeve_name
+                and pieces[ref["piece"]]["kind"] == "sleeve"
+                for ref in (seam["edge_a"], seam["edge_b"])
+            )
+            and any(ref["piece"] == "front_bodice" for ref in (seam["edge_a"], seam["edge_b"]))
+        )
+        back_seam = next(
+            seam for seam in seams
+            if seam["type"] == "armhole"
+            and any(ref["piece"] == sleeve_name for ref in (seam["edge_a"], seam["edge_b"]))
+            and any(ref["piece"] == "back_bodice" for ref in (seam["edge_a"], seam["edge_b"]))
+        )
+        front_body_ref = next(
+            ref for ref in (front_seam["edge_a"], front_seam["edge_b"])
+            if ref["piece"] == "front_bodice"
+        )
+        back_body_ref = next(
+            ref for ref in (back_seam["edge_a"], back_seam["edge_b"])
+            if ref["piece"] == "back_bodice"
+        )
+        arm_mapping_report[sleeve_name] = _build_sleeve_surface_from_armholes(
             bm=bm,
             panel=panels[sleeve_name],
+            piece=pieces[sleeve_name],
+            pattern=pattern,
+            front_body_edge=_edge_vertices(panels, front_body_ref),
+            back_body_edge=_edge_vertices(panels, back_body_ref),
             xy_layer=xy_layer,
             panel_layer=panel_layer,
             joints=joints,
