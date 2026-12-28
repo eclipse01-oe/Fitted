@@ -532,20 +532,49 @@ class PatternPanelGeometryReconstructor:
             _midpoint(*aligned_landmarks[f"cuff_{side}_inner"]),
         )
 
-        # The averaged cap is only used to close the approximate sleeve
-        # outline. Keep each view's original inferred cap as its sewing edge:
-        # the front bodice mates to the front cap, and the back bodice to the
-        # aligned back cap. Do not replace either seam with the average.
-        boundary = _join_paths(
-            (
-                cap,
-                outline_edge,
-                cuff,
-                tuple(reversed(underarm)),
+        # The averaged cap is only a candidate for the approximate sleeve
+        # outline. When the two source-view curves diverge, their midpoint can
+        # fold through the sleeve body. Validate the closed polygon and fall
+        # back to either registered source cap rather than accepting a
+        # self-intersection. The independently observed front/back sewing
+        # edges below are never replaced by this outline-only choice.
+        cap_candidates = (
+            cap,
+            _average_paths(
+                front_paths["front_cap"],
+                front_paths["front_cap"],
+                self._SLEEVE_EDGE_SAMPLES,
+                _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+                _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
             ),
-            self._MAX_JOIN_GAP_PX,
-            piece_name,
+            _average_paths(
+                back_cap_for_outline,
+                back_cap_for_outline,
+                self._SLEEVE_EDGE_SAMPLES,
+                _midpoint(*aligned_landmarks[f"armpit_{side}"]),
+                _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
+            ),
         )
+        boundary = None
+        for cap_candidate in cap_candidates:
+            candidate_boundary = _join_paths(
+                (
+                    cap_candidate,
+                    outline_edge,
+                    cuff,
+                    tuple(reversed(underarm)),
+                ),
+                self._MAX_JOIN_GAP_PX,
+                piece_name,
+            )
+            if not _polygon_self_intersects(candidate_boundary):
+                boundary = candidate_boundary
+                break
+        if boundary is None:
+            raise ValueError(
+                f"Cannot form a simple sleeve outline for '{piece_name}' "
+                "from either registered cap path."
+            )
         # Named edges are the independently reconstructed source-view paths.
         # Averaging is permitted only for the closed preview/cutting outline
         # above; it must never replace the paths used for sewing or diagnostics.
