@@ -571,9 +571,29 @@ class PatternPanelGeometryReconstructor:
                 boundary = candidate_boundary
                 break
         if boundary is None:
+            candidate_diagnostics = []
+            for candidate_name, cap_candidate in zip(
+                ("averaged", "front", "back"), cap_candidates
+            ):
+                candidate_boundary = _join_paths(
+                    (
+                        cap_candidate,
+                        outline_edge,
+                        cuff,
+                        tuple(reversed(underarm)),
+                    ),
+                    self._MAX_JOIN_GAP_PX,
+                    piece_name,
+                )
+                candidate_diagnostics.append({
+                    "cap": candidate_name,
+                    "point_count": len(candidate_boundary),
+                    "area_px2": _polygon_area(candidate_boundary),
+                    "intersections": _polygon_intersection_diagnostics(candidate_boundary)[:8],
+                })
             raise ValueError(
-                f"Cannot form a simple sleeve outline for '{piece_name}' "
-                "from either registered cap path."
+                f"Cannot form a simple sleeve outline for '{piece_name}'. "
+                f"Boundary intersection diagnostics: {candidate_diagnostics}"
             )
         # Named edges are the independently reconstructed source-view paths.
         # Averaging is permitted only for the closed preview/cutting outline
@@ -969,6 +989,32 @@ def _midpoint(first: Point2D, second: Point2D) -> Point2D:
         (first[0] + second[0]) / 2.0,
         (first[1] + second[1]) / 2.0,
     )
+
+
+def _polygon_intersection_diagnostics(
+    points: tuple[Point2D, ...],
+    tolerance: float = 1e-9,
+) -> list[dict[str, object]]:
+    """Return non-adjacent crossing edge indices and their endpoint coordinates."""
+    count = len(points)
+    found: list[dict[str, object]] = []
+    for first_index in range(count):
+        a, b = points[first_index], points[(first_index + 1) % count]
+        for second_index in range(first_index + 1, count):
+            if second_index == first_index + 1:
+                continue
+            if first_index == 0 and second_index == count - 1:
+                continue
+            c, d = points[second_index], points[(second_index + 1) % count]
+            if _segments_intersect(a, b, c, d, tolerance):
+                found.append({
+                    "segments": [first_index, second_index],
+                    "a": [round(a[0], 2), round(a[1], 2)],
+                    "b": [round(b[0], 2), round(b[1], 2)],
+                    "c": [round(c[0], 2), round(c[1], 2)],
+                    "d": [round(d[0], 2), round(d[1], 2)],
+                })
+    return found
 
 
 def _polygon_self_intersects(
