@@ -5,7 +5,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import cv2
+import numpy as np
 from PIL import Image
 
 from app.garment.pattern.garment_input import (
@@ -93,8 +96,25 @@ class GarmentInputTests(unittest.TestCase):
         Image.new("RGB", (1000, 1400), "white").save(self.back)
         self.manifest = self.directory / "input.json"
         self.document = _manifest("front.png", "back.png")
+        self._segmentation_patch = patch(
+            "app.garment.garment_utils.garment_img_preprocessing.process_garment_img",
+            side_effect=self._segmented_front_fixture,
+        )
+        self._segmentation_patch.start()
+
+    @staticmethod
+    def _segmented_front_fixture(*args, **kwargs):
+        """Deterministic alpha cutout for manifest tests; no ML model required."""
+        bgra = np.zeros((1000, 800, 4), dtype=np.uint8)
+        yy, xx = np.indices(bgra.shape[:2])
+        bgra[:, :, 0] = (xx % 256).astype(np.uint8)
+        bgra[:, :, 1] = (yy % 256).astype(np.uint8)
+        bgra[:, :, 2] = ((xx + yy) % 256).astype(np.uint8)
+        bgra[145:821, 100:701, 3] = 255
+        return bgra
 
     def tearDown(self) -> None:
+        self._segmentation_patch.stop()
         self.temporary.cleanup()
 
     def _write(self) -> None:
@@ -444,6 +464,24 @@ class GarmentInputTests(unittest.TestCase):
         self.assertTrue(any("affine estimates" in warning for warning in normalized.warnings))
         self.assertTrue(any("catalog-style product image" in warning for warning in normalized.warnings))
         self.assertTrue(any("synthetic procedural estimate" in warning for warning in normalized.warnings))
+
+    def test_synthetic_back_mirrors_segmented_front_pixels_and_alpha_mask(self):
+        self.document["images"]["back"] = {
+            "garment_face": "back",
+            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "source_type": "synthetic_estimated",
+            "capture": {},
+            "provenance": {
+                "method": "mirrored segmented front garment",
+                "is_photographic_observation": False,
+            },
+        }
+        self._write()
+        normalized = normalize_garment_manifest(self.manifest)
+        actual = cv2.imread(str(normalized.images["back"]["path"]), cv2.IMREAD_UNCHANGED)
+        expected = cv2.flip(self._segmented_front_fixture(), 1)
+        expected[expected[:, :, 3] == 0, :3] = 255
+        np.testing.assert_array_equal(actual, expected)
 
     def test_rejects_synthetic_back_without_explicit_non_photographic_provenance(self):
         self.document["images"]["back"]["source_type"] = "synthetic_estimated"
