@@ -1217,6 +1217,7 @@ def main() -> None:
         )
 
     seam_gap_report = []
+    seam_validation_passed = True
     sewing_edge_count = 0
     sewing_vertex_pairs: list[tuple[int, int]] = []
     for seam in seams:
@@ -1241,16 +1242,22 @@ def main() -> None:
         mean_gap = sum(gaps) / len(gaps)
         max_gap = max(gaps)
         print(f"FINAL SEAM CHECK {seam['name']}: {max_gap * 1000.0:.3f} mm")
-        if max_gap > 0.002:
-            raise ValueError(
-                f"Sewing seam {seam['name']} remains open after placement "
-                f"(maximum gap {max_gap * 1000:.2f} mm)."
-            )
         seam_gap_report.append({
             "name": seam["name"],
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
         })
+        if max_gap > 0.002:
+            seam_validation_passed = False
+            if not exploratory_preview:
+                raise ValueError(
+                    f"Sewing seam {seam['name']} remains open after placement "
+                    f"(maximum gap {max_gap * 1000:.2f} mm)."
+                )
+            print(
+                f"EXPLORATORY PREVIEW ONLY: {seam['name']} remains open "
+                f"({max_gap * 1000.0:.3f} mm); skipping cloth simulation and weld."
+            )
         if seam["name"] not in aligned_seam_pairs:
             aligned_b = orient_edge_pair(vertices_a, vertices_b)
         sewing_vertex_pairs.extend(
@@ -1295,7 +1302,7 @@ def main() -> None:
     garment["panel_count"] = len(pieces)
     garment["seam_count"] = len(seams)
     garment["sewing_spring_edges"] = sewing_edge_count
-    garment["seams_coincident_before_simulation"] = True
+    garment["seams_coincident_before_simulation"] = seam_validation_passed
     garment["body_height_cm"] = height_cm
     garment["seam_allowances_included"] = False
     garment["physical_scale_status"] = scale_status
@@ -1346,7 +1353,8 @@ def main() -> None:
     cloth_modifier.point_cache.frame_start = 1
     cloth_modifier.point_cache.frame_end = args.frames
 
-    if not args.no_simulate:
+    simulate_cloth = not args.no_simulate and seam_validation_passed
+    if simulate_cloth:
         for frame in range(scene.frame_start, scene.frame_end + 1):
             scene.frame_set(frame)
         bpy.ops.object.select_all(action="DESELECT")
@@ -1356,11 +1364,18 @@ def main() -> None:
     else:
         garment.modifiers.remove(cloth_modifier)
 
-    seam_weld_report = _weld_sewing_vertex_pairs(
-        garment.data,
-        sewing_vertex_pairs,
-        tolerance_m=args.seam_weld_tolerance_mm / 1000.0,
-    )
+    if seam_validation_passed:
+        seam_weld_report = _weld_sewing_vertex_pairs(
+            garment.data,
+            sewing_vertex_pairs,
+            tolerance_m=args.seam_weld_tolerance_mm / 1000.0,
+        )
+    else:
+        seam_weld_report = {
+            "status": "skipped_unresolved_seam_gaps",
+            "welded_pair_count": 0,
+            "topology": topology_before_simulation,
+        }
     topology_after_assembly = seam_weld_report["topology"]
     garment["seam_vertex_pairs_welded"] = seam_weld_report["welded_pair_count"]
     if topology_after_assembly["non_manifold_edge_count"] != 0:
@@ -1368,7 +1383,7 @@ def main() -> None:
             "The garment build produced non-manifold edges: "
             f"{topology_after_assembly['non_manifold_edge_count']}."
         )
-    garment["seam_topology_welded"] = True
+    garment["seam_topology_welded"] = seam_validation_passed
     garment["face_component_count"] = topology_after_assembly["face_component_count"]
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1411,9 +1426,11 @@ def main() -> None:
         "body_height_cm": height_cm,
         "panel_count": len(pieces),
         "seam_count": len(seams),
+        "seam_validation_passed": seam_validation_passed,
+        "seam_gap_tolerance_mm": 2.0,
         "sewing_spring_edges": sewing_edge_count,
         "seam_vertex_pairs_welded": seam_weld_report["welded_pair_count"],
-        "seams_remain_separate_panel_boundaries": False,
+        "seams_remain_separate_panel_boundaries": not seam_validation_passed,
         "seam_weld": {
             key: value
             for key, value in seam_weld_report.items()
@@ -1427,8 +1444,12 @@ def main() -> None:
         "seam_topology_before_simulation": topology_before_simulation,
         "seam_topology_after_assembly": topology_after_assembly,
         "simulation": {
-            "status": "not_run" if args.no_simulate else "completed",
-            "frames": 0 if args.no_simulate else args.frames,
+            "status": (
+                "skipped_unresolved_seam_gaps"
+                if not seam_validation_passed
+                else "not_run" if args.no_simulate else "completed"
+            ),
+            "frames": args.frames if simulate_cloth else 0,
             "gravity_scale": args.gravity_scale,
         },
         "outputs": {
@@ -1444,6 +1465,10 @@ def main() -> None:
                     "No cloth simulation was run in exploratory-preview mode.",
                 ]
                 if exploratory_preview else []
+            ),
+            *(
+                ["Diagnostic preview only: one or more sewing seams remain open; panels were not welded."]
+                if not seam_validation_passed else []
             ),
             "The HMR2 mannequin and garment images do not encode fabric-specific mechanical properties.",
             "Armhole and sleeve-cap edges marked inferred remain construction estimates.",
