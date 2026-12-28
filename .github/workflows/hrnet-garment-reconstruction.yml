@@ -97,6 +97,10 @@ jobs:
               )
           PY
 
+      - name: Run sleeve geometry regression tests
+        working-directory: backend
+        run: python3 -m unittest app.garment.pattern.test_panel_geometry_reconstruction
+
       - name: Build diagnostic my-shirt panels with strict HRNet loading
         working-directory: backend
         run: |
