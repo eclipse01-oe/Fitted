@@ -360,22 +360,66 @@ def rebuild_panel_edge_vertices(
     xy_layer: Any,
     panel_layer: Any,
 ) -> None:
-    """Rebind stitch-edge vertices after BMesh topology operations.
+    """Rebind complete named boundary chains after BMesh topology operations.
 
-    Some BMesh operators invalidate Python BMVert wrappers. Reconstruct the
-    seam references from the persistent per-vertex panel and pattern-XY data
-    layers after triangulation/subdivision rather than retaining stale handles.
+    A sampled stitch path can contain fewer points than the actual subdivided
+    panel boundary. Pairing only those samples leaves the intermediate
+    boundary edges open even when every sampled seam vertex is coincident.
+    Expand each sampled path through the panel's boundary-edge graph so every
+    boundary vertex is included in the sewing correspondence.
     """
     bm.verts.index_update()
 
     for panel in panels.values():
+        panel_id = panel["panel_id"]
         panel_vertices = [
             vertex for vertex in bm.verts
-            if vertex[panel_layer] == panel["panel_id"]
+            if vertex[panel_layer] == panel_id
         ]
+        boundary_adjacency: dict[Any, list[Any]] = {
+            vertex: [] for vertex in panel_vertices
+        }
+        for edge in bm.edges:
+            if len(edge.link_faces) != 1:
+                continue
+            first, second = edge.verts
+            if (
+                first[panel_layer] == panel_id
+                and second[panel_layer] == panel_id
+            ):
+                boundary_adjacency[first].append(second)
+                boundary_adjacency[second].append(first)
+
+        def shortest_boundary_path(start: Any, end: Any) -> list[Any]:
+            if start == end:
+                return [start]
+            queue = [start]
+            parent = {start: None}
+            cursor = 0
+            while cursor < len(queue):
+                current = queue[cursor]
+                cursor += 1
+                for neighbour in boundary_adjacency.get(current, []):
+                    if neighbour in parent:
+                        continue
+                    parent[neighbour] = current
+                    if neighbour == end:
+                        path = [end]
+                        node = end
+                        while parent[node] is not None:
+                            node = parent[node]
+                            path.append(node)
+                        path.reverse()
+                        return path
+                    queue.append(neighbour)
+            raise RuntimeError(
+                f"Named edge endpoints are not connected by panel boundary edges: "
+                f"{panel['name']} ({start.index} -> {end.index})."
+            )
+
         rebound_edges = {}
         for edge_name, points in panel["edge_xy"].items():
-            edge_vertices = []
+            sampled_vertices = []
             for x_mm, y_mm in points:
                 target_x = float(x_mm)
                 target_y = float(y_mm)
@@ -397,8 +441,52 @@ def rebuild_panel_edge_vertices(
                         f"at pattern coordinate ({target_x:.3f}, {target_y:.3f}) mm; "
                         f"nearest panel vertex is {nearest_distance:.4f} mm away."
                     )
-                edge_vertices.append(vertex)
-            rebound_edges[edge_name] = edge_vertices
+                if not sampled_vertices or vertex != sampled_vertices[-1]:
+                    sampled_vertices.append(vertex)
+
+            if len(sampled_vertices) < 2:
+                raise RuntimeError(
+                    f"Named boundary edge '{panel['name']}.{edge_name}' "
+                    "collapsed to fewer than two vertices."
+                )
+
+            expanded_vertices = [sampled_vertices[0]]
+            for start_vertex, end_vertex in zip(
+                sampled_vertices[:-1],
+                sampled_vertices[1:],
+            ):
+                path_vertices = shortest_boundary_path(start_vertex, end_vertex)
+                if len(path_vertices) > 2:
+                    path_length_mm = sum(
+                        math.hypot(
+                            float(second[xy_layer].x - first[xy_layer].x),
+                            float(second[xy_layer].y - first[xy_layer].y),
+                        )
+                        for first, second in zip(path_vertices[:-1], path_vertices[1:])
+                    )
+                    straight_distance_mm = math.hypot(
+                        float(end_vertex[xy_layer].x - start_vertex[xy_layer].x),
+                        float(end_vertex[xy_layer].y - start_vertex[xy_layer].y),
+                    )
+                    if (
+                        straight_distance_mm > 1e-6
+                        and path_length_mm / straight_distance_mm > 4.0
+                    ):
+                        raise RuntimeError(
+                            f"Boundary expansion for '{panel['name']}.{edge_name}' "
+                            "followed an implausibly long path between adjacent "
+                            f"stitch samples ({path_length_mm:.3f} mm vs "
+                            f"{straight_distance_mm:.3f} mm chord)."
+                        )
+                expanded_vertices.extend(path_vertices[1:])
+
+            rebound_edges[edge_name] = expanded_vertices
+            if len(expanded_vertices) > len(sampled_vertices):
+                print(
+                    f"Expanded boundary chain {panel['name']}.{edge_name}: "
+                    f"{len(sampled_vertices)} sampled -> "
+                    f"{len(expanded_vertices)} complete vertices"
+                )
 
         panel["edge_verts"] = rebound_edges
 
