@@ -1231,7 +1231,7 @@ def _face_component_sizes(bm: bmesh.types.BMesh) -> list[int]:
 
 
 def _mesh_face_component_report(mesh: bpy.types.Mesh) -> dict[str, Any]:
-    """Inspect separate fabric-panel islands and reject non-manifold edges."""
+    """Inspect face connectivity, manifoldness and remaining garment openings."""
     bm = bmesh.new()
     try:
         bm.from_mesh(mesh)
@@ -1239,10 +1239,54 @@ def _mesh_face_component_report(mesh: bpy.types.Mesh) -> dict[str, Any]:
         non_manifold_edges = sum(
             1 for edge in bm.edges if len(edge.link_faces) > 2
         )
+        boundary_edges = [
+            edge for edge in bm.edges if len(edge.link_faces) == 1
+        ]
+        boundary_adjacency: dict[Any, list[Any]] = {}
+        for edge in boundary_edges:
+            first, second = edge.verts
+            boundary_adjacency.setdefault(first, []).append(second)
+            boundary_adjacency.setdefault(second, []).append(first)
+
+        unseen = set(boundary_adjacency)
+        boundary_loop_count = 0
+        boundary_chain_count = 0
+        boundary_component_edge_counts = []
+        while unseen:
+            seed = unseen.pop()
+            stack = [seed]
+            component_vertices = {seed}
+            while stack:
+                current = stack.pop()
+                for neighbour in boundary_adjacency.get(current, []):
+                    if neighbour in unseen:
+                        unseen.remove(neighbour)
+                        component_vertices.add(neighbour)
+                        stack.append(neighbour)
+            component_edge_count = sum(
+                len(boundary_adjacency[vertex])
+                for vertex in component_vertices
+            ) // 2
+            boundary_component_edge_counts.append(component_edge_count)
+            if all(
+                len(boundary_adjacency[vertex]) == 2
+                for vertex in component_vertices
+            ):
+                boundary_loop_count += 1
+            else:
+                boundary_chain_count += 1
+
         return {
             "face_component_count": len(component_sizes),
             "largest_face_components": component_sizes[:8],
             "non_manifold_edge_count": non_manifold_edges,
+            "boundary_edge_count": len(boundary_edges),
+            "boundary_loop_count": boundary_loop_count,
+            "boundary_chain_count": boundary_chain_count,
+            "largest_boundary_components": sorted(
+                boundary_component_edge_counts,
+                reverse=True,
+            )[:12],
         }
     finally:
         bm.free()
