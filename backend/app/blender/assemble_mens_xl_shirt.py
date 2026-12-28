@@ -1625,6 +1625,16 @@ def configure_garment_render(
     # The actual garment object remains editable with its Cloth modifier.
     # Rendering a separate mesh-only proxy avoids asking Blender to evaluate
     # an uncached cloth simulation when --no-simulate is active.
+    # Blender's startup scene contains a default Cube, Camera and Light. The
+    # Cube can sit between this camera and the garment and completely occlude
+    # the preview, so retain only the imported mannequin and garment.
+    removed_startup_objects = []
+    for scene_object in list(scene.objects):
+        if scene_object not in (mannequin, garment):
+            removed_startup_objects.append(scene_object.name)
+            bpy.data.objects.remove(scene_object, do_unlink=True)
+    print("Removed startup scene objects:", removed_startup_objects)
+
     mannequin.hide_render = not show_mannequin
     mannequin.display_type = "SOLID" if show_mannequin else "WIRE"
     garment.hide_render = True
@@ -1640,6 +1650,7 @@ def configure_garment_render(
 
     fabric_material = bpy.data.materials.new("FITTED_Garment_Render_Material")
     fabric_material.diffuse_color = (0.12, 0.34, 0.56, 1.0)
+    fabric_material.use_backface_culling = False
     fabric_material.use_nodes = True
     nodes = fabric_material.node_tree.nodes
     links = fabric_material.node_tree.links
