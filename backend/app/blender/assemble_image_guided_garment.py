@@ -901,8 +901,8 @@ def _build_sleeve_surface_from_armholes(
             raw[index].normalize()
         return raw
 
-    front_radials = radial_directions(front_edge)
-    back_radials = radial_directions(back_edge)
+    front_edge_radials = radial_directions(front_edge)
+    back_edge_radials = radial_directions(back_edge)
 
     def shared_direction(first: Vector, second: Vector) -> Vector:
         result = first + second
@@ -911,12 +911,65 @@ def _build_sleeve_surface_from_armholes(
         result.normalize()
         return result
 
-    outer_direction = shared_direction(front_radials[0], back_radials[0])
-    underarm_direction = shared_direction(front_radials[-1], back_radials[-1])
-    front_radials[0] = outer_direction.copy()
-    back_radials[0] = outer_direction.copy()
-    front_radials[-1] = underarm_direction.copy()
-    back_radials[-1] = underarm_direction.copy()
+    # Use the measured cap endpoints to establish the shared outer/underarm
+    # meridians, then sweep the front and back surfaces along complementary
+    # semicircles around the anatomical arm axis. The two image-derived cap
+    # paths can be almost coincident in 3D (especially with a mirrored back
+    # proxy); using their local radial directions directly collapses the sleeve.
+    outer_direction = shared_direction(front_edge_radials[0], back_edge_radials[0])
+    underarm_direction = shared_direction(front_edge_radials[-1], back_edge_radials[-1])
+    arm_axis = tangent0.normalized()
+
+    def rotate_around_axis(vector: Vector, axis: Vector, angle: float) -> Vector:
+        cosine = math.cos(angle)
+        sine = math.sin(angle)
+        rotated = (
+            vector * cosine
+            + axis.cross(vector) * sine
+            + axis * (axis.dot(vector) * (1.0 - cosine))
+        )
+        if rotated.length <= 1e-8:
+            raise ValueError(f"Sleeve {panel_name} generated a zero radial direction.")
+        rotated.normalize()
+        return rotated
+
+    front_reference = Vector((0.0, 0.0, 1.0))
+    front_reference -= arm_axis * front_reference.dot(arm_axis)
+    if front_reference.length <= 1e-6:
+        front_reference = Vector((1.0, 0.0, 0.0))
+        front_reference -= arm_axis * front_reference.dot(arm_axis)
+    front_reference.normalize()
+
+    positive_midpoint = rotate_around_axis(outer_direction, arm_axis, math.pi * 0.5)
+    negative_midpoint = rotate_around_axis(outer_direction, arm_axis, -math.pi * 0.5)
+    front_arc_angle = (
+        math.pi
+        if positive_midpoint.dot(front_reference) >= negative_midpoint.dot(front_reference)
+        else -math.pi
+    )
+    back_arc_angle = -front_arc_angle
+    sample_count = len(front_edge)
+    front_radials = [
+        rotate_around_axis(
+            outer_direction,
+            arm_axis,
+            front_arc_angle * sample_index / (sample_count - 1),
+        )
+        for sample_index in range(sample_count)
+    ]
+    back_radials = [
+        rotate_around_axis(
+            outer_direction,
+            arm_axis,
+            back_arc_angle * sample_index / (sample_count - 1),
+        )
+        for sample_index in range(sample_count)
+    ]
+    underarm_endpoint_radial_mismatch_deg = math.degrees(
+        math.acos(
+            max(-1.0, min(1.0, underarm_direction.dot(-outer_direction)))
+        )
+    )
 
     sample_count = len(front_edge)
     underarm_names = [
@@ -1148,6 +1201,8 @@ def _build_sleeve_surface_from_armholes(
         "front_back_radial_separation_min_deg": radial_separations[0],
         "front_back_radial_separation_median_deg": radial_separation_deg,
         "front_back_radial_separation_max_deg": radial_separations[-1],
+        "underarm_endpoint_radial_mismatch_deg": underarm_endpoint_radial_mismatch_deg,
+        "radial_mapping": "complementary_semicircles_about_arm_axis",
         "surface_clearance_mm": surface_clearance_m * 1000.0,
         "shared_shoulder_endpoint_gap_before_alignment_mm": shoulder_gap_mm,
         "shared_underarm_endpoint_gap_before_alignment_mm": underarm_gap_mm,
