@@ -798,29 +798,59 @@ def _build_sleeve_surface_from_armholes(
             f"found {len(arm_surface_vertices)}."
         )
 
-    front_edge = list(front_body_edge)
-    if len(front_edge) < 8 or len(front_edge) != len(back_body_edge):
+    front_boundary = list(front_body_edge)
+    back_boundary = list(back_body_edge)
+    if len(front_boundary) < 8 or len(back_boundary) < 8:
         raise ValueError(
-            f"Sleeve {panel_name} requires matching front/back armhole samples; "
-            f"got {len(front_edge)} and {len(back_body_edge)}."
+            f"Sleeve {panel_name} requires at least eight samples per armhole; "
+            f"got {len(front_boundary)} and {len(back_boundary)}."
         )
-    if (front_edge[-1].co - shoulder).length < (front_edge[0].co - shoulder).length:
-        front_edge.reverse()
-    back_edge = orient_edge_pair(front_edge, list(back_body_edge))
+    if (front_boundary[-1].co - shoulder).length < (front_boundary[0].co - shoulder).length:
+        front_boundary.reverse()
+    back_boundary = orient_edge_pair(front_boundary, back_boundary)
 
-    shoulder_gap_mm = (front_edge[0].co - back_edge[0].co).length * 1000.0
-    underarm_gap_mm = (front_edge[-1].co - back_edge[-1].co).length * 1000.0
+    def resample_boundary(
+        boundary: list[bmesh.types.BMVert],
+        count: int,
+    ) -> list[Vector]:
+        points = [vertex.co.copy() for vertex in boundary]
+        cumulative = [0.0]
+        for first, second in zip(points, points[1:]):
+            cumulative.append(cumulative[-1] + (second - first).length)
+        total = cumulative[-1]
+        if total <= 1e-8:
+            raise ValueError(f"Sleeve {panel_name} has a zero-length armhole boundary.")
+        sampled: list[Vector] = []
+        segment = 0
+        for sample_index in range(count):
+            target = total * sample_index / (count - 1)
+            while segment < len(cumulative) - 2 and cumulative[segment + 1] < target:
+                segment += 1
+            span = cumulative[segment + 1] - cumulative[segment]
+            factor = 0.0 if span <= 1e-10 else (target - cumulative[segment]) / span
+            sampled.append(points[segment].lerp(points[segment + 1], factor))
+        return sampled
+
+    # The front/back bodice boundaries are independently triangulated and
+    # therefore need not contain identical vertex counts. Match their
+    # normalized arc-length parameterization, not their raw vertex indices.
+    sample_count = max(len(front_boundary), len(back_boundary))
+    front_edge = resample_boundary(front_boundary, sample_count)
+    back_edge = resample_boundary(back_boundary, sample_count)
+
+    shoulder_gap_mm = (front_edge[0] - back_edge[0]).length * 1000.0
+    underarm_gap_mm = (front_edge[-1] - back_edge[-1]).length * 1000.0
     if max(shoulder_gap_mm, underarm_gap_mm) > 12.0:
         raise ValueError(
             f"Sleeve {panel_name} front/back armhole junctions do not meet: "
             f"shoulder={shoulder_gap_mm:.2f} mm, underarm={underarm_gap_mm:.2f} mm."
         )
-    shoulder_position = (front_edge[0].co + back_edge[0].co) * 0.5
-    underarm_position = (front_edge[-1].co + back_edge[-1].co) * 0.5
-    front_edge[0].co = shoulder_position.copy()
-    back_edge[0].co = shoulder_position.copy()
-    front_edge[-1].co = underarm_position.copy()
-    back_edge[-1].co = underarm_position.copy()
+    shoulder_position = (front_edge[0] + back_edge[0]) * 0.5
+    underarm_position = (front_edge[-1] + back_edge[-1]) * 0.5
+    front_edge[0] = shoulder_position.copy()
+    back_edge[0] = shoulder_position.copy()
+    front_edge[-1] = underarm_position.copy()
+    back_edge[-1] = underarm_position.copy()
 
     measurements = pattern.get("garment_input", {}).get("measurements_mm", {})
     sleeve_measurement = (
@@ -888,7 +918,7 @@ def _build_sleeve_surface_from_armholes(
     def radial_directions(edge: list[bmesh.types.BMVert]) -> list[Vector]:
         raw = []
         for vertex in edge:
-            offset = vertex.co - centre0
+            offset = vertex - centre0
             offset -= tangent0 * offset.dot(tangent0)
             raw.append(offset)
         valid = [index for index, vector in enumerate(raw) if vector.length > 1e-6]
@@ -948,7 +978,6 @@ def _build_sleeve_surface_from_armholes(
         else -math.pi
     )
     back_arc_angle = -front_arc_angle
-    sample_count = len(front_edge)
     front_radials = [
         rotate_around_axis(
             outer_direction,
@@ -971,7 +1000,6 @@ def _build_sleeve_surface_from_armholes(
         )
     )
 
-    sample_count = len(front_edge)
     underarm_names = [
         name for name, role in panel["edge_roles"].items()
         if role == "underarm_seam"
@@ -1019,8 +1047,8 @@ def _build_sleeve_surface_from_armholes(
         radius = upper_radius + (cuff_radius - upper_radius) * station
 
         for sample_index in range(sample_count):
-            front_top = front_edge[sample_index].co.copy()
-            back_top = back_edge[sample_index].co.copy()
+            front_top = front_edge[sample_index].copy()
+            back_top = back_edge[sample_index].copy()
             if sample_index == 0:
                 front_top = shoulder_position.copy()
                 back_top = shoulder_position.copy()
