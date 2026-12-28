@@ -225,7 +225,7 @@ jobs:
             --report-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory-report.json \
             --render-output image/test/garment_reconstruction/blender-preview/my-shirt-input-exploratory.png \
             --frames 1 --gravity-scale 0 --no-simulate \
-            --exploratory-preview --confirm-pattern-review
+            --hide-mannequin --exploratory-preview --confirm-pattern-review
 
       - name: Verify static Blender preview outputs
         if: steps.blender_gate.outputs.eligible == 'true'
