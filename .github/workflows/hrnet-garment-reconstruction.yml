@@ -273,6 +273,17 @@ jobs:
                   "Sewing produced "
                   f"{topology.get('non_manifold_edge_count')} non-manifold edges."
               )
+          if topology.get("boundary_chain_count") != 0:
+              raise SystemExit(
+                  "Sewing left open boundary chains: "
+                  f"{topology.get('boundary_chain_count')}."
+              )
+          if topology.get("boundary_loop_count") != 4:
+              raise SystemExit(
+                  "A short-sleeve T-shirt should have only four remaining openings "
+                  "(neckline, hem and two cuffs); found "
+                  f"{topology.get('boundary_loop_count')} boundary loops."
+              )
 
           conflicts = report.get("shared_armhole_vertex_conflicts", [])
           conflicting_targets = [
