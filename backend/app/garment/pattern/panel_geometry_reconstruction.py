@@ -439,6 +439,7 @@ class PatternPanelGeometryReconstructor:
             front,
             back,
             calibration=calibration,
+            synthetic_back=synthetic_back,
         )
 
         edge_names = {
@@ -693,6 +694,7 @@ class PatternPanelGeometryReconstructor:
         back: GarmentViewReconstruction,
         *,
         calibration: CoordinateCalibrationReport | None = None,
+        synthetic_back: bool = False,
     ) -> tuple[np.ndarray, SleeveAlignmentDiagnostics]:
         """Register the back view with a rigid transform, never scale or shear it.
 
@@ -701,7 +703,17 @@ class PatternPanelGeometryReconstructor:
         the shared frame. The returned matrix maps back-image pixels into
         front-image pixels so the sleeve outline remains in one coordinate space.
         """
+        # A mirrored back is a proxy, not an independent observation of the
+        # same armpit point. Excluding that junction from rigid registration
+        # preserves the back cap's own underarm endpoint instead of forcing
+        # its entire curve onto the front cap.
         names = (
+            f"shoulder_{side}",
+            f"sleeve_{side}_outer_edge_mid",
+            f"sleeve_{side}_inner_edge",
+            f"cuff_{side}",
+            f"cuff_{side}_inner",
+        ) if synthetic_back else (
             f"shoulder_{side}",
             f"armpit_{side}",
             f"sleeve_{side}_outer_edge_mid",
@@ -731,7 +743,7 @@ class PatternPanelGeometryReconstructor:
                 f"Cannot align the {side} sleeve views: landmark coordinates must be finite."
             )
 
-        method = "six_point_rigid_pixels"
+        method = "five_point_rigid_pixels" if synthetic_back else "six_point_rigid_pixels"
         fit_space = "front_image_pixels"
         source_fit = source_pixels
         target_fit = target_pixels
@@ -765,7 +777,7 @@ class PatternPanelGeometryReconstructor:
 
             source_fit = source_pixels @ back_matrix_array.T
             target_fit = target_pixels @ front_matrix_array.T
-            method = "six_point_rigid_per_view_mm"
+            method = "five_point_rigid_per_view_mm" if synthetic_back else "six_point_rigid_per_view_mm"
             fit_space = "per_view_mm_from_references"
             transform_back_to_front = (
                 back_matrix_array,
