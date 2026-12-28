@@ -55,6 +55,7 @@ class CreateGarment:
         measurements: dict[str, float] | None = None,
         measurement_unit: MeasurementUnit = "cm",
         synthetic_back_landmarks: dict[str, tuple[float, float]] | None = None,
+        presegmented_back: bool = False,
     ) -> GarmentInstance:
         """Create and return a prepared garment instance."""
 
@@ -92,7 +93,18 @@ class CreateGarment:
             segmentation=profile.segmentation,
         )
 
-        if synthetic_back_landmarks is not None:
+        if presegmented_back:
+            back_result = create_panel(
+                image=garment_input.images.back.image,
+                view=garment_input.images.back.garment_face,
+                garment_class=garmentiq_class,
+                landmark_service=self.landmark_service,
+                **self._panel_output_options(garment_id, timestamp, "back"),
+                max_width=self.max_width,
+                segmentation=profile.segmentation,
+                presegmented_alpha=True,
+            )
+        elif synthetic_back_landmarks is not None:
             back_result = create_synthetic_panel(
                 image=garment_input.images.back.image,
                 view=garment_input.images.back.garment_face,
