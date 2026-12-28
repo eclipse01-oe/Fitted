@@ -1359,11 +1359,50 @@ def _orient_unequal_edge_pair(
     return list(reversed(edge_b)) if reverse < direct else list(edge_b)
 
 
-def _split_boundary_chain_segment(
+def _boundary_chain_normalized_positions(
     chain: list[bmesh.types.BMVert],
-    segment_index: int,
+) -> list[float]:
+    if len(chain) < 2:
+        raise ValueError("A sewing boundary requires at least two vertices.")
+    cumulative = [0.0]
+    for first, second in zip(chain, chain[1:]):
+        cumulative.append(cumulative[-1] + (second.co - first.co).length)
+    total = cumulative[-1]
+    if total <= 1e-9:
+        raise ValueError("Cannot subdivide a zero-length sewing boundary.")
+    return [distance / total for distance in cumulative]
+
+
+def _insert_boundary_sample_at_fraction(
+    chain: list[bmesh.types.BMVert],
+    fraction: float,
 ) -> None:
-    """Insert a real BMesh boundary vertex at a segment midpoint."""
+    """Insert a BMesh boundary vertex at a normalized arc-length position."""
+    cumulative = [0.0]
+    for first, second in zip(chain, chain[1:]):
+        cumulative.append(cumulative[-1] + (second.co - first.co).length)
+    total = cumulative[-1]
+    if total <= 1e-9:
+        raise ValueError("Cannot subdivide a zero-length sewing boundary.")
+    target = max(0.0, min(1.0, fraction)) * total
+    tolerance = max(1e-9, total * 1e-9)
+
+    for index, travelled in enumerate(cumulative):
+        if abs(travelled - target) <= tolerance:
+            return
+
+    segment_index = next(
+        (
+            index for index in range(len(chain) - 1)
+            if cumulative[index] < target < cumulative[index + 1]
+        ),
+        None,
+    )
+    if segment_index is None:
+        raise RuntimeError(
+            f"Could not locate normalized sewing sample at fraction {fraction:.9f}."
+        )
+
     start = chain[segment_index]
     end = chain[segment_index + 1]
     edge = next(
@@ -1371,8 +1410,12 @@ def _split_boundary_chain_segment(
         None,
     )
     if edge is None:
-        raise RuntimeError("Cannot subdivide a sewing boundary: consecutive vertices are not connected.")
-    _new_edge, new_vertex = bmesh.utils.edge_split(edge, start, 0.5)
+        raise RuntimeError(
+            "Cannot subdivide a sewing boundary: consecutive vertices are not connected."
+        )
+    segment_length = cumulative[segment_index + 1] - cumulative[segment_index]
+    local_fraction = (target - cumulative[segment_index]) / segment_length
+    _new_edge, new_vertex = bmesh.utils.edge_split(edge, start, local_fraction)
     chain.insert(segment_index + 1, new_vertex)
 
 
@@ -1380,23 +1423,35 @@ def equalize_sewing_boundary_samples(
     edge_a: list[bmesh.types.BMVert],
     edge_b: list[bmesh.types.BMVert],
 ) -> tuple[list[bmesh.types.BMVert], list[bmesh.types.BMVert]]:
-    """Give two physical sewing boundaries matching samples without moving their curves.
+    """Subdivide two boundaries at the union of their normalized arc positions.
 
-    The lower-density boundary is subdivided in-place along its existing
-    boundary edges. This preserves the original polyline geometry and keeps
-    every inserted vertex on the panel boundary, unlike pairing unrelated
-    nearest vertices or moving endpoints to conceal a mismatch.
+    Matching vertex counts are not enough: independently bisecting each
+    longest edge can pair unrelated locations along two curves. Instead,
+    preserve every existing sample on both boundaries and insert vertices
+    wherever either boundary has a normalized arc-length sample the other
+    lacks. This produces a shared parameterization without moving either
+    original curve; the subsequent geometric gap check remains authoritative.
     """
     chain_a = list(edge_a)
     chain_b = list(edge_b)
-    target_count = max(len(chain_a), len(chain_b))
+    fractions = sorted(
+        _boundary_chain_normalized_positions(chain_a)
+        + _boundary_chain_normalized_positions(chain_b)
+    )
+    unique_fractions = []
+    for fraction in fractions:
+        if not unique_fractions or fraction - unique_fractions[-1] > 1e-9:
+            unique_fractions.append(fraction)
+
     for chain in (chain_a, chain_b):
-        while len(chain) < target_count:
-            segment_index = max(
-                range(len(chain) - 1),
-                key=lambda index: (chain[index + 1].co - chain[index].co).length,
-            )
-            _split_boundary_chain_segment(chain, segment_index)
+        for fraction in unique_fractions[1:-1]:
+            _insert_boundary_sample_at_fraction(chain, fraction)
+
+    if len(chain_a) != len(chain_b):
+        raise RuntimeError(
+            "Normalized sewing-boundary subdivision did not produce matching "
+            f"sample counts ({len(chain_a)} and {len(chain_b)})."
+        )
     return chain_a, chain_b
 
 
