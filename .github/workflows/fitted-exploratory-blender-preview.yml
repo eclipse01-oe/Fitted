@@ -1,18 +1,15 @@
 name: FITTED Exploratory Blender Preview
 
 on:
-  push:
+  workflow_run:
+    workflows: ["FITTED HRNet garment reconstruction"]
+    types: [completed]
     branches: [dev]
-    paths:
-      - ".github/workflows/fitted-exploratory-blender-preview.yml"
-      - "backend/app/blender/assemble_image_guided_garment.py"
-      - "backend/app/blender/assemble_mens_xl_shirt.py"
   workflow_dispatch:
     inputs:
       source_run_id:
         description: Completed HRNet run containing the four-panel pattern artifact
         required: true
-        default: "52160431840"
 
 permissions:
   actions: read
@@ -20,6 +17,7 @@ permissions:
 
 jobs:
   blender-preview:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -32,9 +30,14 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: fitted-hrnet-my-shirt-reconstruction
-          run-id: ${{ github.event.inputs.source_run_id || '52160431840' }}
+          run-id: ${{ github.event.workflow_run.id || github.event.inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: /tmp/fitted-hrnet-artifact
+
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0
 
       - name: Install pinned Blender 4.0.2
         run: |
