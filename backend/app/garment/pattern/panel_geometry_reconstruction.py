@@ -330,7 +330,7 @@ class PatternPanelGeometryReconstructor:
             back_paths[back_name] = ObservedFeaturePath(
                 name=back_name,
                 points=constrained_points,
-                source="synthetic_constrained_from_front",
+                source="synthetic_estimate",
                 confidence=front_path.confidence,
                 assumption=(
                     "Constructed from the front armhole using rigid six-landmark "
