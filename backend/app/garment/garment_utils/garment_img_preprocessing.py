@@ -6,7 +6,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-from rembg import new_session, remove
 
 from ..garment_config.garment_types import ImageInput, SegmentationConfig
 
@@ -56,6 +55,7 @@ def handle_img_types(image: ImageInput) -> np.ndarray:
 
 def _get_rembg_session(model: str):
     """Reuse one rembg session per model for the lifetime of the process."""
+    from rembg import new_session
 
     if model not in _SESSIONS:
         with _SESSION_LOCK:
@@ -112,6 +112,8 @@ def process_garment_img(
     rembg_options = {}
     if segmentation.model == "u2net_cloth_seg":
         rembg_options["cloth_category"] = segmentation.cloth_category
+
+    from rembg import remove
 
     cutout_rgba = remove(
         rgb,
