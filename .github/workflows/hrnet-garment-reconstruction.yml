@@ -235,6 +235,8 @@ jobs:
           import json
           from pathlib import Path
 
+          import cv2
+
           output_dir = Path("image/test/garment_reconstruction/blender-preview")
           expected = {
               "obj": output_dir / "my-shirt-input-exploratory.obj",
@@ -245,14 +247,60 @@ jobs:
           missing = [name for name, path in expected.items() if not path.is_file() or path.stat().st_size == 0]
           if missing:
               raise SystemExit("Blender preview outputs missing or empty: " + ", ".join(missing))
+
           report = json.loads(expected["report"].read_text(encoding="utf-8"))
           assert report.get("assembly_mode") == "exploratory_preview"
           assert report.get("physical_fit_validated") is False
           assert report.get("pattern_review_signoff") == "assistant_exploratory_visual_review"
-          assert isinstance(report.get("seam_validation_passed"), bool)
-          print("Verified OBJ, BLEND, PNG and exploratory-only report.")
-          print("Seam validation passed:", report["seam_validation_passed"])
-          print("Maximum seam gap (mm):", max((item["max_gap_mm"] for item in report["seam_gaps_before_simulation"]), default=0.0))
+
+          seam_gaps = report.get("seam_gaps_before_simulation", [])
+          maximum_gap_mm = max((float(item["max_gap_mm"]) for item in seam_gaps), default=float("inf"))
+          if not report.get("seam_validation_passed"):
+              raise SystemExit(
+                  f"Blender assembled panels with open seams; maximum gap is {maximum_gap_mm:.3f} mm."
+              )
+          if maximum_gap_mm > 2.0:
+              raise SystemExit(f"Maximum seam gap {maximum_gap_mm:.3f} mm exceeds the 2 mm limit.")
+
+          topology = report.get("seam_topology_after_assembly", {})
+          if topology.get("face_component_count") != 1:
+              raise SystemExit(
+                  "Sewing did not produce one connected garment surface: "
+                  f"{topology.get('face_component_count')} components."
+              )
+          if topology.get("non_manifold_edge_count") != 0:
+              raise SystemExit(
+                  "Sewing produced "
+                  f"{topology.get('non_manifold_edge_count')} non-manifold edges."
+              )
+
+          conflicts = report.get("shared_armhole_vertex_conflicts", [])
+          conflicting_targets = [
+              item for item in conflicts
+              if float(item.get("max_target_spread_mm", 0.0)) > 2.0
+          ]
+          if conflicting_targets:
+              worst = max(float(item["max_target_spread_mm"]) for item in conflicting_targets)
+              raise SystemExit(
+                  f"{len(conflicting_targets)} shared sleeve-cap vertices have conflicting "
+                  f"front/back targets; worst separation is {worst:.3f} mm."
+              )
+
+          image = cv2.imread(str(expected["render"]), cv2.IMREAD_COLOR)
+          if image is None or image.size == 0:
+              raise SystemExit("Blender render PNG could not be decoded.")
+          gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+          pixel_std = float(gray.std())
+          background = gray[0, 0]
+          foreground_fraction = float((abs(gray.astype("float32") - float(background)) > 8.0).mean())
+          if pixel_std < 4.0 or foreground_fraction < 0.01:
+              raise SystemExit(
+                  "Blender render is effectively blank: "
+                  f"pixel_std={pixel_std:.3f}, foreground_fraction={foreground_fraction:.4%}."
+              )
+
+          print("Verified nonblank Blender render, closed seams and connected manifold garment topology.")
+          print(f"Maximum seam gap: {maximum_gap_mm:.3f} mm; render pixel std: {pixel_std:.3f}.")
           PY
 
       - name: Publish compact HRNet seam diagnostics to dev
