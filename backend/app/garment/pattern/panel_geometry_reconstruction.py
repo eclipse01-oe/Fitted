@@ -471,18 +471,14 @@ class PatternPanelGeometryReconstructor:
         back_paths["back_underarm"] = tuple(reversed(back_paths["back_underarm"]))
 
         if synthetic_back:
-            # The procedural back is an estimate, not an independent sleeve
-            # photograph. Derive its sleeve perimeter from the normalized
-            # front sleeve so the four-view proxy does not create two
-            # incompatible outlines for one physical sleeve.
-            # Preserve opposite seam direction for the back cuff/underarm
-            # entries when named edges are emitted below.
-            # A synthetic back is generated from the front view, not
-            # independently observed. Its sleeve cap and sleeve landmarks must
-            # therefore stay in the same normalized front-view frame. Using a
-            # separately reconstructed cap here mixes two coordinate frames
-            # and can fold the averaged sleeve outline through itself.
-            back_paths["back_cap"] = front_paths["front_cap"]
+            # The synthetic back is already derived in its own normalized
+            # back-view frame. Keep its cap observation distinct: the front
+            # and back bodice armholes are different sewing curves and must
+            # not collapse onto one sleeve boundary. The cap is registered
+            # below before it contributes to the closed sleeve outline.
+            # The remaining perimeter edges describe the same physical cuff
+            # and underarm boundaries in this proxy, so retain the shared
+            # front-derived paths for those edges.
             back_paths["back_outline"] = front_paths["front_outline"]
             back_paths["back_cuff"] = front_paths["front_cuff"]
             back_paths["back_underarm"] = front_paths["front_underarm"]
@@ -497,17 +493,19 @@ class PatternPanelGeometryReconstructor:
             name: (
                 front.geometry_landmarks[name],
                 (
-                    front.geometry_landmarks[name]
-                    if synthetic_back
-                    else _transform_path((back.geometry_landmarks[name],), transform)[0]
+                    _transform_path((back.geometry_landmarks[name],), transform)[0]
                 ),
             )
             for name in landmark_names
         }
 
-        cap = _average_paths(
+        back_cap_for_outline = _orient_path_like(
             front_paths["front_cap"],
             back_paths["back_cap"],
+        )
+        cap = _average_paths(
+            front_paths["front_cap"],
+            back_cap_for_outline,
             self._SLEEVE_EDGE_SAMPLES,
             _midpoint(*aligned_landmarks[f"armpit_{side}"]),
             _midpoint(*aligned_landmarks[f"shoulder_{side}"]),
@@ -783,6 +781,23 @@ def _transform_path(
     design = np.column_stack((values, np.ones(len(values))))
     mapped = design @ transform
     return tuple((float(x), float(y)) for x, y in mapped)
+
+
+def _orient_path_like(
+    reference: tuple[Point2D, ...],
+    candidate: tuple[Point2D, ...],
+) -> tuple[Point2D, ...]:
+    """Orient a corresponding path to minimize endpoint registration error."""
+    direct = (
+        hypot(reference[0][0] - candidate[0][0], reference[0][1] - candidate[0][1])
+        + hypot(reference[-1][0] - candidate[-1][0], reference[-1][1] - candidate[-1][1])
+    )
+    reversed_candidate = tuple(reversed(candidate))
+    reverse = (
+        hypot(reference[0][0] - reversed_candidate[0][0], reference[0][1] - reversed_candidate[0][1])
+        + hypot(reference[-1][0] - reversed_candidate[-1][0], reference[-1][1] - reversed_candidate[-1][1])
+    )
+    return reversed_candidate if reverse < direct else candidate
 
 
 def _average_paths(
