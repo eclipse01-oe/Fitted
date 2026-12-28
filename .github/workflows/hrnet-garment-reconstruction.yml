@@ -203,23 +203,13 @@ jobs:
               print("Blender preview is skipped; the 2D geometry still needs correction.")
           PY
 
-      - name: Install Blender runtime libraries
+      - name: Install Blender and headless runtime libraries
         if: steps.blender_gate.outputs.eligible == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0
-
-      - name: Install pinned Blender 4.0.2
-        if: steps.blender_gate.outputs.eligible == 'true'
-        run: |
-          mkdir -p "$RUNNER_TEMP/blender"
-          curl --fail --location --retry 3 \
-            https://download.blender.org/release/Blender4.0/blender-4.0.2-linux-x64.tar.xz \
-            -o "$RUNNER_TEMP/blender.tar.xz"
-          tar -xf "$RUNNER_TEMP/blender.tar.xz" -C "$RUNNER_TEMP/blender" --strip-components=1
-          echo "$RUNNER_TEMP/blender" >> "$GITHUB_PATH"
-          export PATH="$RUNNER_TEMP/blender:$PATH"
+          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0
           blender --version
+          blender --version | grep -q "Blender 4\\.0\\.2"
 
       - name: Assemble and render static exploratory Blender preview
         if: steps.blender_gate.outputs.eligible == 'true'
