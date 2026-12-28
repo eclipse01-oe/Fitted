@@ -4,6 +4,10 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+from PIL import Image
 
 from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.garment_panel.synthetic_panel import create_synthetic_panel
@@ -17,9 +21,20 @@ class SyntheticPanelTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         unique_garment_id = Path(self.temporary.name).name
-        self.image_path = _render_synthetic_back_proxy(
+        self.front_path = Path(self.temporary.name) / "front.png"
+        Image.new("RGB", (800, 1000), "white").save(self.front_path)
+        self.front_bgra = np.zeros((1000, 800, 4), dtype=np.uint8)
+        self.front_bgra[145:821, 100:701, :3] = (190, 190, 195)
+        self.front_bgra[145:821, 100:701, 3] = 255
+        self.segmentation_patch = patch(
+            "app.garment.garment_utils.garment_img_preprocessing.process_garment_img",
+            return_value=self.front_bgra,
+        )
+        self.segmentation_patch.start()
+        self.image_path, self.rendered_landmarks = _render_synthetic_back_proxy(
             unique_garment_id,
             "plain_short_sleeve_crew_neck_v1",
+            front_image_path=self.front_path,
         )
         self.profile = get_garment_profile("short_sleeve_shirt")
         self.landmarks = _synthetic_back_template_landmarks(
@@ -27,6 +42,7 @@ class SyntheticPanelTests(unittest.TestCase):
         )
 
     def tearDown(self) -> None:
+        self.segmentation_patch.stop()
         self.image_path.unlink(missing_ok=True)
         self.temporary.cleanup()
 
