@@ -1347,14 +1347,74 @@ def place_shoulder_seam(
     }
 
 
+def _orient_unequal_edge_pair(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> list[bmesh.types.BMVert]:
+    """Orient two boundary chains without assuming equal vertex counts."""
+    if len(edge_a) < 2 or len(edge_b) < 2:
+        raise ValueError("A sewn boundary requires at least two vertices.")
+    direct = vector_distance(edge_a[0].co, edge_b[0].co) + vector_distance(edge_a[-1].co, edge_b[-1].co)
+    reverse = vector_distance(edge_a[0].co, edge_b[-1].co) + vector_distance(edge_a[-1].co, edge_b[0].co)
+    return list(reversed(edge_b)) if reverse < direct else list(edge_b)
+
+
+def _split_boundary_chain_segment(
+    chain: list[bmesh.types.BMVert],
+    segment_index: int,
+) -> None:
+    """Insert a real BMesh boundary vertex at a segment midpoint."""
+    start = chain[segment_index]
+    end = chain[segment_index + 1]
+    edge = next(
+        (candidate for candidate in start.link_edges if end in candidate.verts),
+        None,
+    )
+    if edge is None:
+        raise RuntimeError("Cannot subdivide a sewing boundary: consecutive vertices are not connected.")
+    _new_edge, new_vertex = bmesh.utils.edge_split(edge, start, 0.5)
+    chain.insert(segment_index + 1, new_vertex)
+
+
+def equalize_sewing_boundary_samples(
+    edge_a: list[bmesh.types.BMVert],
+    edge_b: list[bmesh.types.BMVert],
+) -> tuple[list[bmesh.types.BMVert], list[bmesh.types.BMVert]]:
+    """Give two physical sewing boundaries matching samples without moving their curves.
+
+    The lower-density boundary is subdivided in-place along its existing
+    boundary edges. This preserves the original polyline geometry and keeps
+    every inserted vertex on the panel boundary, unlike pairing unrelated
+    nearest vertices or moving endpoints to conceal a mismatch.
+    """
+    chain_a = list(edge_a)
+    chain_b = list(edge_b)
+    target_count = max(len(chain_a), len(chain_b))
+    for chain in (chain_a, chain_b):
+        while len(chain) < target_count:
+            segment_index = max(
+                range(len(chain) - 1),
+                key=lambda index: (chain[index + 1].co - chain[index].co).length,
+            )
+            _split_boundary_chain_segment(chain, segment_index)
+    return chain_a, chain_b
+
+
 def align_body_seams(
     edge_a: list[bmesh.types.BMVert],
     edge_b: list[bmesh.types.BMVert],
     seam_kind: str,
 ) -> list[bmesh.types.BMVert]:
-    edge_b_aligned = orient_edge_pair(edge_a, edge_b)
+    # Orient first, then add actual boundary vertices to the lower-density
+    # chain. The resulting correspondence is topological, not a loose
+    # nearest-neighbour pairing.
+    edge_b_aligned = _orient_unequal_edge_pair(edge_a, edge_b)
+    edge_a_aligned, edge_b_aligned = equalize_sewing_boundary_samples(
+        edge_a,
+        edge_b_aligned,
+    )
 
-    for a, b in zip(edge_a, edge_b_aligned):
+    for a, b in zip(edge_a_aligned, edge_b_aligned):
         # Both panels already carry the garment clearance offset. Averaging
         # coincident seam samples is sufficient; a second fixed 6 mm shift
         # distorts the mapped panels and creates a ridge along the seam.
