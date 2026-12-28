@@ -258,7 +258,10 @@ class PatternPanelGeometryReconstructionTests(unittest.TestCase):
         for side in ("left", "right"):
             sleeve = piece_map[f"{side}_sleeve"]
             edges = sleeve.edge_map
-            self.assertEqual(
+            # Front and back bodice armholes are separate sewing curves.
+            # A synthetic back must not alias the front cap, or Blender maps
+            # both armhole seams onto the same sleeve vertices.
+            self.assertNotEqual(
                 edges[f"{side}_sleeve_front_cap"],
                 edges[f"{side}_sleeve_back_cap"],
             )
