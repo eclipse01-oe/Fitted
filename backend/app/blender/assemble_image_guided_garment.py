@@ -1685,7 +1685,13 @@ def main() -> None:
             continue
         vertices_a = _edge_vertices(panels, seam["edge_a"])
         vertices_b = _edge_vertices(panels, seam["edge_b"])
-        align_body_seams(vertices_a, vertices_b, "side")
+        vertices_a, vertices_b = align_body_seams(
+            vertices_a,
+            vertices_b,
+            "side",
+        )
+        panels[seam["edge_a"]["piece"]]["edge_verts"][seam["edge_a"]["name"]] = vertices_a
+        panels[seam["edge_b"]["piece"]]["edge_verts"][seam["edge_b"]["name"]] = vertices_b
 
     arm_mapping_report = {}
     for sleeve_name in ("left_sleeve", "right_sleeve"):
