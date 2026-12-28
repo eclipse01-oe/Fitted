@@ -1240,12 +1240,19 @@ def main() -> None:
             for a, b in zip(vertices_a, aligned_b)
         ]
         mean_gap = sum(gaps) / len(gaps)
-        max_gap = max(gaps)
+        max_gap_index = max(range(len(gaps)), key=gaps.__getitem__)
+        max_gap = gaps[max_gap_index]
+        max_gap_a = vertices_a[max_gap_index].co
+        max_gap_b = aligned_b[max_gap_index].co
         print(f"FINAL SEAM CHECK {seam['name']}: {max_gap * 1000.0:.3f} mm")
         seam_gap_report.append({
             "name": seam["name"],
+            "sample_count": len(gaps),
             "mean_gap_mm": mean_gap * 1000.0,
             "max_gap_mm": max_gap * 1000.0,
+            "max_gap_sample_index": max_gap_index,
+            "max_gap_point_a_m": [float(v) for v in max_gap_a],
+            "max_gap_point_b_m": [float(v) for v in max_gap_b],
         })
         if max_gap > 0.002:
             seam_validation_passed = False
