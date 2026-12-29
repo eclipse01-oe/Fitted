@@ -58,10 +58,32 @@ _BACK_EDGE_MIRROR = {
     "right_neck_shoulder": "left_shoulder_neck",
     "left_shoulder_sleeve_top": "right_shoulder_sleeve_top",
     "right_shoulder_sleeve_top": "left_shoulder_sleeve_top",
+    "left_cuff_opening": "right_cuff_opening",
+    "right_cuff_opening": "left_cuff_opening",
     "left_sleeve_underarm": "right_sleeve_underarm",
     "right_sleeve_underarm": "left_sleeve_underarm",
     "left_side_seam": "right_side_seam",
     "right_side_seam": "left_side_seam",
+    "hem": "hem",
+    "neckline": "neckline",
+}
+_MIRROR_LANDMARK = {
+    "collar_l": "collar_r", "collar_r": "collar_l",
+    "collar_inner_edge_anchor_1": "collar_inner_edge_anchor_2",
+    "collar_inner_edge_anchor_2": "collar_inner_edge_anchor_1",
+    "shoulder_l": "shoulder_r", "shoulder_r": "shoulder_l",
+    "sleeve_l_outer_edge_mid": "sleeve_r_outer_edge_mid",
+    "sleeve_r_outer_edge_mid": "sleeve_l_outer_edge_mid",
+    "cuff_l": "cuff_r", "cuff_r": "cuff_l",
+    "cuff_l_inner": "cuff_r_inner", "cuff_r_inner": "cuff_l_inner",
+    "sleeve_l_inner_edge": "sleeve_r_inner_edge",
+    "sleeve_r_inner_edge": "sleeve_l_inner_edge",
+    "armpit_l": "armpit_r", "armpit_r": "armpit_l",
+    "side_seam_l_upper": "side_seam_r_upper",
+    "side_seam_r_upper": "side_seam_l_upper",
+    "side_seam_l_mid": "side_seam_r_mid",
+    "side_seam_r_mid": "side_seam_l_mid",
+    "hem_l_corner": "hem_r_corner", "hem_r_corner": "hem_l_corner",
 }
 _REQUIRED = {
     "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
@@ -218,7 +240,7 @@ def main():
                 "name": seam.name,
                 "edge_a": {"piece": seam.edge_a.piece_name, "name": seam.edge_a.edge_name},
                 "edge_b": {"piece": seam.edge_b.piece_name, "name": _BACK_EDGE_MIRROR[seam.edge_a.edge_name]},
-                "reverse_b": True,
+                "reverse_b": False,
             }
             for seam in pattern.seams
         ],
@@ -273,9 +295,16 @@ def main():
         }
         piece_trace = {}
         for edge in piece["edges"]:
-            names = _EDGE_PATHS.get(edge["name"])
-            if names is None:
+            if edge["name"] not in _EDGE_PATHS:
                 raise ValueError(f"No normalized sewing-boundary schema for edge {edge['name']!r}.")
+            if view == "front":
+                names = _EDGE_PATHS[edge["name"]]
+            else:
+                source_edge = _BACK_EDGE_MIRROR[edge["name"]]
+                names = tuple(
+                    _MIRROR_LANDMARK.get(name, name)
+                    for name in _EDGE_PATHS[source_edge]
+                )
             image_points = [assessments[name]["point"] for name in names]
             traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
@@ -339,12 +368,12 @@ def main():
         },
         "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; internal armpit landmarks remain construction anchors, not contour vertices",
         "seam_contour_adjustments": [],
-        "seam_pairing_policy": "front image-left edges pair with back image-right edges, and front image-right edges pair with back image-left edges; back panel coordinates are horizontally aligned to the front garment frame",
+        "seam_pairing_policy": "front image-left edges pair with back image-right edges and vice versa; back edge anchor sequences are mirrored from their physical front counterparts and retain the same traversal direction in the shared garment frame",
     }
     document["garmentiq_landmark_summary"] = str(
         normalized_dir / "normalized-landmark-summary.json")
     document["seam_length_validation_source"] = "unmodified traced segmentation contours"
-    document["seam_pairing_policy"] = "cross-view left/right correspondence with reversed back edge traversal"
+    document["seam_pairing_policy"] = "cross-view left/right correspondence with mirrored back anchor sequences; both panels use the same physical traversal direction"
 
     (output / "two-panel-pattern.json").write_text(
         json.dumps(document, indent=2) + "\n", encoding="utf-8")
