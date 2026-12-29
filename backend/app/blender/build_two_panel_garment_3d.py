@@ -1,5 +1,7 @@
 """Build a standalone 3D T-shirt from the isolated two-panel pattern.
 
+Panel boundary coordinates are now sourced from named GarmentIQ detections.
+
 This stage deliberately has no mannequin, body collision, or fit claim. It maps
 the front/back cut-on-sleeve panels to a continuous 3D garment shell, stitches
 their corresponding boundaries, renders studio views, and exports OBJ/BLEND.
