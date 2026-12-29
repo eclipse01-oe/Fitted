@@ -6,7 +6,7 @@ GarmentIQ anchors; no sleeve/side seam location is inferred from height.
 """
 from __future__ import annotations
 
-from math import isfinite
+from math import isfinite, pi, sin
 from typing import Any, Mapping
 
 
@@ -212,7 +212,7 @@ def apply_garmentiq_landmarks(
                 dx, dy = end[0] - start[0], end[1] - start[1]
                 for t in (0.25, 0.5, 0.75):
                     result.append([
-                        start[0] + dx * t + outward_sign * amplitude * __import__("math").sin(__import__("math").pi * t),
+                        start[0] + dx * t + outward_sign * amplitude * sin(pi * t),
                         start[1] + dy * t,
                     ])
                 result.append([end[0], end[1]])
