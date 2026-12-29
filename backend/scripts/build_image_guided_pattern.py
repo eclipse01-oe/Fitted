@@ -390,13 +390,24 @@ def _auto_trace_armholes(
         end = landmarks[f"armpit_{side}"]
         side_name = "left" if side == "l" else "right"
         name = f"{view}_{side_name}_armhole"
-        candidate = trace_dark_ridge_path(image_rgb, mask, name=name, start=start, end=end)
+        # The sleeve-to-bodice junction can bow well beyond the old 22 px
+        # straight-chord corridor. Search a wider image-evidence band and
+        # represent a clean single-bend trace as an explicit cubic Bézier.
+        candidate = trace_dark_ridge_path(
+            image_rgb, mask, name=name, start=start, end=end,
+            band_px=48, sample_count=160, ridge_offset_px=3.0,
+        )
         accepted = bool(candidate.accepted)
         original_points = tuple((point[0] * scale_x, point[1] * scale_y) for point in candidate.points)
         candidate_document = {
             "name": candidate.name,
             "source": path_source,
             "method": candidate.method,
+            "geometry": candidate.curve_type,
+            "bezier_control_points_processed_image_px": [
+                list(point) for point in candidate.control_points
+            ],
+            "curve_fit_max_deviation_px": candidate.curve_fit_max_deviation_px,
             "confidence": candidate.confidence,
             "confidence_semantics": "heuristic quality score; not a calibrated probability",
             "accepted": accepted,
