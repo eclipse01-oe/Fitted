@@ -123,14 +123,14 @@ def make_mapper(profile, pattern_document):
         "hem_l_corner": 0.0,
         "hem_r_corner": 0.0,
         "hem_center": body_depth * 0.85,
-        "sleeve_l_outer_edge_mid": upper_radius * 0.75,
-        "sleeve_r_outer_edge_mid": upper_radius * 0.75,
-        "cuff_l": cuff_radius * 0.65,
-        "cuff_l_inner": -cuff_radius * 0.65,
-        "cuff_r": cuff_radius * 0.65,
-        "cuff_r_inner": -cuff_radius * 0.65,
-        "sleeve_l_inner_edge": -upper_radius * 0.65,
-        "sleeve_r_inner_edge": -upper_radius * 0.65,
+        "sleeve_l_outer_edge_mid": 0.0,
+        "sleeve_r_outer_edge_mid": 0.0,
+        "cuff_l": 0.0,
+        "cuff_l_inner": 0.0,
+        "cuff_r": 0.0,
+        "cuff_r_inner": 0.0,
+        "sleeve_l_inner_edge": 0.0,
+        "sleeve_r_inner_edge": 0.0,
     }
 
     anchors_by_face = {}
@@ -143,6 +143,22 @@ def make_mapper(profile, pattern_document):
             if point is None or name not in depth_by_name:
                 continue
             anchors.append((float(point[0]), float(point[1]), sign * depth_by_name[name]))
+        # Interior-only shape constraints add volume without changing detected
+        # boundary landmarks or using height to identify sewing edges.
+        points = piece["detected_landmarks"]
+        left_cuff = points["cuff_l"]["pattern_point_cm"]
+        left_inner = points["cuff_l_inner"]["pattern_point_cm"]
+        right_cuff = points["cuff_r"]["pattern_point_cm"]
+        right_inner = points["cuff_r_inner"]["pattern_point_cm"]
+        anchors.extend([
+            ((left_cuff[0] + left_inner[0]) * 0.5,
+             (left_cuff[1] + left_inner[1]) * 0.5, sign * cuff_radius),
+            ((right_cuff[0] + right_inner[0]) * 0.5,
+             (right_cuff[1] + right_inner[1]) * 0.5, sign * cuff_radius),
+            (0.0,
+             (points["shoulder_l"]["pattern_point_cm"][1] + points["hem_center"]["pattern_point_cm"][1]) * 0.5,
+             sign * body_depth),
+        ])
         if len(anchors) < 8:
             raise ValueError(f"{face} panel has only {len(anchors)} usable named 3D landmark anchors.")
         anchors_by_face[face] = anchors
