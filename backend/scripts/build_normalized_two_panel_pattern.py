@@ -1,0 +1,355 @@
+"""Build the isolated two-panel pattern from normalized landmarks and mask contours."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+import cv2
+
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
+from app.garment.pattern.two_panel_cut_on_sleeve import (
+    build_two_panel_cut_on_sleeve_tshirt_pattern,
+    validate_two_panel_pattern,
+)
+from app.garment.reconstruction_v2.boundary_tracing import (
+    normalized_pixel_to_pattern_cm,
+    trace_contour_path,
+)
+
+_EDGE_PATHS = {
+    "left_shoulder_sleeve_top": ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l"),
+    "left_cuff_opening": ("cuff_l_inner", "cuff_l"),
+    "left_sleeve_underarm": ("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
+    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper", "armpit_l"),
+    "hem": ("hem_r_corner", "hem_center", "hem_l_corner"),
+    "right_side_seam": ("armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"),
+    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
+    "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
+    "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
+    "left_shoulder_neck": ("shoulder_l", "collar_l"),
+    "neckline": ("collar_l", "collar_center_outer", "collar_r"),
+    "right_neck_shoulder": ("collar_r", "shoulder_r"),
+}
+_PANEL_LANDMARKS = {
+    "left_shoulder": "shoulder_l",
+    "right_shoulder": "shoulder_r",
+    "left_underarm": "armpit_l",
+    "right_underarm": "armpit_r",
+    "left_cuff_top": "cuff_l",
+    "left_cuff_bottom": "cuff_l_inner",
+    "right_cuff_top": "cuff_r",
+    "right_cuff_bottom": "cuff_r_inner",
+    "left_waist": "side_seam_l_mid",
+    "right_waist": "side_seam_r_mid",
+    "left_hem": "hem_l_corner",
+    "right_hem": "hem_r_corner",
+    "center_hem": "hem_center",
+}
+_REQUIRED = {
+    "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
+    "sleeve_l_outer_edge_mid", "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge",
+    "armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner",
+    "hem_center", "hem_r_corner", "side_seam_r_mid", "side_seam_r_upper",
+    "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner", "cuff_r",
+    "sleeve_r_outer_edge_mid",
+}
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--normalized-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--seam-tolerance", type=float, default=0.02)
+    return parser.parse_args()
+
+
+def _measurement_cm(manifest: dict[str, Any], group_name: str, name: str) -> float:
+    units = {"mm": 0.1, "cm": 1.0, "m": 100.0, "in": 2.54}
+    for item in manifest.get("measurements", {}).get(group_name, []):
+        if item.get("name") == name:
+            unit = str(item.get("unit", "cm")).lower()
+            if unit not in units:
+                raise ValueError(f"Unsupported unit {unit!r} for {group_name}.{name}")
+            return float(item["value"]) * units[unit]
+    raise ValueError(f"Missing manifest measurement {group_name}.{name}")
+
+
+def _measurement_profile(manifest_path: Path, profile_path: Path | None) -> dict[str, Any]:
+    profile = (
+        json.loads(profile_path.read_text(encoding="utf-8"))
+        if profile_path else load_mens_xl_measurement_profile()
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    finished = profile["finished_garment_measurements"]
+    finished["chest_flat_width"] = _measurement_cm(
+        manifest, "finished_garment", "flat_chest_width")
+    finished["chest_circumference"] = _measurement_cm(
+        manifest, "finished_garment", "chest_circumference")
+    finished["front_body_length"] = _measurement_cm(
+        manifest, "finished_garment", "body_length")
+    finished["back_body_length"] = finished["front_body_length"]
+    finished["shoulder_width"] = _measurement_cm(
+        manifest, "finished_garment", "shoulder_width")
+    finished["sleeve_length"] = _measurement_cm(
+        manifest, "finished_garment", "sleeve_length")
+    profile["profile"]["measurement_basis"] = (
+        "manifest measurements override simulated baseline; unprovided dimensions remain profile estimates"
+    )
+    return profile
+
+
+def _edge_json(edge):
+    return {
+        "name": edge.name,
+        "start": list(edge.start),
+        "end": list(edge.end),
+        "curve_type": edge.curve_type,
+        "control_points": [list(point) for point in edge.control_points],
+    }
+
+
+def _assessments(summary: dict[str, Any], view: str) -> dict[str, dict[str, Any]]:
+    result = {}
+    for item in summary["landmark_quality"][view]["assessments"]:
+        name = item["name"]
+        point = item["point"]
+        if name in result:
+            raise ValueError(f"Duplicate normalized landmark {name!r} in {view}.")
+        if len(point) != 2 or not all(math.isfinite(float(v)) for v in point):
+            raise ValueError(f"Invalid normalized landmark coordinate for {view}.{name}.")
+        result[name] = {**item, "point": (float(point[0]), float(point[1]))}
+    missing = sorted(_REQUIRED - set(result))
+    if missing:
+        raise ValueError(f"{view} is missing required landmarks: " + ", ".join(missing))
+    return result
+
+
+def _polyline_length(points):
+    return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+def _write_svg(document: dict[str, Any], path: Path):
+    pieces = document["pieces"]
+    all_points = [
+        point for piece in pieces for edge in piece["edges"]
+        for point in (edge["start"], *edge.get("control_points", []), edge["end"])
+    ]
+    min_x = min(p[0] for p in all_points)
+    max_x = max(p[0] for p in all_points)
+    min_y = min(p[1] for p in all_points)
+    max_y = max(p[1] for p in all_points)
+    scale, gap = 9.0, 100.0
+    panel_width = max(1.0, (max_x - min_x) * scale)
+    panel_height = max(1.0, (max_y - min_y) * scale)
+    width, height = panel_width * 2 + gap + 140, panel_height + 140
+    chunks = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}">',
+        '<rect width="100%" height="100%" fill="#fff"/>',
+        '<style>text{font-family:Arial,sans-serif;fill:#20242a}.edge{fill:none;stroke:#245b91;stroke-width:2.2}.opening{stroke:#d17a25;stroke-dasharray:7 5}</style>',
+    ]
+    for index, piece in enumerate(pieces):
+        x_offset = 70 + index * (panel_width + gap)
+        chunks.append(
+            f'<text x="{x_offset + panel_width/2:.1f}" y="32" text-anchor="middle" font-size="22" font-weight="bold">{piece["name"].replace("_", " ").title()}</text>'
+        )
+        for edge in piece["edges"]:
+            chain = [edge["start"], *edge.get("control_points", []), edge["end"]]
+            d = f"M {x_offset + (chain[0][0]-min_x)*scale:.2f},{50 + (chain[0][1]-min_y)*scale:.2f}"
+            for point in chain[1:]:
+                d += f" L {x_offset + (point[0]-min_x)*scale:.2f},{50 + (point[1]-min_y)*scale:.2f}"
+            opening = edge["name"] in {"neckline", "hem"} or "cuff_opening" in edge["name"]
+            chunks.append(f'<path class="edge {"opening" if opening else ""}" d="{d}"/>')
+    chunks.append("</svg>")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(chunks), encoding="utf-8")
+
+
+def main():
+    args = parse_args()
+    normalized_dir = args.normalized_dir.expanduser().resolve()
+    output = args.output_dir.expanduser().resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    summary = json.loads((normalized_dir / "normalized-landmark-summary.json").read_text())
+    pipeline_report = json.loads((normalized_dir / "normalized-two-view-pipeline-report.json").read_text())
+    profile = _measurement_profile(args.input.expanduser().resolve(), args.profile)
+    pixels_per_mm = float(pipeline_report["canonical_frame"]["pixels_per_mm"])
+    shoulder_slope = float(profile["finished_garment_measurements"]["shoulder_slope"])
+
+    pattern = build_two_panel_cut_on_sleeve_tshirt_pattern(profile)
+    validation = validate_two_panel_pattern(pattern)
+    document = {
+        "schema_version": 2,
+        "construction": "experimental_cut_on_sleeve",
+        "profile_name": pattern.profile_name,
+        "unit": pattern.unit,
+        "piece_count": len(pattern.pieces),
+        "pieces": [
+            {
+                "name": piece.name,
+                "cut_quantity": piece.cut_quantity,
+                "edges": [_edge_json(edge) for edge in piece.boundary],
+                "landmarks": {name: list(point) for name, point in piece.landmarks.items()},
+                "cut_boundary": [list(point) for point in piece.cut_boundary],
+            }
+            for piece in pattern.pieces
+        ],
+        "seams": [
+            {
+                "name": seam.name,
+                "edge_a": {"piece": seam.edge_a.piece_name, "name": seam.edge_a.edge_name},
+                "edge_b": {"piece": seam.edge_b.piece_name, "name": seam.edge_b.edge_name},
+                "reverse_b": seam.reverse_b,
+            }
+            for seam in pattern.seams
+        ],
+        "openings": [
+            {"name": opening.name, "piece": opening.edge.piece_name, "edge": opening.edge.edge_name}
+            for opening in pattern.openings
+        ],
+        "validation": validation,
+        "blender_assembly_status": "not_yet_run",
+        "measurement_profile": profile,
+        "normalized_pipeline_report": str(
+            (normalized_dir / "normalized-two-view-pipeline-report.json")
+        ),
+    }
+
+    trace_report = {"schema_version": 1, "geometry_source": "normalized_segmentation_contours"}
+    edge_lengths = {}
+    for piece in document["pieces"]:
+        view = "front" if piece["name"] == "front_panel" else "back"
+        mask_path = normalized_dir / "final-detection-debug" / view / "mask.png"
+        mask = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
+        if mask is None:
+            raise FileNotFoundError(f"Missing {view} segmentation mask: {mask_path}")
+        assessments = _assessments(summary, view)
+        shoulder_left = assessments["shoulder_l"]["point"]
+        shoulder_right = assessments["shoulder_r"]["point"]
+        origin = (
+            (shoulder_left[0] + shoulder_right[0]) / 2.0,
+            (shoulder_left[1] + shoulder_right[1]) / 2.0,
+        )
+        mapped = {
+            name: normalized_pixel_to_pattern_cm(
+                item["point"], shoulder_origin_px=origin,
+                shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm)
+            for name, item in assessments.items()
+        }
+        piece["landmarks"] = {
+            panel_name: list(mapped[detected_name])
+            for panel_name, detected_name in _PANEL_LANDMARKS.items()
+        }
+        piece["detected_landmarks"] = {
+            name: {
+                "landmark_id": item.get("landmark_id"),
+                "confidence": item.get("confidence"),
+                "status": item.get("status"),
+                "source": item.get("source"),
+                "image_point": list(item["point"]),
+                "pattern_point_cm": list(mapped[name]),
+            }
+            for name, item in assessments.items()
+        }
+        piece_trace = {}
+        for edge in piece["edges"]:
+            names = _EDGE_PATHS.get(edge["name"])
+            if names is None:
+                raise ValueError(f"No normalized sewing-boundary schema for edge {edge['name']!r}.")
+            image_points = [assessments[name]["point"] for name in names]
+            traced, details = trace_contour_path(mask, image_points, names)
+            pattern_points = [
+                normalized_pixel_to_pattern_cm(
+                    point, shoulder_origin_px=origin,
+                    shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm)
+                for point in traced
+            ]
+            if len(pattern_points) < 2:
+                raise ValueError(f"Contour trace for {view}.{edge['name']} has fewer than two points.")
+            edge["start"] = list(pattern_points[0])
+            edge["end"] = list(pattern_points[-1])
+            edge["curve_type"] = "polyline"
+            edge["control_points"] = [list(point) for point in pattern_points[1:-1]]
+            length_cm = _polyline_length(pattern_points)
+            edge_lengths[(piece["name"], edge["name"])] = length_cm
+            details["trace_length_cm"] = length_cm
+            details["landmark_sequence"] = list(names)
+            details["warnings"] = [
+                f"Anchor {item['landmark']} projects {item['distance_px']:.1f}px from the mask contour."
+                for item in details["anchor_projections"]
+                if item["distance_px"] > 25.0
+            ]
+            piece_trace[edge["name"]] = details
+        piece["boundary_trace"] = piece_trace
+        trace_report[piece["name"]] = piece_trace
+
+    sewing_checks = []
+    for seam in document["seams"]:
+        a_ref, b_ref = seam["edge_a"], seam["edge_b"]
+        length_a = edge_lengths[(a_ref["piece"], a_ref["name"])]
+        length_b = edge_lengths[(b_ref["piece"], b_ref["name"])]
+        difference = abs(length_a - length_b) / max((length_a + length_b) / 2.0, 1e-9)
+        sewing_checks.append({
+            "seam": seam["name"],
+            "panel_a_length_cm": round(length_a, 4),
+            "panel_b_length_cm": round(length_b, 4),
+            "relative_difference": round(difference, 6),
+            "status": "pass" if difference <= args.seam_tolerance else "review",
+        })
+
+    document["landmark_sewing_edge_validation"] = {
+        "status": "pass" if all(item["status"] == "pass" for item in sewing_checks) else "review",
+        "tolerance": args.seam_tolerance,
+        "checks": sewing_checks,
+        "geometry_method": "actual segmentation contour traced between ordered normalized GarmentIQ landmarks",
+        "edge_length_adjustments": [],
+    }
+    document["landmark_mapping"] = {
+        "source": "GarmentIQ second-pass detections on measurement-normalized images",
+        "coordinate_calibration": "canonical pixels-per-mm frame; local panel origin at shoulder midpoint; no second scale fitting",
+        "minimum_confidence": 0.35,
+        "views": {
+            view: {
+                "landmark_count": len(summary["landmark_quality"][view]["assessments"]),
+                "source_coordinate_space": "normalized_image_pixels",
+                "target_coordinate_space": "pattern_centimetres",
+            }
+            for view in ("front", "back")
+        },
+        "edge_geometry": "segmentation-mask contour arcs between ordered semantic landmark anchors",
+        "seam_contour_adjustments": [],
+    }
+    document["garmentiq_landmark_summary"] = str(
+        normalized_dir / "normalized-landmark-summary.json")
+    document["seam_length_validation_source"] = "unmodified traced segmentation contours"
+
+    (output / "two-panel-pattern.json").write_text(
+        json.dumps(document, indent=2) + "\n", encoding="utf-8")
+    (output / "boundary-trace-report.json").write_text(
+        json.dumps(trace_report, indent=2) + "\n", encoding="utf-8")
+    (output / "measurement-profile.json").write_text(
+        json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+    _write_svg(document, output / "two-panel-pattern.svg")
+    print(json.dumps({
+        "status": document["landmark_sewing_edge_validation"]["status"],
+        "panel_count": document["piece_count"],
+        "seam_count": len(document["seams"]),
+        "sewing_checks": sewing_checks,
+        "boundary_trace_report": str(output / "boundary-trace-report.json"),
+        "pattern_json": str(output / "two-panel-pattern.json"),
+        "pattern_svg": str(output / "two-panel-pattern.svg"),
+        "edge_length_adjustments": [],
+    }, indent=2))
+
+
+if __name__ == "__main__":
+    main()
