@@ -69,7 +69,7 @@ jobs:
       - name: Install Blender for standalone garment reconstruction
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender libgl1 libglib2.0-0 libsm6 libxext6 libxrender1
+          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0 libglib2.0-0
           blender --version
       - name: Reconstruct the standalone 3D garment in Blender
         working-directory: backend
