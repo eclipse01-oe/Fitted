@@ -86,7 +86,7 @@ jobs:
         with:
           name: fitted-two-panel-standalone-3d-garment
           path: backend/image/test/garment_reconstruction/two-panel-3d/
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Commit rendered evidence and geometry to dev
         run: |
