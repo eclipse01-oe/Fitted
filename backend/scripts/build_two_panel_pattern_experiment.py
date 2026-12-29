@@ -14,7 +14,8 @@ from app.garment.pattern.two_panel_cut_on_sleeve import (
     build_two_panel_cut_on_sleeve_tshirt_pattern,
     validate_two_panel_pattern,
 )
-from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile\nfrom app.garment.pattern.two_panel_landmark_mapping import apply_garmentiq_landmarks
+from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
+from app.garment.pattern.two_panel_landmark_mapping import apply_garmentiq_landmarks
 
 
 def _edge_json(edge):
