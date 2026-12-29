@@ -125,13 +125,22 @@ def make_mapper(profile):
             if top_y-1e-5 <= y <= bottom_y+1e-5:
                 v = max(0.0, min(1.0, (y-top_y)/max(1e-6, bottom_y-top_y)))
                 theta = math.pi*v
-                radius = upper_radius*(1-u) + cuff_radius*u
+                depth_radius = upper_radius*(1-u) + cuff_radius*u
                 axis_x = (shoulder_half + u*sleeve_length)*scale*side
-                axis_z = body_height - shoulder_slope*scale - u*sleeve_length*scale*math.sin(angle)
+                # The sleeve's top and underarm boundaries must meet the
+                # torso at the same 3D heights. Use an elliptical cross-section:
+                # depth radius comes from sleeve circumference, while vertical
+                # radius follows the actual top/bottom pattern boundaries.
+                top_z = body_height - shoulder_slope*scale - u*sleeve_length*scale*math.sin(angle)
+                underarm_z = body_height - underarm_start*scale
+                cuff_bottom_z = top_z - cuff_width*scale
+                bottom_z = underarm_z + u*(cuff_bottom_z-underarm_z)
+                center_z = (top_z + bottom_z)*0.5
+                vertical_radius = max(1e-6, (top_z-bottom_z)*0.5)
                 depth_sign = -1.0 if face == "front" else 1.0
                 return (axis_x,
-                        depth_sign*radius*math.sin(theta),
-                        axis_z + radius*math.cos(theta))
+                        depth_sign*depth_radius*math.sin(theta),
+                        center_z + vertical_radius*math.cos(theta))
         # Torso: a shallow convex front/back shell, meeting at side seams.
         x_norm = min(1.0, ax/max(chest_half, 1e-6))
         lateral = math.cos(x_norm*math.pi/2)
@@ -258,6 +267,14 @@ def main():
     mesh.from_pydata(vertices, [], faces)
     mesh.validate(verbose=True)
     mesh.update()
+    # Recalculate a consistent outward orientation across the stitched shell.
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
     garment = bpy.data.objects.new("FITTED_TwoPanel_Garment", mesh)
     bpy.context.scene.collection.objects.link(garment)
 
@@ -270,6 +287,10 @@ def main():
     garment.data.materials.append(material)
     for polygon in garment.data.polygons:
         polygon.use_smooth = True
+    subdivision = garment.modifiers.new("Surface_Refinement", "SUBSURF")
+    subdivision.subdivision_type = "CATMULL_CLARK"
+    subdivision.levels = 2
+    subdivision.render_levels = 2
     solidify = garment.modifiers.new("Fabric_Thickness", "SOLIDIFY")
     solidify.thickness = 0.0012
     solidify.offset = 0.0
