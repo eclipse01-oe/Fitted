@@ -160,7 +160,7 @@ def make_mapper(profile):
         "body_height_m": body_height, "body_depth_m": body_depth,
         "upper_sleeve_radius_m": upper_radius, "cuff_radius_m": cuff_radius,
         "sleeve_axis_down_angle_degrees": 13.0,
-        "mapping": "measurement-scaled torso shell plus continuous half-cylinder cut-on sleeves",
+        "mapping": "GarmentIQ-landmark-driven panel boundaries with measurement-calibrated 3D depth",
     }
 
 
@@ -401,7 +401,7 @@ def main():
             "boundary_edge_count": boundary_edges, "overused_edge_count": overused_edges,
             "connected_face_components": component_count,
         },
-        "mapping": mapping_info,
+        "mapping": mapping_info,\n        "landmark_mapping": document.get("landmark_mapping"),\n        "landmark_sewing_edge_validation": document.get("landmark_sewing_edge_validation"),
         "mannequin_used": False,
         "cloth_simulation": "not_run",
         "physical_drape_validated": False,
