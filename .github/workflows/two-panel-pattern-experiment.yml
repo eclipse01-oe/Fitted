@@ -62,3 +62,5 @@ jobs:
           name: fitted-two-panel-pattern-experiment
           path: backend/image/test/garment_reconstruction/two-panel-experiment/
           if-no-files-found: error
+
+# The report builder adds the backend package root to sys.path for direct execution.
