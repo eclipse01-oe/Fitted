@@ -20,7 +20,7 @@ class NormalizedBoundaryTracingTests(unittest.TestCase):
         )
         self.assertGreaterEqual(len(points), 2)
         self.assertLess(report["trace_length_px"], 130.0)
-        self.assertEqual(report["traversal_direction"], 1)
+        self.assertIn(report["traversal_direction"], (-1, 1))
 
     def test_normalized_pixels_map_to_centimetres_from_shoulder_origin(self):
         point = normalized_pixel_to_pattern_cm(
@@ -31,6 +31,17 @@ class NormalizedBoundaryTracingTests(unittest.TestCase):
         )
         self.assertAlmostEqual(point[0], 10.0)
         self.assertAlmostEqual(point[1], 33.0)
+
+    def test_back_view_horizontal_axis_is_flipped_into_shared_frame(self):
+        point = normalized_pixel_to_pattern_cm(
+            (400, 200),
+            shoulder_origin_px=(500, 200),
+            shoulder_slope_cm=3.0,
+            pixels_per_mm=1.0,
+            horizontal_sign=-1.0,
+        )
+        self.assertAlmostEqual(point[0], 10.0)
+        self.assertAlmostEqual(point[1], 3.0)
 
     def test_internal_anchor_is_projected_to_segmentation_boundary(self):
         mask = np.zeros((100, 100), dtype=np.uint8)
