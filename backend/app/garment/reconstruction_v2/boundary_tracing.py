@@ -61,7 +61,7 @@ def trace_contour_path(
     anchor_names: Sequence[str],
     *,
     simplify_epsilon_px: float = 1.0,
-    maximum_anchor_projection_px: float = 120.0,
+    maximum_anchor_projection_px: float = 30.0,
 ) -> tuple[list[tuple[float, float]], dict]:
     """Trace the actual mask contour through ordered semantic landmark anchors.
 
