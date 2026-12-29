@@ -26,7 +26,62 @@ class FeaturePathCandidate:
     offset_std_px: float
     mask_coverage: float
     accepted: bool
-    method: str = "opencv_dark_ridge_dp_v1"
+    method: str = "opencv_multiscale_ridge_dp_bezier_v2"
+    curve_type: str = "sampled_polyline"
+    control_points: tuple[Point2D, ...] = ()
+    curve_fit_max_deviation_px: float = 0.0
+
+
+def _fit_cubic_bezier(
+    points: np.ndarray,
+) -> tuple[tuple[Point2D, Point2D], np.ndarray, float]:
+    """Fit a cubic Bézier to an observed path while preserving its endpoints."""
+    if points.ndim != 2 or points.shape[1] != 2 or len(points) < 4:
+        raise ValueError("A cubic Bézier fit requires at least four 2D points.")
+
+    distances = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(distances)))
+    if cumulative[-1] <= 1e-8:
+        raise ValueError("Cannot fit a curve to a zero-length path.")
+    parameters = cumulative / cumulative[-1]
+    t = parameters
+    u = 1.0 - t
+    p0, p3 = points[0], points[-1]
+    basis_1 = 3.0 * u * u * t
+    basis_2 = 3.0 * u * t * t
+    residual = (
+        points
+        - (u ** 3)[:, None] * p0
+        - (t ** 3)[:, None] * p3
+    )
+    design = np.column_stack((basis_1, basis_2))
+    controls, *_ = np.linalg.lstsq(design, residual, rcond=None)
+    p1, p2 = controls[0], controls[1]
+
+    sample_t = np.linspace(0.0, 1.0, len(points))
+    sample_u = 1.0 - sample_t
+    fitted = (
+        (sample_u ** 3)[:, None] * p0
+        + (3.0 * sample_u ** 2 * sample_t)[:, None] * p1
+        + (3.0 * sample_u * sample_t ** 2)[:, None] * p2
+        + (sample_t ** 3)[:, None] * p3
+    )
+    # Compare at the original arc-length parameters, not merely at the
+    # equally spaced output samples.
+    fitted_at_observations = (
+        (u ** 3)[:, None] * p0
+        + (3.0 * u ** 2 * t)[:, None] * p1
+        + (3.0 * u * t ** 2)[:, None] * p2
+        + (t ** 3)[:, None] * p3
+    )
+    max_deviation = float(
+        np.max(np.linalg.norm(fitted_at_observations - points, axis=1))
+    )
+    control_points = (
+        (float(p1[0]), float(p1[1])),
+        (float(p2[0]), float(p2[1])),
+    )
+    return control_points, fitted, max_deviation
 
 
 def _sample(image: np.ndarray, points: np.ndarray) -> np.ndarray:
@@ -48,9 +103,9 @@ def trace_dark_ridge_path(
     name: str,
     start: Point2D,
     end: Point2D,
-    band_px: int = 22,
-    sample_count: int = 120,
-    ridge_offset_px: float = 4.0,
+    band_px: int = 48,
+    sample_count: int = 160,
+    ridge_offset_px: float = 3.0,
     smoothness_penalty: float = 0.12,
 ) -> FeaturePathCandidate:
     """Find a smooth dark seam ridge between two semantic garment landmarks.
@@ -107,13 +162,25 @@ def trace_dark_ridge_path(
         base = start_point + fraction * direction
         candidates = base[None, :] + offsets[:, None] * normal[None, :]
         center_intensity = _sample(enhanced, candidates)
-        minus_intensity = _sample(
-            enhanced, candidates - ridge_offset_px * normal[None, :]
-        )
-        plus_intensity = _sample(
-            enhanced, candidates + ridge_offset_px * normal[None, :]
-        )
-        ridge = (0.5 * (minus_intensity + plus_intensity) - center_intensity) / 255.0
+        # Armhole stitching varies in width and contrast. Evaluate several
+        # ridge scales and retain the strongest dark-line response instead of
+        # assuming one fixed seam width for every photograph.
+        ridge_responses = []
+        for ridge_distance in (
+            ridge_offset_px * 0.67,
+            ridge_offset_px,
+            ridge_offset_px * 1.5,
+        ):
+            minus_intensity = _sample(
+                enhanced, candidates - ridge_distance * normal[None, :]
+            )
+            plus_intensity = _sample(
+                enhanced, candidates + ridge_distance * normal[None, :]
+            )
+            ridge_responses.append(
+                (0.5 * (minus_intensity + plus_intensity) - center_intensity) / 255.0
+            )
+        ridge = np.max(np.stack(ridge_responses, axis=0), axis=0)
         ridge_grid[sample_index] = ridge
 
         x_indices = np.clip(
@@ -153,10 +220,16 @@ def trace_dark_ridge_path(
         selected_indices.append(offset_index)
     selected_indices.reverse()
 
-    path = np.asarray(
+    observed_path = np.asarray(
         [positions[index][offset_index] for index, offset_index in enumerate(selected_indices)],
         dtype=np.float64,
     )
+    control_points, bezier_path, fit_deviation = _fit_cubic_bezier(observed_path)
+    # Keep the exact image-traced polyline when a single cubic cannot represent
+    # the observed shape within 3 px. Otherwise store a smooth Bézier sample
+    # sequence plus its two explicit control landmarks.
+    use_bezier = fit_deviation <= 3.0
+    path = bezier_path if use_bezier else observed_path
     ridge_values = np.asarray(
         [ridge_grid[index, offset_index] for index, offset_index in enumerate(selected_indices)],
         dtype=np.float64,
@@ -199,6 +272,9 @@ def trace_dark_ridge_path(
         offset_std_px=offset_std,
         mask_coverage=mask_coverage,
         accepted=accepted,
+        curve_type="cubic_bezier" if use_bezier else "sampled_polyline",
+        control_points=control_points if use_bezier else (),
+        curve_fit_max_deviation_px=fit_deviation,
     )
 
 
