@@ -370,6 +370,12 @@ def main():
         )
         debug_files["back"]["landmarks.png"] = str(original_overlay.relative_to(output))
 
+    # Keep only stable per-view diagnostics; timestamped CreateGarment folders
+    # would create noisy rename conflicts in the GitHub evidence commit.
+    for child in final_debug.iterdir():
+        if child.is_dir() and child.name not in {"front", "back"}:
+            shutil.rmtree(child)
+
     comparisons = {}
     front_before = bootstrap.views["front"].geometry_landmarks
     front_after = final_reconstruction.views["front"].geometry_landmarks
