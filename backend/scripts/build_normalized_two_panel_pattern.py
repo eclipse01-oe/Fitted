@@ -53,6 +53,16 @@ _PANEL_LANDMARKS = {
     "right_hem": "hem_r_corner",
     "center_hem": "hem_center",
 }
+_BACK_EDGE_MIRROR = {
+    "left_shoulder_neck": "right_neck_shoulder",
+    "right_neck_shoulder": "left_shoulder_neck",
+    "left_shoulder_sleeve_top": "right_shoulder_sleeve_top",
+    "right_shoulder_sleeve_top": "left_shoulder_sleeve_top",
+    "left_sleeve_underarm": "right_sleeve_underarm",
+    "right_sleeve_underarm": "left_sleeve_underarm",
+    "left_side_seam": "right_side_seam",
+    "right_side_seam": "left_side_seam",
+}
 _REQUIRED = {
     "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
     "sleeve_l_outer_edge_mid", "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge",
@@ -207,8 +217,8 @@ def main():
             {
                 "name": seam.name,
                 "edge_a": {"piece": seam.edge_a.piece_name, "name": seam.edge_a.edge_name},
-                "edge_b": {"piece": seam.edge_b.piece_name, "name": seam.edge_b.edge_name},
-                "reverse_b": seam.reverse_b,
+                "edge_b": {"piece": seam.edge_b.piece_name, "name": _BACK_EDGE_MIRROR[seam.edge_a.edge_name]},
+                "reverse_b": True,
             }
             for seam in pattern.seams
         ],
@@ -242,7 +252,8 @@ def main():
         mapped = {
             name: normalized_pixel_to_pattern_cm(
                 item["point"], shoulder_origin_px=origin,
-                shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm)
+                shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
+                horizontal_sign=-1.0 if view == "back" else 1.0)
             for name, item in assessments.items()
         }
         piece["landmarks"] = {
@@ -270,7 +281,8 @@ def main():
             pattern_points = [
                 normalized_pixel_to_pattern_cm(
                     point, shoulder_origin_px=origin,
-                    shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm)
+                    shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
+                    horizontal_sign=-1.0 if view == "back" else 1.0)
                 for point in traced
             ]
             if len(pattern_points) < 2:
@@ -315,7 +327,7 @@ def main():
     }
     document["landmark_mapping"] = {
         "source": "GarmentIQ second-pass detections on measurement-normalized images",
-        "coordinate_calibration": "canonical pixels-per-mm frame; local panel origin at shoulder midpoint; no second scale fitting",
+        "coordinate_calibration": "canonical pixels-per-mm frame; local panel origin at shoulder midpoint; back horizontal axis flipped into front garment orientation; no second scale fitting",
         "minimum_confidence": 0.35,
         "views": {
             view: {
@@ -327,10 +339,12 @@ def main():
         },
         "edge_geometry": "segmentation-mask contour arcs between ordered semantic landmark anchors",
         "seam_contour_adjustments": [],
+        "seam_pairing_policy": "front image-left edges pair with back image-right edges, and front image-right edges pair with back image-left edges; back panel coordinates are horizontally aligned to the front garment frame",
     }
     document["garmentiq_landmark_summary"] = str(
         normalized_dir / "normalized-landmark-summary.json")
     document["seam_length_validation_source"] = "unmodified traced segmentation contours"
+    document["seam_pairing_policy"] = "cross-view left/right correspondence with reversed back edge traversal"
 
     (output / "two-panel-pattern.json").write_text(
         json.dumps(document, indent=2) + "\n", encoding="utf-8")
