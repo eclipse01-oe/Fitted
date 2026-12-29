@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
 
@@ -229,12 +229,11 @@ def make_mapper(profile, pattern_document):
     }
 
 def split_internal_edges(xy, xyz, faces, map_point, face):
-    """Split triangulation diagonals with panel-local midpoints.
+    """Split every internal triangulation diagonal with panel-local midpoints.
 
-    Perimeter edges remain untouched so the original sewing index chains stay
-    valid. Internal diagonals get distinct front/back midpoint vertices, which
-    prevents coincident triangulation edges from becoming non-manifold after
-    the two panels are sewn together.
+    Perimeter edges remain untouched so sewing index chains stay valid. The
+    midpoint on an internal edge is shared by its two adjacent triangles in
+    this panel, but never by the opposite panel.
     """
     boundary_count = len(xy)
     perimeter_edges = {
@@ -248,16 +247,8 @@ def split_internal_edges(xy, xyz, faces, map_point, face):
             if edge not in perimeter_edges:
                 internal_edges.add(edge)
 
-    refined_faces = list(faces)
+    midpoint_by_edge = {}
     for a, b in sorted(internal_edges):
-        adjacent = [
-            index for index, tri in enumerate(refined_faces)
-            if a in tri and b in tri
-        ]
-        if len(adjacent) != 2:
-            raise ValueError(
-                f"Expected two triangles around internal edge {(a, b)}, found {len(adjacent)}."
-            )
         midpoint = (
             (float(xy[a][0]) + float(xy[b][0])) * 0.5,
             (float(xy[a][1]) + float(xy[b][1])) * 0.5,
@@ -265,25 +256,18 @@ def split_internal_edges(xy, xyz, faces, map_point, face):
         midpoint_index = len(xy)
         xy.append(midpoint)
         xyz.append(map_point(midpoint, face, on_seam=False))
+        midpoint_by_edge[(a, b)] = midpoint_index
 
-        replacements = []
-        for face_index in adjacent:
-            tri = refined_faces[face_index]
-            split = None
-            for offset in range(3):
-                u = tri[offset]
-                v = tri[(offset + 1) % 3]
-                w = tri[(offset + 2) % 3]
-                if (u, v) == (a, b) or (u, v) == (b, a):
-                    split = ((u, midpoint_index, w), (midpoint_index, v, w))
-                    break
-            if split is None:
-                raise ValueError(f"Could not orient internal edge {(a, b)} in face {tri}.")
-            replacements.append((face_index, split))
-
-        for face_index, split in sorted(replacements, reverse=True):
-            refined_faces.pop(face_index)
-            refined_faces.extend(split)
+    refined_faces = []
+    for tri in faces:
+        boundary = []
+        for u, v in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+            boundary.append(u)
+            midpoint_index = midpoint_by_edge.get(tuple(sorted((u, v))))
+            if midpoint_index is not None:
+                boundary.append(midpoint_index)
+        for index in range(1, len(boundary) - 1):
+            refined_faces.append((boundary[0], boundary[index], boundary[index + 1]))
 
     return refined_faces, len(internal_edges)
 
