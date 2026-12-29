@@ -163,7 +163,7 @@ def make_mapper(profile, pattern_document):
             raise ValueError(f"{face} panel has only {len(anchors)} usable named 3D landmark anchors.")
         anchors_by_face[face] = anchors
 
-    def map_point(point, face):
+    def map_point(point, face, on_seam=False):
         x, y = float(point[0]), float(point[1])
         # Exact anchor locations remain exact; other boundary points receive a
         # smooth depth estimate from nearby semantic landmarks.
@@ -182,6 +182,8 @@ def make_mapper(profile, pattern_document):
             weighted_depth += depth * weight
             total_weight += weight
         depth = nearest_depth if total_weight == 1.0 and nearest_distance < 1e-12 else weighted_depth / max(total_weight, 1e-12)
+        if on_seam:
+            depth = 0.0
         return (x * scale, depth, body_height - y * scale)
 
     return map_point, {
@@ -220,7 +222,10 @@ def main():
     piece_by_name = {p["name"]: p for p in document["pieces"]}
     edge_by_key = {(p["name"], e["name"]): e for p in document["pieces"] for e in p["edges"]}
     sample_counts = {}
+    seam_edge_keys = set()
     for seam in document["seams"]:
+        seam_edge_keys.add((seam["edge_a"]["piece"], seam["edge_a"]["name"]))
+        seam_edge_keys.add((seam["edge_b"]["piece"], seam["edge_b"]["name"]))
         ka = (seam["edge_a"]["piece"], seam["edge_a"]["name"])
         kb = (seam["edge_b"]["piece"], seam["edge_b"]["name"])
         count = max(3, int(math.ceil(max(edge_length(edge_by_key[ka]), edge_length(edge_by_key[kb])) / args.sample_spacing_cm))+1)
@@ -265,7 +270,7 @@ def main():
         if not faces:
             raise ValueError(f"Triangulation produced no valid faces for {name}.")
         panel_data[name] = {
-            "xy": boundary_xy, "xyz": [map_point(p, face) for p in boundary_xy],
+            "xy": boundary_xy, "xyz": [map_point(p, face, on_seam=any(\n                (name, edge_name) in seam_edge_keys and idx in edge_indices[edge_name]\n                for edge_name in edge_indices\n            )) for idx, p in enumerate(boundary_xy)],
             "faces": faces, "edge_indices": edge_indices, "face": face,
         }
 
