@@ -67,7 +67,10 @@ def _matched_underarm_controls(
             (start[0] + dx / 2, start[1] + dy / 2),
             (start[0] + 3 * dx / 4, start[1] + 3 * dy / 4),
         )
-    normal = (outward_sign * dy / chord, -outward_sign * dx / chord)
+    # The underarm curve should bulge horizontally away from the torso.
+    # A full perpendicular offset also shifts the left and right edges in
+    # different vertical directions because their point orders are reversed.
+    normal = (outward_sign, 0.0)
 
     def controls(amplitude: float):
         return tuple(
