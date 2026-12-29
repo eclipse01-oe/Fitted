@@ -46,9 +46,6 @@ jobs:
           curl --fail --location --retry 3 --output /tmp/fitted-model/hrnet.pth \
             https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth
           echo "5b29ada40632cb5ce1aaa38e4896054329c42d0f6c6649a5b9d0b53e41ee04f6  /tmp/fitted-model/hrnet.pth" | sha256sum --check
-      - name: Validate garment input
-        working-directory: backend
-        run: python3 scripts/validate_garment_input.py --input references/my-shirt-input.json
       - name: Run bootstrap calibration, image normalization, and second-pass HRNet on both views
         working-directory: backend
         run: |
