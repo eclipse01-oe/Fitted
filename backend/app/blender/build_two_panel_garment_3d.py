@@ -204,8 +204,13 @@ def main():
     document = json.loads(pattern_path.read_text(encoding="utf-8"))
     if document.get("piece_count") != 2 or len(document.get("pieces", [])) != 2:
         raise ValueError("Expected exactly two pattern panels.")
-    profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
-    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    profile = document.get("measurement_profile")
+    if isinstance(profile, dict):
+        profile_source = "embedded_normalized_pattern_measurements"
+    else:
+        profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        profile_source = str(profile_path)
     map_point, mapping_info = make_mapper(profile, document)
     seam_validation = document.get("landmark_sewing_edge_validation", {})
     if seam_validation.get("status") != "pass":
@@ -487,6 +492,7 @@ def main():
             "connected_face_components": component_count,
         },
         "mapping": mapping_info,
+        "measurement_profile_source": profile_source,
         "seam_mapping_tolerance_mm": seam_tolerance_mm,
         "landmark_sewing_edge_validation": seam_validation,
         "landmark_mapping": document.get("landmark_mapping"),
