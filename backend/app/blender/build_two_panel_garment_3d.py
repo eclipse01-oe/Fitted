@@ -414,6 +414,7 @@ def main():
 
     material = bpy.data.materials.new("FITTED_Matte_Cotton")
     material.diffuse_color = (0.12, 0.32, 0.52, 1.0)
+    material.use_backface_culling = False
     material.use_nodes = True
     bsdf = material.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (0.12, 0.32, 0.52, 1.0)
@@ -445,18 +446,27 @@ def main():
     scene.collection.objects.link(scene.camera)
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = 1.35
-    scene.camera.location = (1.55, -2.5, 1.25)
-    target = Vector((0.0, 0.0, mapping_info["body_height_m"]*0.52))
-    direction = target - scene.camera.location
-    scene.camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    target = Vector((0.0, 0.0, mapping_info["body_height_m"] * 0.52))
+
+    def aim_object(obj, location, look_at):
+        obj.location = location
+        direction = (look_at - obj.location).normalized()
+        world_up = Vector((0.0, 0.0, 1.0))
+        if abs(direction.dot(world_up)) > 0.999:
+            world_up = Vector((0.0, 1.0, 0.0))
+        right = direction.cross(world_up).normalized()
+        up = right.cross(direction).normalized()
+        rotation = Matrix((right, up, -direction)).transposed()
+        obj.rotation_euler = rotation.to_euler()
+
+    aim_object(scene.camera, (1.55, -2.5, 1.25), target)
 
     def area_light(name, location, energy, size):
         data = bpy.data.lights.new(name, "AREA")
         data.energy, data.shape, data.size = energy, "DISK", size
         obj = bpy.data.objects.new(name, data)
         scene.collection.objects.link(obj)
-        obj.location = location
-        obj.rotation_euler = (target-obj.location).to_track_quat("-Z","Y").to_euler()
+        aim_object(obj, location, target)
     area_light("Key_Light", (1.5, -2.0, 2.2), 450, 1.8)
     area_light("Fill_Light", (-1.8, -1.0, 1.2), 260, 1.5)
     area_light("Rim_Light", (0.0, 1.8, 1.8), 500, 1.4)
@@ -482,8 +492,7 @@ def main():
     debug_cube = bpy.context.object
     debug_cube.name = "FITTED_Debug_Camera_Marker"
     debug_cube.data.materials.append(debug_mat)
-    scene.camera.location = (0.0, -3.2, 1.15)
-    scene.camera.rotation_euler = (target-scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    aim_object(scene.camera, (0.0, -3.2, 1.15), target)
     scene.camera.data.ortho_scale = 1.35
     scene.render.filepath = str(out / "camera-debug.png")
     bpy.ops.render.render(write_still=True)
@@ -496,8 +505,7 @@ def main():
         "front": (0.0,-3.2,1.15),
         "back": (0.0,3.2,1.15),
     }.items():
-        scene.camera.location = location
-        scene.camera.rotation_euler = (target-scene.camera.location).to_track_quat("-Z","Y").to_euler()
+        aim_object(scene.camera, location, target)
         scene.camera.data.ortho_scale = 1.35
         path = out / f"two-panel-garment-{view}.png"
         scene.render.filepath = str(path)
