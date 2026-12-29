@@ -152,7 +152,7 @@ jobs:
           assert all(item["max_post_weld_gap_mm"] < 0.01 for item in three_d["seam_checks"])
           for view in ("front", "back", "three_quarter"):
               image = three_d_dir / f"two-panel-garment-{view}.png"
-              assert image.is_file() and image.read_bytes().startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+              assert image.is_file() and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
           assert (three_d_dir / "two-panel-garment.obj").stat().st_size > 0
           assert (three_d_dir / "two-panel-garment.blend").stat().st_size > 0
           print("Standalone Blender garment generated and topology/seam checks passed.")
