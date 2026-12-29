@@ -12,7 +12,7 @@ replacement for a conventional set-in-sleeve production pattern.
 from __future__ import annotations
 
 from math import hypot, isclose, isfinite
-from typing import Any, Mapping
+from math import sin\nfrom typing import Any, Mapping
 
 from .pattern_cutting import apply_seam_allowances
 from .pattern_types import (
@@ -50,6 +50,49 @@ def _side_vertical_span(length: float, upper_change: float, lower_change: float)
     return low + high
 
 
+def _matched_underarm_controls(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    target_length: float,
+    outward_sign: float,
+) -> tuple[tuple[float, float], ...]:
+    """Create a shallow outward curve with an exact target seam length."""
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    chord = hypot(dx, dy)
+    if target_length < chord - 1e-7:
+        raise ValueError("Target underarm seam is shorter than its endpoint chord.")
+    if target_length <= chord + 1e-7:
+        return (
+            (start[0] + dx / 4, start[1] + dy / 4),
+            (start[0] + dx / 2, start[1] + dy / 2),
+            (start[0] + 3 * dx / 4, start[1] + 3 * dy / 4),
+        )
+    normal = (outward_sign * dy / chord, -outward_sign * dx / chord)
+
+    def controls(amplitude: float):
+        return tuple(
+            (
+                start[0] + dx * t + normal[0] * amplitude * sin_weight,
+                start[1] + dy * t + normal[1] * amplitude * sin_weight,
+            )
+            for t, sin_weight in ((0.25, 0.75), (0.5, 1.0), (0.75, 0.75))
+        )
+
+    def length(points):
+        chain = (start, *points, end)
+        return sum(hypot(b[0] - a[0], b[1] - a[1])
+                   for a, b in zip(chain, chain[1:]))
+
+    low, high = 0.0, target_length
+    for _ in range(64):
+        amplitude = (low + high) / 2
+        if length(controls(amplitude)) < target_length:
+            low = amplitude
+        else:
+            high = amplitude
+    return controls((low + high) / 2)
+
+
 def _panel(
     *,
     name: str,
@@ -65,6 +108,7 @@ def _panel(
     sleeve_length: float,
     upper_sleeve_width: float,
     cuff_width: float,
+    underarm_seam_target: float,
 ) -> PatternPiece:
     underarm_y = body_length - side_span
     waist_y = underarm_y + side_span / 2
@@ -94,7 +138,12 @@ def _panel(
     edges = (
         PatternEdge("right_shoulder_sleeve_top", right_shoulder, right_cuff_top),
         PatternEdge("right_cuff_opening", right_cuff_top, right_cuff_bottom),
-        PatternEdge("right_sleeve_underarm", right_cuff_bottom, right_underarm),
+        PatternEdge(
+            "right_sleeve_underarm", right_cuff_bottom, right_underarm,
+            "polyline", _matched_underarm_controls(
+                right_cuff_bottom, right_underarm, underarm_seam_target, 1.0
+            ),
+        ),
         PatternEdge(
             "right_side_seam", right_underarm, right_hem, "polyline",
             (
@@ -116,7 +165,12 @@ def _panel(
                  (left_waist[1] + left_underarm[1]) / 2),
             ),
         ),
-        PatternEdge("left_sleeve_underarm", left_underarm, left_cuff_bottom),
+        PatternEdge(
+            "left_sleeve_underarm", left_underarm, left_cuff_bottom,
+            "polyline", _matched_underarm_controls(
+                left_underarm, left_cuff_bottom, underarm_seam_target, -1.0
+            ),
+        ),
         PatternEdge("left_cuff_opening", left_cuff_bottom, left_cuff_top),
         PatternEdge("left_shoulder_sleeve_top", left_cuff_top, left_shoulder),
         PatternEdge("left_shoulder_neck", left_shoulder, left_neck),
@@ -193,13 +247,22 @@ def build_two_panel_cut_on_sleeve_tshirt_pattern(
     if not isinstance(seam_allowances, Mapping):
         raise ValueError("Pattern measurements require seam_allowances.")
 
+    cuff_bottom_y = slope - upper_width / 2 + cuff_width
+    cuff_x = shoulder / 2 + sleeve_length
+    front_underarm_y = front_length - side_span
+    back_underarm_y = back_length - side_span
+    underarm_seam_target = max(
+        hypot(cuff_x - chest / 2, cuff_bottom_y - front_underarm_y),
+        hypot(cuff_x - chest / 2, cuff_bottom_y - back_underarm_y),
+    )
+
     front = _panel(
         name="front_panel", body_length=front_length, side_span=side_span,
         chest_half=chest / 2, waist_half=waist / 2, hem_half=hem / 2,
         shoulder_half=shoulder / 2, neck_half=neck / 2, shoulder_slope=slope,
         neck_depth=_positive(finished, "front_neck_depth", "finished_garment_measurements"),
         sleeve_length=sleeve_length, upper_sleeve_width=upper_width,
-        cuff_width=cuff_width,
+        cuff_width=cuff_width, underarm_seam_target=underarm_seam_target,
     )
     back = _panel(
         name="back_panel", body_length=back_length, side_span=side_span,
@@ -207,7 +270,7 @@ def build_two_panel_cut_on_sleeve_tshirt_pattern(
         shoulder_half=shoulder / 2, neck_half=neck / 2, shoulder_slope=slope,
         neck_depth=_positive(finished, "back_neck_depth", "finished_garment_measurements"),
         sleeve_length=sleeve_length, upper_sleeve_width=upper_width,
-        cuff_width=cuff_width,
+        cuff_width=cuff_width, underarm_seam_target=underarm_seam_target,
     )
 
     allowances = {
@@ -264,7 +327,7 @@ def build_two_panel_cut_on_sleeve_tshirt_pattern(
     )
 
 
-def validate_two_panel_pattern(pattern: GarmentPattern, tolerance: float = 0.05) -> dict[str, Any]:
+def validate_two_panel_pattern(pattern: GarmentPattern, tolerance: float = 0.02) -> dict[str, Any]:
     """Validate piece count, unique edge assignments and front/back seam lengths."""
     if len(pattern.pieces) != 2 or {piece.name for piece in pattern.pieces} != {
         "front_panel", "back_panel"
