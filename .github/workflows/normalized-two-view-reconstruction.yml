@@ -5,6 +5,10 @@ on:
     branches: [dev]
     paths:
       - "backend/scripts/run_normalized_two_view_pipeline.py"
+      - "backend/scripts/build_normalized_two_panel_pattern.py"
+      - "backend/app/garment/reconstruction_v2/**"
+      - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
+      - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - "backend/app/garment/landmark/**"
@@ -53,6 +57,14 @@ jobs:
             --input references/my-shirt-input.json \
             --model /tmp/fitted-model/hrnet.pth \
             --output-dir image/test/normalized-two-view-v2
+      - name: Test contour tracing and build landmark-defined two-panel pattern
+        working-directory: backend
+        run: |
+          python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
+          python3 scripts/build_normalized_two_panel_pattern.py \
+            --input references/my-shirt-input.json \
+            --normalized-dir image/test/normalized-two-view-v2 \
+            --output-dir image/test/normalized-two-view-v2/pattern
       - name: Verify normalized images and authoritative second-pass detections
         working-directory: backend
         run: |
@@ -92,6 +104,22 @@ jobs:
                       x,y=front[source]["point"]
                       mx,my=mirrored[target]["point"]
                       assert abs(mx-(front_img.shape[1]-1-x)) < 0.01 and abs(my-y) < 0.01
+          pattern_path = root / "pattern/two-panel-pattern.json"
+          trace_path = root / "pattern/boundary-trace-report.json"
+          pattern = json.loads(pattern_path.read_text())
+          trace = json.loads(trace_path.read_text())
+          sewing = pattern["landmark_sewing_edge_validation"]
+          assert pattern["piece_count"] == 2
+          assert len(pattern["seams"]) == 8
+          assert sewing["status"] == "pass", json.dumps(sewing["checks"], indent=2)
+          assert len(sewing["checks"]) == 8
+          assert all(item["status"] == "pass" for item in sewing["checks"])
+          assert sewing["edge_length_adjustments"] == []
+          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
+          for piece in pattern["pieces"]:
+              assert len(piece["boundary_trace"]) == len(piece["edges"])
+              assert all(edge["curve_type"] == "polyline" for edge in piece["edges"])
+          print("Normalized two-panel contour boundaries and all eight sewing pairs verified.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
               comparison = report["final_detection"]["comparison_with_transformed_bootstrap"][view]
@@ -107,12 +135,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin dev
-          git rebase origin/dev
           git add backend/image/test/normalized-two-view-v2/
           if git diff --cached --quiet; then
             echo "No normalized evidence changed."
           else
-            git commit -m "Save normalized two-view reconstruction evidence"
+            git commit -m "Save normalized two-view and contour-pattern evidence"
+            git fetch origin dev
+            git rebase origin/dev
             git push origin HEAD:dev
           fi
