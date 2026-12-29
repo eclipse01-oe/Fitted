@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "pipeline": "normalized_two_view_garment_reconstruction_v2",
   "garment_id": "my-grey-crew-neck-shirt",
   "profile_name": "short_sleeve_shirt",
@@ -7,7 +7,7 @@
     "units": "mm",
     "pixels_per_mm": 1.0,
     "padding_px": 32,
-    "calibration_method": "independent front/back two-axis affine calibration"
+    "calibration_method": "measurement-based per-view affine calibration; synthetic back inherits front frame"
   },
   "bootstrap": {
     "purpose": "calibration_only",
@@ -42,33 +42,27 @@
         "normalized_image": "normalized-images/front-1px-per-mm.png"
       },
       "back": {
-        "calibration_status": "affine_estimated",
-        "reference_count": 2,
-        "horizontal_reference_count": 1,
-        "vertical_reference_count": 1,
-        "issues": [
-          "The two-axis affine transform fits the supplied references but is not independently validated. Provide at least two consistent measurements per physical axis to verify both scales."
-        ],
-        "source_width_px": 1000,
-        "source_height_px": 1067,
-        "normalized_width_px": 1295,
-        "normalized_height_px": 994,
-        "source_to_normalized_affine": [
-          [
-            1.2307050479766373,
-            -0.0,
-            32.0
-          ],
-          [
-            -0.0,
-            0.8714362560516407,
-            32.0
-          ]
-        ],
+        "calibration_status": "derived_from_front_synthetic_mirror",
+        "reference_count": 0,
+        "horizontal_reference_count": 0,
+        "vertical_reference_count": 0,
+        "issues": [],
+        "source_width_px": 1338,
+        "source_height_px": 1026,
+        "normalized_width_px": 1338,
+        "normalized_height_px": 1026,
         "pixels_per_mm": 1.0,
         "padding_px": 32,
+        "derived_from_view": "front",
+        "derived_transform": "horizontal_flip_of_normalized_front_cutout",
         "normalized_image": "normalized-images/back-1px-per-mm.png"
       }
+    },
+    "unused_synthetic_back_bootstrap_calibration": {
+      "status": "affine_estimated",
+      "issues": [
+        "The two-axis affine transform fits the supplied references but is not independently validated. Provide at least two consistent measurements per physical axis to verify both scales."
+      ]
     }
   },
   "normalized_images": {
@@ -81,6 +75,7 @@
       "front": {
         "landmark_count": 25,
         "detected_by_garmentiq": true,
+        "authoritative_landmarks_source": "garmentiq_second_pass_on_normalized_front",
         "provenance": "catalog_product_image",
         "debug_files": {
           "mask.png": "final-detection-debug/front/mask.png",
@@ -92,12 +87,15 @@
       "back": {
         "landmark_count": 25,
         "detected_by_garmentiq": true,
+        "authoritative_landmarks_source": "mirrored_front_second_pass",
+        "hrnet_diagnostic_landmark_count": 25,
         "provenance": "synthetic_estimated",
         "debug_files": {
           "mask.png": "final-detection-debug/back/mask.png",
           "cutout.png": "final-detection-debug/back/cutout.png",
           "landmarks.png": "final-detection-debug/back/landmarks.png",
-          "boundaries.png": "final-detection-debug/back/boundaries.png"
+          "boundaries.png": "final-detection-debug/back/boundaries.png",
+          "hrnet-diagnostic-landmarks.png": "final-detection-debug/back/hrnet-diagnostic-landmarks.png"
         }
       }
     },
@@ -423,327 +421,316 @@
         ]
       },
       "back": {
-        "comparison_status": "second_pass_garmentiq_detection",
-        "common_landmark_count": 26,
-        "median_detection_shift_px": 57.48474242802764,
-        "p95_detection_shift_px": 94.24167780364088,
+        "comparison_status": "hrnet_diagnostic_against_mirrored_front_authoritative_landmarks",
+        "common_landmark_count": 25,
+        "median_difference_px": 8.291666666666757,
+        "p95_difference_px": 20.256880762400613,
         "landmarks": [
           {
-            "landmark": "armpit_l",
-            "bootstrap_mapped_to_normalized_px": [
-              343.73758865248226,
-              347.5567509413663
-            ],
-            "normalized_pass_detection_px": [
-              355.22569444444446,
-              357.60763888888886
-            ],
-            "difference_px": 15.264236738892949
-          },
-          {
-            "landmark": "armpit_r",
-            "bootstrap_mapped_to_normalized_px": [
-              933.7375886524821,
-              347.5567509413663
-            ],
-            "normalized_pass_detection_px": [
-              921.7881944444445,
-              357.60763888888886
-            ],
-            "difference_px": 15.614364235303931
-          },
-          {
-            "landmark": "collar_center_inner",
-            "bootstrap_mapped_to_normalized_px": [
-              638.7375886524821,
-              173.01129639591178
-            ],
-            "normalized_pass_detection_px": [
-              643.0034722222222,
-              240.69791666666669
-            ],
-            "difference_px": 67.82091363516085
-          },
-          {
             "landmark": "collar_center_outer",
-            "bootstrap_mapped_to_normalized_px": [
-              638.7375886524821,
-              134.8294782140936
+            "expected_point": [
+              663.3541666666667,
+              183.14583333333326
             ],
-            "normalized_pass_detection_px": [
-              643.0034722222222,
-              159.76041666666669
+            "detected_point": [
+              655.0625,
+              183.14583333333326
             ],
-            "difference_px": 25.293268961456235
-          },
-          {
-            "landmark": "collar_inner_edge_anchor_1",
-            "bootstrap_mapped_to_normalized_px": [
-              602.296412181894,
-              164.28402366863907
-            ],
-            "normalized_pass_detection_px": [
-              544.0798611111111,
-              213.71875000000006
-            ],
-            "difference_px": 76.37381086494
-          },
-          {
-            "landmark": "collar_inner_edge_anchor_2",
-            "bootstrap_mapped_to_normalized_px": [
-              675.1787651230704,
-              164.28402366863907
-            ],
-            "normalized_pass_detection_px": [
-              741.9270833333334,
-              213.71875000000006
-            ],
-            "difference_px": 83.06100259059647
-          },
-          {
-            "landmark": "collar_l",
-            "bootstrap_mapped_to_normalized_px": [
-              560.6493533583646,
-              151.19311457772994
-            ],
-            "normalized_pass_detection_px": [
-              499.1145833333333,
-              141.77430555555554
-            ],
-            "difference_px": 62.25144083015011
+            "difference_px": 8.291666666666742
           },
           {
             "landmark": "collar_r",
-            "bootstrap_mapped_to_normalized_px": [
-              716.8258239465998,
-              151.19311457772994
+            "expected_point": [
+              802.7291666666667,
+              155.27083333333326
             ],
-            "normalized_pass_detection_px": [
-              777.8993055555555,
-              132.78125
+            "detected_point": [
+              794.4375,
+              155.27083333333326
             ],
-            "difference_px": 63.78845438688822
+            "difference_px": 8.291666666666742
           },
           {
-            "landmark": "cuff_l",
-            "bootstrap_mapped_to_normalized_px": [
-              118.1493533583646,
-              363.9203873050027
+            "landmark": "collar_inner_edge_anchor_2",
+            "expected_point": [
+              756.2708333333334,
+              238.89583333333326
             ],
-            "normalized_pass_detection_px": [
-              121.40625,
-              357.60763888888886
+            "detected_point": [
+              757.2708333333333,
+              229.60416666666663
             ],
-            "difference_px": 7.103391323828614
+            "difference_px": 9.345323399671276
           },
           {
-            "landmark": "cuff_l_inner",
-            "bootstrap_mapped_to_normalized_px": [
-              243.0905298289528,
-              407.5567509413663
+            "landmark": "collar_center_inner",
+            "expected_point": [
+              663.3541666666667,
+              266.77083333333326
             ],
-            "normalized_pass_detection_px": [
-              310.2604166666667,
-              465.5243055555556
+            "detected_point": [
+              655.0625,
+              266.77083333333326
             ],
-            "difference_px": 88.72446723277804
+            "difference_px": 8.291666666666742
           },
           {
-            "landmark": "cuff_r",
-            "bootstrap_mapped_to_normalized_px": [
-              1159.3258239465997,
-              363.9203873050027
+            "landmark": "collar_inner_edge_anchor_1",
+            "expected_point": [
+              561.1458333333334,
+              238.89583333333326
             ],
-            "normalized_pass_detection_px": [
-              1155.607638888889,
-              357.60763888888886
+            "detected_point": [
+              562.1458333333333,
+              238.89583333333326
             ],
-            "difference_px": 7.326369680034688
+            "difference_px": 0.9999999999998863
           },
           {
-            "landmark": "cuff_r_inner",
-            "bootstrap_mapped_to_normalized_px": [
-              1034.3846474760117,
-              407.5567509413663
+            "landmark": "collar_l",
+            "expected_point": [
+              514.6875,
+              173.85416666666663
             ],
-            "normalized_pass_detection_px": [
-              957.7604166666666,
-              465.5243055555556
+            "detected_point": [
+              515.6875,
+              173.85416666666663
             ],
-            "difference_px": 96.0807479939285
-          },
-          {
-            "landmark": "hem_center",
-            "bootstrap_mapped_to_normalized_px": [
-              638.7375886524821,
-              871.19311457773
-            ],
-            "normalized_pass_detection_px": [
-              634.0104166666666,
-              870.2118055555557
-            ],
-            "difference_px": 4.827952193267832
-          },
-          {
-            "landmark": "hem_l_corner",
-            "bootstrap_mapped_to_normalized_px": [
-              343.73758865248226,
-              871.19311457773
-            ],
-            "normalized_pass_detection_px": [
-              328.24652777777777,
-              861.21875
-            ],
-            "difference_px": 18.42446514157939
-          },
-          {
-            "landmark": "hem_r_corner",
-            "bootstrap_mapped_to_normalized_px": [
-              933.7375886524821,
-              871.19311457773
-            ],
-            "normalized_pass_detection_px": [
-              939.7743055555555,
-              870.2118055555557
-            ],
-            "difference_px": 6.1159560466743645
-          },
-          {
-            "landmark": "high_point_shoulder_center",
-            "bootstrap_mapped_to_normalized_px": [
-              638.7375886524821,
-              151.19311457772994
-            ],
-            "normalized_pass_detection_px": [
-              638.5069444444445,
-              137.27777777777777
-            ],
-            "difference_px": 13.917248111850435
-          },
-          {
-            "landmark": "shoulder_l",
-            "bootstrap_mapped_to_normalized_px": [
-              398.73758865248226,
-              173.01129639591178
-            ],
-            "normalized_pass_detection_px": [
-              346.23263888888886,
-              177.74652777777777
-            ],
-            "difference_px": 52.718044025905165
+            "difference_px": 1.0
           },
           {
             "landmark": "shoulder_r",
-            "bootstrap_mapped_to_normalized_px": [
-              878.7375886524823,
-              173.01129639591178
+            "expected_point": [
+              951.3958333333334,
+              192.4375
             ],
-            "normalized_pass_detection_px": [
-              912.7951388888889,
-              177.74652777777777
+            "detected_point": [
+              943.1041666666666,
+              192.4375
             ],
-            "difference_px": 34.38515878028152
-          },
-          {
-            "landmark": "side_seam_l_mid",
-            "bootstrap_mapped_to_normalized_px": [
-              343.73758865248226,
-              718.4658418504572
-            ],
-            "normalized_pass_detection_px": [
-              328.24652777777777,
-              636.3923611111111
-            ],
-            "difference_px": 83.52262692046759
-          },
-          {
-            "landmark": "side_seam_l_upper",
-            "bootstrap_mapped_to_normalized_px": [
-              343.73758865248226,
-              522.1022054868208
-            ],
-            "normalized_pass_detection_px": [
-              346.23263888888886,
-              438.54513888888886
-            ],
-            "difference_px": 83.59430993873585
-          },
-          {
-            "landmark": "side_seam_r_mid",
-            "bootstrap_mapped_to_normalized_px": [
-              933.7375886524821,
-              718.4658418504572
-            ],
-            "normalized_pass_detection_px": [
-              930.78125,
-              636.3923611111111
-            ],
-            "difference_px": 82.1267080729526
-          },
-          {
-            "landmark": "side_seam_r_upper",
-            "bootstrap_mapped_to_normalized_px": [
-              933.7375886524821,
-              522.1022054868208
-            ],
-            "normalized_pass_detection_px": [
-              930.78125,
-              420.55902777777777
-            ],
-            "difference_px": 101.58620416906253
-          },
-          {
-            "landmark": "sleeve_l_inner_edge",
-            "bootstrap_mapped_to_normalized_px": [
-              312.5022945348352,
-              353.01129639591176
-            ],
-            "normalized_pass_detection_px": [
-              328.24652777777777,
-              438.54513888888886
-            ],
-            "difference_px": 86.97079447735081
-          },
-          {
-            "landmark": "sleeve_l_outer_edge_mid",
-            "bootstrap_mapped_to_normalized_px": [
-              222.26700041718814,
-              243.92038730500266
-            ],
-            "normalized_pass_detection_px": [
-              238.31597222222223,
-              276.67013888888886
-            ],
-            "difference_px": 36.47075163476941
-          },
-          {
-            "landmark": "sleeve_r_inner_edge",
-            "bootstrap_mapped_to_normalized_px": [
-              964.9728827701292,
-              353.01129639591176
-            ],
-            "normalized_pass_detection_px": [
-              939.7743055555555,
-              420.55902777777777
-            ],
-            "difference_px": 72.09482858343974
+            "difference_px": 8.291666666666742
           },
           {
             "landmark": "sleeve_r_outer_edge_mid",
-            "bootstrap_mapped_to_normalized_px": [
-              1055.208176887776,
-              243.92038730500266
+            "expected_point": [
+              1062.8958333333335,
+              266.77083333333326
             ],
-            "normalized_pass_detection_px": [
-              1020.7118055555555,
-              249.69097222222223
+            "detected_point": [
+              1054.6041666666665,
+              257.47916666666663
             ],
-            "difference_px": 34.97569563821837
+            "difference_px": 12.453385305030913
+          },
+          {
+            "landmark": "cuff_r",
+            "expected_point": [
+              1192.9791666666667,
+              350.39583333333326
+            ],
+            "detected_point": [
+              1184.6875,
+              359.6875
+            ],
+            "difference_px": 12.453385305030846
+          },
+          {
+            "landmark": "cuff_r_inner",
+            "expected_point": [
+              988.5625,
+              461.89583333333326
+            ],
+            "detected_point": [
+              980.2708333333333,
+              461.89583333333326
+            ],
+            "difference_px": 8.291666666666742
+          },
+          {
+            "landmark": "sleeve_r_inner_edge",
+            "expected_point": [
+              969.9791666666667,
+              434.02083333333326
+            ],
+            "detected_point": [
+              961.6874999999999,
+              424.72916666666663
+            ],
+            "difference_px": 12.453385305030837
+          },
+          {
+            "landmark": "armpit_r",
+            "expected_point": [
+              951.3958333333334,
+              387.5625
+            ],
+            "detected_point": [
+              952.3958333333333,
+              368.97916666666663
+            ],
+            "difference_px": 18.61021971331287
+          },
+          {
+            "landmark": "side_seam_r_upper",
+            "expected_point": [
+              960.6875,
+              452.60416666666663
+            ],
+            "detected_point": [
+              961.6874999999999,
+              434.02083333333326
+            ],
+            "difference_px": 18.61021971331287
+          },
+          {
+            "landmark": "side_seam_r_mid",
+            "expected_point": [
+              960.6875,
+              629.1458333333333
+            ],
+            "detected_point": [
+              961.6874999999999,
+              629.1458333333333
+            ],
+            "difference_px": 0.9999999999998863
+          },
+          {
+            "landmark": "hem_r_corner",
+            "expected_point": [
+              969.9791666666667,
+              870.7291666666665
+            ],
+            "detected_point": [
+              970.9791666666666,
+              870.7291666666665
+            ],
+            "difference_px": 0.9999999999998863
+          },
+          {
+            "landmark": "hem_center",
+            "expected_point": [
+              663.3541666666667,
+              880.0208333333333
+            ],
+            "detected_point": [
+              655.0625,
+              880.0208333333333
+            ],
+            "difference_px": 8.291666666666742
+          },
+          {
+            "landmark": "hem_l_corner",
+            "expected_point": [
+              338.14583333333337,
+              889.3125
+            ],
+            "detected_point": [
+              339.1458333333333,
+              889.3125
+            ],
+            "difference_px": 0.9999999999999432
+          },
+          {
+            "landmark": "side_seam_l_mid",
+            "expected_point": [
+              347.4375000000001,
+              657.0208333333333
+            ],
+            "detected_point": [
+              348.4375,
+              647.7291666666665
+            ],
+            "difference_px": 9.34532339967139
+          },
+          {
+            "landmark": "side_seam_l_upper",
+            "expected_point": [
+              366.02083333333337,
+              443.3125
+            ],
+            "detected_point": [
+              357.72916666666663,
+              461.89583333333326
+            ],
+            "difference_px": 20.349250941714963
+          },
+          {
+            "landmark": "armpit_l",
+            "expected_point": [
+              366.02083333333337,
+              396.85416666666663
+            ],
+            "detected_point": [
+              367.0208333333333,
+              378.27083333333326
+            ],
+            "difference_px": 18.610219713312873
+          },
+          {
+            "landmark": "sleeve_l_inner_edge",
+            "expected_point": [
+              347.4375000000001,
+              461.89583333333326
+            ],
+            "detected_point": [
+              339.1458333333333,
+              461.89583333333326
+            ],
+            "difference_px": 8.2916666666668
+          },
+          {
+            "landmark": "cuff_l_inner",
+            "expected_point": [
+              319.5625000000001,
+              499.0625
+            ],
+            "detected_point": [
+              320.5625,
+              499.0625
+            ],
+            "difference_px": 0.9999999999998863
+          },
+          {
+            "landmark": "cuff_l",
+            "expected_point": [
+              133.72916666666674,
+              396.85416666666663
+            ],
+            "detected_point": [
+              125.43749999999999,
+              396.85416666666663
+            ],
+            "difference_px": 8.291666666666757
+          },
+          {
+            "landmark": "sleeve_l_outer_edge_mid",
+            "expected_point": [
+              263.8125,
+              294.64583333333326
+            ],
+            "detected_point": [
+              246.22916666666666,
+              313.22916666666663
+            ],
+            "difference_px": 25.58346905501462
+          },
+          {
+            "landmark": "shoulder_l",
+            "expected_point": [
+              375.3125000000001,
+              211.02083333333326
+            ],
+            "detected_point": [
+              357.72916666666663,
+              220.3125
+            ],
+            "difference_px": 19.887400045143213
           }
         ]
       }
     },
-    "authoritative_landmark_file": "normalized-landmark-summary.json"
+    "authoritative_landmark_file": "normalized-landmark-summary.json",
+    "synthetic_back_policy": "normalized front cutout mirrored horizontally; second-pass front landmarks mirrored with left/right semantic pairs swapped; back HRNet detections retained as diagnostics"
   },
   "next_stage": "landmark_defined_panel_boundaries_and_sewing"
 }

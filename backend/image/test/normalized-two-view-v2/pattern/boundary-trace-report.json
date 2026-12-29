@@ -1,0 +1,1606 @@
+{
+  "schema_version": 1,
+  "geometry_source": "normalized_segmentation_contours",
+  "front_panel": {
+    "right_shoulder_sleeve_top": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 298,
+      "simplified_point_count": 35,
+      "trace_length_px": 351.2619934082031,
+      "mean_anchor_projection_distance_px": 3.430657398847933,
+      "max_anchor_projection_distance_px": 5.362954849914597,
+      "anchor_projections": [
+        {
+          "landmark": "shoulder_r",
+          "image_point": [
+            961.6874999999999,
+            211.02083333333326
+          ],
+          "contour_point": [
+            962.0,
+            210.0
+          ],
+          "distance_px": 1.0675939979432072
+        },
+        {
+          "landmark": "sleeve_r_outer_edge_mid",
+          "image_point": [
+            1073.1875,
+            294.64583333333326
+          ],
+          "contour_point": [
+            1076.0,
+            292.0
+          ],
+          "distance_px": 3.861423348685997
+        },
+        {
+          "landmark": "cuff_r",
+          "image_point": [
+            1203.2708333333333,
+            396.85416666666663
+          ],
+          "contour_point": [
+            1207.0,
+            393.0
+          ],
+          "distance_px": 5.362954849914597
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "shoulder_r",
+          "end_landmark": "sleeve_r_outer_edge_mid",
+          "length_px": 161.43860018001263,
+          "mean_distance_to_landmark_chord_px": 5.403594986970268
+        },
+        {
+          "start_landmark": "sleeve_r_outer_edge_mid",
+          "end_landmark": "cuff_r",
+          "length_px": 189.82337649086287,
+          "mean_distance_to_landmark_chord_px": 3.8521056419143216
+        }
+      ],
+      "trace_length_cm": 31.46004512325085,
+      "landmark_sequence": [
+        "shoulder_r",
+        "sleeve_r_outer_edge_mid",
+        "cuff_r"
+      ],
+      "warnings": []
+    },
+    "right_cuff_opening": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 231,
+      "simplified_point_count": 39,
+      "trace_length_px": 260.65179443359375,
+      "mean_anchor_projection_distance_px": 4.724472316042436,
+      "max_anchor_projection_distance_px": 5.362954849914597,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_r",
+          "image_point": [
+            1203.2708333333333,
+            396.85416666666663
+          ],
+          "contour_point": [
+            1207.0,
+            393.0
+          ],
+          "distance_px": 5.362954849914597
+        },
+        {
+          "landmark": "cuff_r_inner",
+          "image_point": [
+            1017.4374999999999,
+            499.0625
+          ],
+          "contour_point": [
+            1017.0,
+            495.0
+          ],
+          "distance_px": 4.085989782170276
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_r",
+          "end_landmark": "cuff_r_inner",
+          "length_px": 260.6518036156091,
+          "mean_distance_to_landmark_chord_px": 4.596328329775058
+        }
+      ],
+      "trace_length_cm": 23.835758651367595,
+      "landmark_sequence": [
+        "cuff_r",
+        "cuff_r_inner"
+      ],
+      "warnings": []
+    },
+    "right_sleeve_underarm": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 41,
+      "simplified_point_count": 6,
+      "trace_length_px": 44.55635070800781,
+      "mean_anchor_projection_distance_px": 35.501243723677135,
+      "max_anchor_projection_distance_px": 83.74751758344182,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_r_inner",
+          "image_point": [
+            1017.4374999999999,
+            499.0625
+          ],
+          "contour_point": [
+            1017.0,
+            495.0
+          ],
+          "distance_px": 4.085989782170276
+        },
+        {
+          "landmark": "sleeve_r_inner_edge",
+          "image_point": [
+            989.5624999999999,
+            461.89583333333326
+          ],
+          "contour_point": [
+            985.0,
+            480.0
+          ],
+          "distance_px": 18.670223805419315
+        },
+        {
+          "landmark": "armpit_r",
+          "image_point": [
+            970.9791666666666,
+            396.85416666666663
+          ],
+          "contour_point": [
+            981.0,
+            480.0
+          ],
+          "distance_px": 83.74751758344182
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_r_inner",
+          "end_landmark": "sleeve_r_inner_edge",
+          "length_px": 40.55634918610404,
+          "mean_distance_to_landmark_chord_px": 6.595608108108055
+        },
+        {
+          "start_landmark": "sleeve_r_inner_edge",
+          "end_landmark": "armpit_r",
+          "length_px": 4.0,
+          "mean_distance_to_landmark_chord_px": 19.302729895327417
+        }
+      ],
+      "trace_length_cm": 4.057158158057353,
+      "landmark_sequence": [
+        "cuff_r_inner",
+        "sleeve_r_inner_edge",
+        "armpit_r"
+      ],
+      "warnings": [
+        "Anchor armpit_r projects 83.7px from the mask contour."
+      ]
+    },
+    "right_side_seam": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 424,
+      "simplified_point_count": 21,
+      "trace_length_px": 429.21319580078125,
+      "mean_anchor_projection_distance_px": 31.229833693985412,
+      "max_anchor_projection_distance_px": 83.74751758344182,
+      "anchor_projections": [
+        {
+          "landmark": "armpit_r",
+          "image_point": [
+            970.9791666666666,
+            396.85416666666663
+          ],
+          "contour_point": [
+            981.0,
+            480.0
+          ],
+          "distance_px": 83.74751758344182
+        },
+        {
+          "landmark": "side_seam_r_upper",
+          "image_point": [
+            970.9791666666666,
+            443.3125
+          ],
+          "contour_point": [
+            981.0,
+            480.0
+          ],
+          "distance_px": 38.03143117139356
+        },
+        {
+          "landmark": "side_seam_r_mid",
+          "image_point": [
+            989.5624999999999,
+            657.0208333333333
+          ],
+          "contour_point": [
+            992.0,
+            657.0
+          ],
+          "distance_px": 2.437589029713239
+        },
+        {
+          "landmark": "hem_r_corner",
+          "image_point": [
+            998.8541666666666,
+            889.3125
+          ],
+          "contour_point": [
+            999.0,
+            890.0
+          ],
+          "distance_px": 0.7027969913930495
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "armpit_r",
+          "end_landmark": "side_seam_r_upper",
+          "length_px": 0.0,
+          "mean_distance_to_landmark_chord_px": 38.03143117139356
+        },
+        {
+          "start_landmark": "side_seam_r_upper",
+          "end_landmark": "side_seam_r_mid",
+          "length_px": 185.31370849898477,
+          "mean_distance_to_landmark_chord_px": 4.456273489826664
+        },
+        {
+          "start_landmark": "side_seam_r_mid",
+          "end_landmark": "hem_r_corner",
+          "length_px": 243.89949493661166,
+          "mean_distance_to_landmark_chord_px": 3.6087740203611274
+        }
+      ],
+      "trace_length_cm": 42.435268954593134,
+      "landmark_sequence": [
+        "armpit_r",
+        "side_seam_r_upper",
+        "side_seam_r_mid",
+        "hem_r_corner"
+      ],
+      "warnings": [
+        "Anchor armpit_r projects 83.7px from the mask contour.",
+        "Anchor side_seam_r_upper projects 38.0px from the mask contour."
+      ]
+    },
+    "hem": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 639,
+      "simplified_point_count": 16,
+      "trace_length_px": 645.0416259765625,
+      "mean_anchor_projection_distance_px": 1.837515685977164,
+      "max_anchor_projection_distance_px": 3.7292248598809947,
+      "anchor_projections": [
+        {
+          "landmark": "hem_r_corner",
+          "image_point": [
+            998.8541666666666,
+            889.3125
+          ],
+          "contour_point": [
+            999.0,
+            890.0
+          ],
+          "distance_px": 0.7027969913930495
+        },
+        {
+          "landmark": "hem_center",
+          "image_point": [
+            673.6458333333333,
+            880.0208333333333
+          ],
+          "contour_point": [
+            674.0,
+            879.0
+          ],
+          "distance_px": 1.0805252066574482
+        },
+        {
+          "landmark": "hem_l_corner",
+          "image_point": [
+            367.0208333333333,
+            870.7291666666665
+          ],
+          "contour_point": [
+            367.0,
+            867.0
+          ],
+          "distance_px": 3.7292248598809947
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "hem_r_corner",
+          "end_landmark": "hem_center",
+          "length_px": 331.31370849898474,
+          "mean_distance_to_landmark_chord_px": 0.5866855758787475
+        },
+        {
+          "start_landmark": "hem_center",
+          "end_landmark": "hem_l_corner",
+          "length_px": 313.72792206135784,
+          "mean_distance_to_landmark_chord_px": 2.3913479367435255
+        }
+      ],
+      "trace_length_cm": 63.958238314356144,
+      "landmark_sequence": [
+        "hem_r_corner",
+        "hem_center",
+        "hem_l_corner"
+      ],
+      "warnings": []
+    },
+    "left_side_seam": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 427,
+      "simplified_point_count": 23,
+      "trace_length_px": 433.0416259765625,
+      "mean_anchor_projection_distance_px": 20.98690683683351,
+      "max_anchor_projection_distance_px": 68.7960010243651,
+      "anchor_projections": [
+        {
+          "landmark": "hem_l_corner",
+          "image_point": [
+            367.0208333333333,
+            870.7291666666665
+          ],
+          "contour_point": [
+            367.0,
+            867.0
+          ],
+          "distance_px": 3.7292248598809947
+        },
+        {
+          "landmark": "side_seam_l_mid",
+          "image_point": [
+            376.3125,
+            629.1458333333333
+          ],
+          "contour_point": [
+            369.0,
+            629.0
+          ],
+          "distance_px": 7.313954033975814
+        },
+        {
+          "landmark": "side_seam_l_upper",
+          "image_point": [
+            376.3125,
+            452.60416666666663
+          ],
+          "contour_point": [
+            374.0,
+            456.0
+          ],
+          "distance_px": 4.108447429112125
+        },
+        {
+          "landmark": "armpit_l",
+          "image_point": [
+            385.60416666666663,
+            387.5625
+          ],
+          "contour_point": [
+            372.0,
+            455.0
+          ],
+          "distance_px": 68.7960010243651
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "hem_l_corner",
+          "end_landmark": "side_seam_l_mid",
+          "length_px": 252.14213562373095,
+          "mean_distance_to_landmark_chord_px": 7.012645987610182
+        },
+        {
+          "start_landmark": "side_seam_l_mid",
+          "end_landmark": "side_seam_l_upper",
+          "length_px": 178.48528137423858,
+          "mean_distance_to_landmark_chord_px": 2.3802966101694913
+        },
+        {
+          "start_landmark": "side_seam_l_upper",
+          "end_landmark": "armpit_l",
+          "length_px": 2.414213562373095,
+          "mean_distance_to_landmark_chord_px": 4.595214726213883
+        }
+      ],
+      "trace_length_cm": 42.90203659231506,
+      "landmark_sequence": [
+        "hem_l_corner",
+        "side_seam_l_mid",
+        "side_seam_l_upper",
+        "armpit_l"
+      ],
+      "warnings": [
+        "Anchor armpit_l projects 68.8px from the mask contour."
+      ]
+    },
+    "left_sleeve_underarm": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 27,
+      "simplified_point_count": 2,
+      "trace_length_px": 28.48528289794922,
+      "mean_anchor_projection_distance_px": 30.445628318843408,
+      "max_anchor_projection_distance_px": 68.7960010243651,
+      "anchor_projections": [
+        {
+          "landmark": "armpit_l",
+          "image_point": [
+            385.60416666666663,
+            387.5625
+          ],
+          "contour_point": [
+            372.0,
+            455.0
+          ],
+          "distance_px": 68.7960010243651
+        },
+        {
+          "landmark": "sleeve_l_inner_edge",
+          "image_point": [
+            367.0208333333333,
+            434.02083333333326
+          ],
+          "contour_point": [
+            371.0,
+            455.0
+          ],
+          "distance_px": 21.353201197686783
+        },
+        {
+          "landmark": "cuff_l_inner",
+          "image_point": [
+            348.4375,
+            461.89583333333326
+          ],
+          "contour_point": [
+            348.0,
+            463.0
+          ],
+          "distance_px": 1.1876827344783392
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "armpit_l",
+          "end_landmark": "sleeve_l_inner_edge",
+          "length_px": 1.0,
+          "mean_distance_to_landmark_chord_px": 21.457573823954213
+        },
+        {
+          "start_landmark": "sleeve_l_inner_edge",
+          "end_landmark": "cuff_l_inner",
+          "length_px": 27.485281374238568,
+          "mean_distance_to_landmark_chord_px": 7.715162463840681
+        }
+      ],
+      "trace_length_cm": 2.529822128134702,
+      "landmark_sequence": [
+        "armpit_l",
+        "sleeve_l_inner_edge",
+        "cuff_l_inner"
+      ],
+      "warnings": [
+        "Anchor armpit_l projects 68.8px from the mask contour."
+      ]
+    },
+    "left_cuff_opening": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 242,
+      "simplified_point_count": 45,
+      "trace_length_px": 275.7939453125,
+      "mean_anchor_projection_distance_px": 0.7920319671395526,
+      "max_anchor_projection_distance_px": 1.1876827344783392,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_l_inner",
+          "image_point": [
+            348.4375,
+            461.89583333333326
+          ],
+          "contour_point": [
+            348.0,
+            463.0
+          ],
+          "distance_px": 1.1876827344783392
+        },
+        {
+          "landmark": "cuff_l",
+          "image_point": [
+            144.02083333333331,
+            350.39583333333326
+          ],
+          "contour_point": [
+            144.0,
+            350.0
+          ],
+          "distance_px": 0.39638119980076597
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_l_inner",
+          "end_landmark": "cuff_l",
+          "length_px": 275.79393923934003,
+          "mean_distance_to_landmark_chord_px": 6.903032850185
+        }
+      ],
+      "trace_length_cm": 25.33411051228494,
+      "landmark_sequence": [
+        "cuff_l_inner",
+        "cuff_l"
+      ],
+      "warnings": []
+    },
+    "left_shoulder_sleeve_top": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 283,
+      "simplified_point_count": 36,
+      "trace_length_px": 331.70562744140625,
+      "mean_anchor_projection_distance_px": 1.6508947864365222,
+      "max_anchor_projection_distance_px": 2.469431164818693,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_l",
+          "image_point": [
+            144.02083333333331,
+            350.39583333333326
+          ],
+          "contour_point": [
+            144.0,
+            350.0
+          ],
+          "distance_px": 0.39638119980076597
+        },
+        {
+          "landmark": "sleeve_l_outer_edge_mid",
+          "image_point": [
+            274.10416666666663,
+            266.77083333333326
+          ],
+          "contour_point": [
+            273.0,
+            265.0
+          ],
+          "distance_px": 2.086871994690108
+        },
+        {
+          "landmark": "shoulder_l",
+          "image_point": [
+            385.60416666666663,
+            192.4375
+          ],
+          "contour_point": [
+            386.0,
+            190.0
+          ],
+          "distance_px": 2.469431164818693
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_l",
+          "end_landmark": "sleeve_l_outer_edge_mid",
+          "length_px": 176.50966799187808,
+          "mean_distance_to_landmark_chord_px": 0.8672345047253813
+        },
+        {
+          "start_landmark": "sleeve_l_outer_edge_mid",
+          "end_landmark": "shoulder_l",
+          "length_px": 155.19595949289334,
+          "mean_distance_to_landmark_chord_px": 5.1032157122796535
+        }
+      ],
+      "trace_length_cm": 29.85571649281548,
+      "landmark_sequence": [
+        "cuff_l",
+        "sleeve_l_outer_edge_mid",
+        "shoulder_l"
+      ],
+      "warnings": []
+    },
+    "left_shoulder_neck": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 158,
+      "simplified_point_count": 19,
+      "trace_length_px": 168.18377685546875,
+      "mean_anchor_projection_distance_px": 1.8844016711389964,
+      "max_anchor_projection_distance_px": 2.469431164818693,
+      "anchor_projections": [
+        {
+          "landmark": "shoulder_l",
+          "image_point": [
+            385.60416666666663,
+            192.4375
+          ],
+          "contour_point": [
+            386.0,
+            190.0
+          ],
+          "distance_px": 2.469431164818693
+        },
+        {
+          "landmark": "collar_l",
+          "image_point": [
+            534.2708333333333,
+            155.27083333333326
+          ],
+          "contour_point": [
+            534.0,
+            154.0
+          ],
+          "distance_px": 1.2993721774592997
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "shoulder_l",
+          "end_landmark": "collar_l",
+          "length_px": 168.18376618407356,
+          "mean_distance_to_landmark_chord_px": 3.7013596321978532
+        }
+      ],
+      "trace_length_cm": 16.005902631894077,
+      "landmark_sequence": [
+        "shoulder_l",
+        "collar_l"
+      ],
+      "warnings": []
+    },
+    "neckline": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 302,
+      "simplified_point_count": 21,
+      "trace_length_px": 313.01220703125,
+      "mean_anchor_projection_distance_px": 5.495793834301668,
+      "max_anchor_projection_distance_px": 8.033404650444117,
+      "anchor_projections": [
+        {
+          "landmark": "collar_l",
+          "image_point": [
+            534.2708333333333,
+            155.27083333333326
+          ],
+          "contour_point": [
+            534.0,
+            154.0
+          ],
+          "distance_px": 1.2993721774592997
+        },
+        {
+          "landmark": "collar_center_outer",
+          "image_point": [
+            673.6458333333333,
+            183.14583333333326
+          ],
+          "contour_point": [
+            674.0,
+            176.0
+          ],
+          "distance_px": 7.1546046750015835
+        },
+        {
+          "landmark": "collar_r",
+          "image_point": [
+            822.3125,
+            173.85416666666663
+          ],
+          "contour_point": [
+            824.0,
+            166.0
+          ],
+          "distance_px": 8.033404650444117
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "collar_l",
+          "end_landmark": "collar_center_outer",
+          "length_px": 154.87005768508882,
+          "mean_distance_to_landmark_chord_px": 2.062367247350373
+        },
+        {
+          "start_landmark": "collar_center_outer",
+          "end_landmark": "collar_r",
+          "length_px": 158.14213562373095,
+          "mean_distance_to_landmark_chord_px": 5.081384214063542
+        }
+      ],
+      "trace_length_cm": 30.24670858220169,
+      "landmark_sequence": [
+        "collar_l",
+        "collar_center_outer",
+        "collar_r"
+      ],
+      "warnings": []
+    },
+    "right_neck_shoulder": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 150,
+      "simplified_point_count": 19,
+      "trace_length_px": 162.66903686523438,
+      "mean_anchor_projection_distance_px": 4.550499324193662,
+      "max_anchor_projection_distance_px": 8.033404650444117,
+      "anchor_projections": [
+        {
+          "landmark": "collar_r",
+          "image_point": [
+            822.3125,
+            173.85416666666663
+          ],
+          "contour_point": [
+            824.0,
+            166.0
+          ],
+          "distance_px": 8.033404650444117
+        },
+        {
+          "landmark": "shoulder_r",
+          "image_point": [
+            961.6874999999999,
+            211.02083333333326
+          ],
+          "contour_point": [
+            962.0,
+            210.0
+          ],
+          "distance_px": 1.0675939979432072
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "collar_r",
+          "end_landmark": "shoulder_r",
+          "length_px": 162.66904755831214,
+          "mean_distance_to_landmark_chord_px": 5.526664377646793
+        }
+      ],
+      "trace_length_cm": 15.091614593390233,
+      "landmark_sequence": [
+        "collar_r",
+        "shoulder_r"
+      ],
+      "warnings": []
+    }
+  },
+  "back_panel": {
+    "right_shoulder_sleeve_top": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 283,
+      "simplified_point_count": 35,
+      "trace_length_px": 331.70562744140625,
+      "mean_anchor_projection_distance_px": 1.6508947864365016,
+      "max_anchor_projection_distance_px": 2.469431164818693,
+      "anchor_projections": [
+        {
+          "landmark": "shoulder_r",
+          "image_point": [
+            951.3958333333334,
+            192.4375
+          ],
+          "contour_point": [
+            951.0,
+            190.0
+          ],
+          "distance_px": 2.469431164818693
+        },
+        {
+          "landmark": "sleeve_r_outer_edge_mid",
+          "image_point": [
+            1062.8958333333335,
+            266.77083333333326
+          ],
+          "contour_point": [
+            1064.0,
+            265.0
+          ],
+          "distance_px": 2.086871994690048
+        },
+        {
+          "landmark": "cuff_r",
+          "image_point": [
+            1192.9791666666667,
+            350.39583333333326
+          ],
+          "contour_point": [
+            1193.0,
+            350.0
+          ],
+          "distance_px": 0.39638119980076303
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "shoulder_r",
+          "end_landmark": "sleeve_r_outer_edge_mid",
+          "length_px": 155.19595949289334,
+          "mean_distance_to_landmark_chord_px": 5.1032157122796225
+        },
+        {
+          "start_landmark": "sleeve_r_outer_edge_mid",
+          "end_landmark": "cuff_r",
+          "length_px": 176.50966799187808,
+          "mean_distance_to_landmark_chord_px": 0.8672345047253598
+        }
+      ],
+      "trace_length_cm": 29.76447332720899,
+      "landmark_sequence": [
+        "shoulder_r",
+        "sleeve_r_outer_edge_mid",
+        "cuff_r"
+      ],
+      "warnings": []
+    },
+    "right_cuff_opening": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 242,
+      "simplified_point_count": 49,
+      "trace_length_px": 275.7939453125,
+      "mean_anchor_projection_distance_px": 0.792031967139551,
+      "max_anchor_projection_distance_px": 1.1876827344783392,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_r",
+          "image_point": [
+            1192.9791666666667,
+            350.39583333333326
+          ],
+          "contour_point": [
+            1193.0,
+            350.0
+          ],
+          "distance_px": 0.39638119980076303
+        },
+        {
+          "landmark": "cuff_r_inner",
+          "image_point": [
+            988.5625,
+            461.89583333333326
+          ],
+          "contour_point": [
+            989.0,
+            463.0
+          ],
+          "distance_px": 1.1876827344783392
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_r",
+          "end_landmark": "cuff_r_inner",
+          "length_px": 275.79393923934003,
+          "mean_distance_to_landmark_chord_px": 6.903032850184986
+        }
+      ],
+      "trace_length_cm": 25.50303842436893,
+      "landmark_sequence": [
+        "cuff_r",
+        "cuff_r_inner"
+      ],
+      "warnings": []
+    },
+    "right_sleeve_underarm": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 27,
+      "simplified_point_count": 2,
+      "trace_length_px": 28.485280990600586,
+      "mean_anchor_projection_distance_px": 30.445628318843408,
+      "max_anchor_projection_distance_px": 68.7960010243651,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_r_inner",
+          "image_point": [
+            988.5625,
+            461.89583333333326
+          ],
+          "contour_point": [
+            989.0,
+            463.0
+          ],
+          "distance_px": 1.1876827344783392
+        },
+        {
+          "landmark": "sleeve_r_inner_edge",
+          "image_point": [
+            969.9791666666667,
+            434.02083333333326
+          ],
+          "contour_point": [
+            966.0,
+            455.0
+          ],
+          "distance_px": 21.353201197686793
+        },
+        {
+          "landmark": "armpit_r",
+          "image_point": [
+            951.3958333333334,
+            387.5625
+          ],
+          "contour_point": [
+            965.0,
+            455.0
+          ],
+          "distance_px": 68.7960010243651
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_r_inner",
+          "end_landmark": "sleeve_r_inner_edge",
+          "length_px": 27.48528137423857,
+          "mean_distance_to_landmark_chord_px": 7.715162463840698
+        },
+        {
+          "start_landmark": "sleeve_r_inner_edge",
+          "end_landmark": "armpit_r",
+          "length_px": 1.0,
+          "mean_distance_to_landmark_chord_px": 21.457573823954224
+        }
+      ],
+      "trace_length_cm": 2.529822128134702,
+      "landmark_sequence": [
+        "cuff_r_inner",
+        "sleeve_r_inner_edge",
+        "armpit_r"
+      ],
+      "warnings": [
+        "Anchor armpit_r projects 68.8px from the mask contour."
+      ]
+    },
+    "right_side_seam": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 427,
+      "simplified_point_count": 23,
+      "trace_length_px": 433.0416259765625,
+      "mean_anchor_projection_distance_px": 20.98690683683351,
+      "max_anchor_projection_distance_px": 68.7960010243651,
+      "anchor_projections": [
+        {
+          "landmark": "armpit_r",
+          "image_point": [
+            951.3958333333334,
+            387.5625
+          ],
+          "contour_point": [
+            965.0,
+            455.0
+          ],
+          "distance_px": 68.7960010243651
+        },
+        {
+          "landmark": "side_seam_r_upper",
+          "image_point": [
+            960.6875,
+            452.60416666666663
+          ],
+          "contour_point": [
+            963.0,
+            456.0
+          ],
+          "distance_px": 4.108447429112125
+        },
+        {
+          "landmark": "side_seam_r_mid",
+          "image_point": [
+            960.6875,
+            629.1458333333333
+          ],
+          "contour_point": [
+            968.0,
+            629.0
+          ],
+          "distance_px": 7.313954033975814
+        },
+        {
+          "landmark": "hem_r_corner",
+          "image_point": [
+            969.9791666666667,
+            870.7291666666665
+          ],
+          "contour_point": [
+            970.0,
+            867.0
+          ],
+          "distance_px": 3.7292248598809943
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "armpit_r",
+          "end_landmark": "side_seam_r_upper",
+          "length_px": 2.414213562373095,
+          "mean_distance_to_landmark_chord_px": 4.595214726213883
+        },
+        {
+          "start_landmark": "side_seam_r_upper",
+          "end_landmark": "side_seam_r_mid",
+          "length_px": 178.48528137423858,
+          "mean_distance_to_landmark_chord_px": 2.3802966101694913
+        },
+        {
+          "start_landmark": "side_seam_r_mid",
+          "end_landmark": "hem_r_corner",
+          "length_px": 252.14213562373098,
+          "mean_distance_to_landmark_chord_px": 7.012645987610153
+        }
+      ],
+      "trace_length_cm": 42.90203659231506,
+      "landmark_sequence": [
+        "armpit_r",
+        "side_seam_r_upper",
+        "side_seam_r_mid",
+        "hem_r_corner"
+      ],
+      "warnings": [
+        "Anchor armpit_r projects 68.8px from the mask contour."
+      ]
+    },
+    "hem": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 639,
+      "simplified_point_count": 16,
+      "trace_length_px": 645.0416259765625,
+      "mean_anchor_projection_distance_px": 1.837515685977164,
+      "max_anchor_projection_distance_px": 3.7292248598809943,
+      "anchor_projections": [
+        {
+          "landmark": "hem_r_corner",
+          "image_point": [
+            969.9791666666667,
+            870.7291666666665
+          ],
+          "contour_point": [
+            970.0,
+            867.0
+          ],
+          "distance_px": 3.7292248598809943
+        },
+        {
+          "landmark": "hem_center",
+          "image_point": [
+            663.3541666666667,
+            880.0208333333333
+          ],
+          "contour_point": [
+            663.0,
+            879.0
+          ],
+          "distance_px": 1.0805252066574482
+        },
+        {
+          "landmark": "hem_l_corner",
+          "image_point": [
+            338.14583333333337,
+            889.3125
+          ],
+          "contour_point": [
+            338.0,
+            890.0
+          ],
+          "distance_px": 0.7027969913930495
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "hem_r_corner",
+          "end_landmark": "hem_center",
+          "length_px": 313.72792206135784,
+          "mean_distance_to_landmark_chord_px": 2.391347936743526
+        },
+        {
+          "start_landmark": "hem_center",
+          "end_landmark": "hem_l_corner",
+          "length_px": 331.31370849898474,
+          "mean_distance_to_landmark_chord_px": 0.5866855758787478
+        }
+      ],
+      "trace_length_cm": 63.958238314356144,
+      "landmark_sequence": [
+        "hem_r_corner",
+        "hem_center",
+        "hem_l_corner"
+      ],
+      "warnings": []
+    },
+    "left_side_seam": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 424,
+      "simplified_point_count": 21,
+      "trace_length_px": 429.2132263183594,
+      "mean_anchor_projection_distance_px": 31.229833693985416,
+      "max_anchor_projection_distance_px": 83.74751758344182,
+      "anchor_projections": [
+        {
+          "landmark": "hem_l_corner",
+          "image_point": [
+            338.14583333333337,
+            889.3125
+          ],
+          "contour_point": [
+            338.0,
+            890.0
+          ],
+          "distance_px": 0.7027969913930495
+        },
+        {
+          "landmark": "side_seam_l_mid",
+          "image_point": [
+            347.4375000000001,
+            657.0208333333333
+          ],
+          "contour_point": [
+            345.0,
+            657.0
+          ],
+          "distance_px": 2.437589029713239
+        },
+        {
+          "landmark": "side_seam_l_upper",
+          "image_point": [
+            366.02083333333337,
+            443.3125
+          ],
+          "contour_point": [
+            356.0,
+            480.0
+          ],
+          "distance_px": 38.03143117139356
+        },
+        {
+          "landmark": "armpit_l",
+          "image_point": [
+            366.02083333333337,
+            396.85416666666663
+          ],
+          "contour_point": [
+            356.0,
+            480.0
+          ],
+          "distance_px": 83.74751758344182
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "hem_l_corner",
+          "end_landmark": "side_seam_l_mid",
+          "length_px": 243.8994949366117,
+          "mean_distance_to_landmark_chord_px": 3.6087740203611265
+        },
+        {
+          "start_landmark": "side_seam_l_mid",
+          "end_landmark": "side_seam_l_upper",
+          "length_px": 185.31370849898477,
+          "mean_distance_to_landmark_chord_px": 4.4562734898266525
+        },
+        {
+          "start_landmark": "side_seam_l_upper",
+          "end_landmark": "armpit_l",
+          "length_px": 0.0,
+          "mean_distance_to_landmark_chord_px": 38.03143117139356
+        }
+      ],
+      "trace_length_cm": 42.43425558922604,
+      "landmark_sequence": [
+        "hem_l_corner",
+        "side_seam_l_mid",
+        "side_seam_l_upper",
+        "armpit_l"
+      ],
+      "warnings": [
+        "Anchor side_seam_l_upper projects 38.0px from the mask contour.",
+        "Anchor armpit_l projects 83.7px from the mask contour."
+      ]
+    },
+    "left_sleeve_underarm": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 41,
+      "simplified_point_count": 8,
+      "trace_length_px": 44.55635070800781,
+      "mean_anchor_projection_distance_px": 35.501243723677135,
+      "max_anchor_projection_distance_px": 83.74751758344182,
+      "anchor_projections": [
+        {
+          "landmark": "armpit_l",
+          "image_point": [
+            366.02083333333337,
+            396.85416666666663
+          ],
+          "contour_point": [
+            356.0,
+            480.0
+          ],
+          "distance_px": 83.74751758344182
+        },
+        {
+          "landmark": "sleeve_l_inner_edge",
+          "image_point": [
+            347.4375000000001,
+            461.89583333333326
+          ],
+          "contour_point": [
+            352.0,
+            480.0
+          ],
+          "distance_px": 18.670223805419315
+        },
+        {
+          "landmark": "cuff_l_inner",
+          "image_point": [
+            319.5625000000001,
+            499.0625
+          ],
+          "contour_point": [
+            320.0,
+            495.0
+          ],
+          "distance_px": 4.085989782170276
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "armpit_l",
+          "end_landmark": "sleeve_l_inner_edge",
+          "length_px": 4.0,
+          "mean_distance_to_landmark_chord_px": 19.302729895327417
+        },
+        {
+          "start_landmark": "sleeve_l_inner_edge",
+          "end_landmark": "cuff_l_inner",
+          "length_px": 40.55634918610404,
+          "mean_distance_to_landmark_chord_px": 6.595608108108056
+        }
+      ],
+      "trace_length_cm": 4.134032096129079,
+      "landmark_sequence": [
+        "armpit_l",
+        "sleeve_l_inner_edge",
+        "cuff_l_inner"
+      ],
+      "warnings": [
+        "Anchor armpit_l projects 83.7px from the mask contour."
+      ]
+    },
+    "left_cuff_opening": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 231,
+      "simplified_point_count": 43,
+      "trace_length_px": 260.65179443359375,
+      "mean_anchor_projection_distance_px": 4.724472316042436,
+      "max_anchor_projection_distance_px": 5.362954849914597,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_l_inner",
+          "image_point": [
+            319.5625000000001,
+            499.0625
+          ],
+          "contour_point": [
+            320.0,
+            495.0
+          ],
+          "distance_px": 4.085989782170276
+        },
+        {
+          "landmark": "cuff_l",
+          "image_point": [
+            133.72916666666674,
+            396.85416666666663
+          ],
+          "contour_point": [
+            130.0,
+            393.0
+          ],
+          "distance_px": 5.362954849914597
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_l_inner",
+          "end_landmark": "cuff_l",
+          "length_px": 260.6518036156091,
+          "mean_distance_to_landmark_chord_px": 4.596328329775059
+        }
+      ],
+      "trace_length_cm": 23.962882604273116,
+      "landmark_sequence": [
+        "cuff_l_inner",
+        "cuff_l"
+      ],
+      "warnings": []
+    },
+    "left_shoulder_sleeve_top": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 298,
+      "simplified_point_count": 39,
+      "trace_length_px": 351.2619934082031,
+      "mean_anchor_projection_distance_px": 3.430657398847934,
+      "max_anchor_projection_distance_px": 5.362954849914597,
+      "anchor_projections": [
+        {
+          "landmark": "cuff_l",
+          "image_point": [
+            133.72916666666674,
+            396.85416666666663
+          ],
+          "contour_point": [
+            130.0,
+            393.0
+          ],
+          "distance_px": 5.362954849914597
+        },
+        {
+          "landmark": "sleeve_l_outer_edge_mid",
+          "image_point": [
+            263.8125,
+            294.64583333333326
+          ],
+          "contour_point": [
+            261.0,
+            292.0
+          ],
+          "distance_px": 3.861423348685997
+        },
+        {
+          "landmark": "shoulder_l",
+          "image_point": [
+            375.3125000000001,
+            211.02083333333326
+          ],
+          "contour_point": [
+            375.0,
+            210.0
+          ],
+          "distance_px": 1.0675939979432072
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "cuff_l",
+          "end_landmark": "sleeve_l_outer_edge_mid",
+          "length_px": 189.82337649086287,
+          "mean_distance_to_landmark_chord_px": 3.8521056419143203
+        },
+        {
+          "start_landmark": "sleeve_l_outer_edge_mid",
+          "end_landmark": "shoulder_l",
+          "length_px": 161.4386001800126,
+          "mean_distance_to_landmark_chord_px": 5.403594986970265
+        }
+      ],
+      "trace_length_cm": 31.552506872212795,
+      "landmark_sequence": [
+        "cuff_l",
+        "sleeve_l_outer_edge_mid",
+        "shoulder_l"
+      ],
+      "warnings": []
+    },
+    "left_shoulder_neck": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 150,
+      "simplified_point_count": 19,
+      "trace_length_px": 162.66905212402344,
+      "mean_anchor_projection_distance_px": 4.550499324193662,
+      "max_anchor_projection_distance_px": 8.033404650444117,
+      "anchor_projections": [
+        {
+          "landmark": "shoulder_l",
+          "image_point": [
+            375.3125000000001,
+            211.02083333333326
+          ],
+          "contour_point": [
+            375.0,
+            210.0
+          ],
+          "distance_px": 1.0675939979432072
+        },
+        {
+          "landmark": "collar_l",
+          "image_point": [
+            514.6875,
+            173.85416666666663
+          ],
+          "contour_point": [
+            513.0,
+            166.0
+          ],
+          "distance_px": 8.033404650444117
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "shoulder_l",
+          "end_landmark": "collar_l",
+          "length_px": 162.66904755831212,
+          "mean_distance_to_landmark_chord_px": 5.526664377646792
+        }
+      ],
+      "trace_length_cm": 15.12927584699909,
+      "landmark_sequence": [
+        "shoulder_l",
+        "collar_l"
+      ],
+      "warnings": []
+    },
+    "neckline": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 302,
+      "simplified_point_count": 21,
+      "trace_length_px": 313.01220703125,
+      "mean_anchor_projection_distance_px": 5.495793834301668,
+      "max_anchor_projection_distance_px": 8.033404650444117,
+      "anchor_projections": [
+        {
+          "landmark": "collar_l",
+          "image_point": [
+            514.6875,
+            173.85416666666663
+          ],
+          "contour_point": [
+            513.0,
+            166.0
+          ],
+          "distance_px": 8.033404650444117
+        },
+        {
+          "landmark": "collar_center_outer",
+          "image_point": [
+            663.3541666666667,
+            183.14583333333326
+          ],
+          "contour_point": [
+            663.0,
+            176.0
+          ],
+          "distance_px": 7.1546046750015835
+        },
+        {
+          "landmark": "collar_r",
+          "image_point": [
+            802.7291666666667,
+            155.27083333333326
+          ],
+          "contour_point": [
+            803.0,
+            154.0
+          ],
+          "distance_px": 1.2993721774592997
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "collar_l",
+          "end_landmark": "collar_center_outer",
+          "length_px": 158.14213562373095,
+          "mean_distance_to_landmark_chord_px": 5.081384214063544
+        },
+        {
+          "start_landmark": "collar_center_outer",
+          "end_landmark": "collar_r",
+          "length_px": 154.8700576850888,
+          "mean_distance_to_landmark_chord_px": 2.062367247350373
+        }
+      ],
+      "trace_length_cm": 30.21129357053168,
+      "landmark_sequence": [
+        "collar_l",
+        "collar_center_outer",
+        "collar_r"
+      ],
+      "warnings": []
+    },
+    "right_neck_shoulder": {
+      "contour_index": 0,
+      "contour_count": 1,
+      "traversal_direction": -1,
+      "raw_point_count": 158,
+      "simplified_point_count": 19,
+      "trace_length_px": 168.1837615966797,
+      "mean_anchor_projection_distance_px": 1.8844016711389964,
+      "max_anchor_projection_distance_px": 2.469431164818693,
+      "anchor_projections": [
+        {
+          "landmark": "collar_r",
+          "image_point": [
+            802.7291666666667,
+            155.27083333333326
+          ],
+          "contour_point": [
+            803.0,
+            154.0
+          ],
+          "distance_px": 1.2993721774592997
+        },
+        {
+          "landmark": "shoulder_r",
+          "image_point": [
+            951.3958333333334,
+            192.4375
+          ],
+          "contour_point": [
+            951.0,
+            190.0
+          ],
+          "distance_px": 2.469431164818693
+        }
+      ],
+      "segments": [
+        {
+          "start_landmark": "collar_r",
+          "end_landmark": "shoulder_r",
+          "length_px": 168.1837661840736,
+          "mean_distance_to_landmark_chord_px": 3.7013596321978524
+        }
+      ],
+      "trace_length_cm": 16.005902631894077,
+      "landmark_sequence": [
+        "collar_r",
+        "shoulder_r"
+      ],
+      "warnings": []
+    }
+  }
+}
