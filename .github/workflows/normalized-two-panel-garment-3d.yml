@@ -55,7 +55,7 @@ jobs:
         run: |
           rm -rf image/test/normalized-two-view-v2/3d
           mkdir -p image/test/normalized-two-view-v2/3d
-          blender --background --python app/blender/build_two_panel_garment_3d.py -- \
+          blender --background --python-exit-code 1 --python app/blender/build_two_panel_garment_3d.py -- \
             --pattern image/test/normalized-two-view-v2/pattern/two-panel-pattern.json \
             --output-dir image/test/normalized-two-view-v2/3d
 
