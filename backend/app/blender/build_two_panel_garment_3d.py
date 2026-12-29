@@ -23,6 +23,38 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 
+PERIMETER_EDGE_ORDER = {
+    "front_panel": (
+        "left_shoulder_neck",
+        "neckline",
+        "right_neck_shoulder",
+        "right_shoulder_sleeve_top",
+        "right_cuff_opening",
+        "right_sleeve_underarm",
+        "right_side_seam",
+        "hem",
+        "left_side_seam",
+        "left_sleeve_underarm",
+        "left_cuff_opening",
+        "left_shoulder_sleeve_top",
+    ),
+    "back_panel": (
+        "left_shoulder_neck",
+        "left_shoulder_sleeve_top",
+        "left_cuff_opening",
+        "left_sleeve_underarm",
+        "left_side_seam",
+        "hem",
+        "right_side_seam",
+        "right_sleeve_underarm",
+        "right_cuff_opening",
+        "right_shoulder_sleeve_top",
+        "right_neck_shoulder",
+        "neckline",
+    ),
+}
+
+
 def arguments():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     parser = argparse.ArgumentParser()
@@ -240,9 +272,17 @@ def main():
     for piece in document["pieces"]:
         name = piece["name"]
         face = "front" if name == "front_panel" else "back"
+        expected_order = PERIMETER_EDGE_ORDER.get(name)
+        edge_map = {edge["name"]: edge for edge in piece["edges"]}
+        if expected_order is None or set(edge_map) != set(expected_order):
+            raise ValueError(
+                f"Panel {name} does not match the declared perimeter edge schema: "
+                f"expected={expected_order}, found={sorted(edge_map)}"
+            )
+        ordered_edges = [edge_map[edge_name] for edge_name in expected_order]
         boundary_xy = []
         edge_indices = {}
-        for edge in piece["edges"]:
+        for edge in ordered_edges:
             key = (name, edge["name"])
             count = sample_counts.get(key, max(3, int(math.ceil(edge_length(edge)/args.sample_spacing_cm))+1))
             samples = edge_points(edge, count)
@@ -254,7 +294,7 @@ def main():
         # Rebuild edge index chains against the perimeter coordinate lookup.
         lookup = {(round(p[0], 7), round(p[1], 7)): i for i, p in enumerate(boundary_xy)}
         edge_indices = {}
-        for edge in piece["edges"]:
+        for edge in ordered_edges:
             key = (name, edge["name"])
             count = sample_counts.get(key, max(3, int(math.ceil(edge_length(edge)/args.sample_spacing_cm))+1))
             samples = edge_points(edge, count)
@@ -524,6 +564,7 @@ def main():
             "connected_face_components": component_count,
         },
         "mapping": mapping_info,
+        "perimeter_edge_order": {name: list(order) for name, order in PERIMETER_EDGE_ORDER.items()},
         "measurement_profile_source": profile_source,
         "seam_mapping_tolerance_mm": seam_tolerance_mm,
         "landmark_sewing_edge_validation": seam_validation,
