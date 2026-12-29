@@ -231,6 +231,10 @@ def build_two_panel_cut_on_sleeve_tshirt_pattern(
         return PatternEdgeRef(piece, edge)
 
     seams = (
+        PatternSeam("left_shoulder", ref("front_panel", "left_shoulder_neck"),
+                    ref("back_panel", "left_shoulder_neck"), reverse_b=True),
+        PatternSeam("right_shoulder", ref("front_panel", "right_neck_shoulder"),
+                    ref("back_panel", "right_neck_shoulder"), reverse_b=True),
         PatternSeam("left_shoulder_sleeve_top", ref("front_panel", "left_shoulder_sleeve_top"),
                     ref("back_panel", "left_shoulder_sleeve_top"), reverse_b=True),
         PatternSeam("right_shoulder_sleeve_top", ref("front_panel", "right_shoulder_sleeve_top"),
