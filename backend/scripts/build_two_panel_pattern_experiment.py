@@ -14,7 +14,7 @@ from app.garment.pattern.two_panel_cut_on_sleeve import (
     build_two_panel_cut_on_sleeve_tshirt_pattern,
     validate_two_panel_pattern,
 )
-from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
+from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile\nfrom app.garment.pattern.two_panel_landmark_mapping import apply_garmentiq_landmarks
 
 
 def _edge_json(edge):
@@ -131,7 +131,7 @@ def main() -> None:
     print(json.dumps({
         "status": validation["status"],
         "pieces": validation["piece_count"],
-        "seams": validation["seam_count"],
+        "seams": validation["seam_count"],\n        "landmark_mapping": document["landmark_mapping"],\n        "landmark_sewing_edge_validation": document["landmark_sewing_edge_validation"],
         "report": str(args.output_dir / "two-panel-pattern.json"),
         "preview": str(args.output_dir / "two-panel-pattern.svg"),
     }, indent=2))
