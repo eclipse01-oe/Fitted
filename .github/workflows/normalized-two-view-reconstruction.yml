@@ -119,6 +119,10 @@ jobs:
           for piece in pattern["pieces"]:
               assert len(piece["boundary_trace"]) == len(piece["edges"])
               assert all(edge["curve_type"] == "polyline" for edge in piece["edges"])
+          for piece_name in ("front_panel", "back_panel"):
+              for edge_name, details in trace[piece_name].items():
+                  assert details["max_anchor_projection_distance_px"] <= 30.0, (piece_name, edge_name, details["anchor_projections"])
+                  assert not details["warnings"], (piece_name, edge_name, details["warnings"])
           print("Normalized two-panel contour boundaries and all eight sewing pairs verified.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
