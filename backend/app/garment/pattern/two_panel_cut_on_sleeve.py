@@ -12,7 +12,8 @@ replacement for a conventional set-in-sleeve production pattern.
 from __future__ import annotations
 
 from math import hypot, isclose, isfinite
-from math import sin\nfrom typing import Any, Mapping
+from math import sin
+from typing import Any, Mapping
 
 from .pattern_cutting import apply_seam_allowances
 from .pattern_types import (
