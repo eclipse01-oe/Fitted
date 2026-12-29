@@ -92,79 +92,91 @@ def edge_length(edge):
     return sum(distance(a, b) for a, b in zip(points, points[1:]))
 
 
-def make_mapper(profile):
+def make_mapper(profile, pattern_document):
+    """Map panel coordinates using named GarmentIQ anchors, not height bands.
+
+    X/Z retain the calibrated 2D panel coordinates. Depth is interpolated from
+    semantic 3D anchor constraints (shoulders, armholes, sleeve landmarks,
+    side seams and hem) using inverse-distance weighting.
+    """
     finished = profile["finished_garment_measurements"]
-    scale = 0.01  # source pattern coordinates are centimetres
-    shoulder_half = float(finished["shoulder_width"]) / 2
-    chest_half = float(finished["chest_flat_width"]) / 2
-    sleeve_length = float(finished["sleeve_length"])
-    shoulder_slope = float(finished["shoulder_slope"])
-    upper_width = float(finished["upper_sleeve_flat_width"])
-    cuff_width = float(finished["sleeve_opening_flat_width"])
+    scale = 0.01
     front_length = float(finished["front_body_length"])
     back_length = float(finished["back_body_length"])
     body_height = max(front_length, back_length) * scale
-    body_depth = max(0.055, float(finished["chest_circumference"]) / (2*math.pi) * scale * 0.72)
-    upper_radius = float(finished["upper_sleeve_circumference"]) / (2*math.pi) * scale
-    cuff_radius = float(finished["sleeve_opening_circumference"]) / (2*math.pi) * scale
-    cuff_top_y = shoulder_slope - upper_width/2
-    cuff_bottom_y = cuff_top_y + cuff_width
-    front_underarm_y = front_length - float(finished["side_seam_length"]) * 0.48
-    back_underarm_y = back_length - float(finished["side_seam_length"]) * 0.48
-    angle = math.radians(13.0)
+    body_depth = max(0.055, float(finished["chest_circumference"]) / (2 * math.pi) * scale * 0.72)
+    upper_radius = float(finished["upper_sleeve_circumference"]) / (2 * math.pi) * scale
+    cuff_radius = float(finished["sleeve_opening_circumference"]) / (2 * math.pi) * scale
 
-    def map_point(point, face):
-        x, y = point
-        side = 1.0 if x >= 0 else -1.0
-        ax = abs(x)
-        # Sleeve zone is bounded by the sloping top and underarm edges. The
-        # lower torso remains a torso region even where it is wider than shoulder.
-        if ax >= shoulder_half - 1e-7 and ax <= shoulder_half+sleeve_length+1e-7:
-            u = max(0.0, min(1.0, (ax-shoulder_half)/sleeve_length))
-            top_y = shoulder_slope + u*(cuff_top_y-shoulder_slope)
-            underarm_start = front_underarm_y if face == "front" else back_underarm_y
-            bottom_y = underarm_start + u*(cuff_bottom_y-underarm_start)
-            underarm_limit = underarm_start
-            if top_y-1e-5 <= y <= underarm_limit+1e-5:
-                # Curved underarm controls may sit outside the linear
-                # top/bottom interpolation. Clamp them to the sleeve's lower
-                # surface instead of switching abruptly to the torso mapping.
-                v = max(0.0, min(1.0, (y-top_y)/max(1e-6, bottom_y-top_y)))
-                theta = math.pi*v
-                depth_radius = upper_radius*(1-u) + cuff_radius*u
-                axis_x = (shoulder_half + u*sleeve_length)*scale*side
-                # The sleeve's top and underarm boundaries must meet the
-                # torso at the same 3D heights. Use an elliptical cross-section:
-                # depth radius comes from sleeve circumference, while vertical
-                # radius follows the actual top/bottom pattern boundaries.
-                top_z = body_height - shoulder_slope*scale - u*sleeve_length*scale*math.sin(angle)
-                underarm_z = body_height - underarm_start*scale
-                cuff_bottom_z = top_z - cuff_width*scale
-                bottom_z = underarm_z + u*(cuff_bottom_z-underarm_z)
-                center_z = (top_z + bottom_z)*0.5
-                vertical_radius = max(1e-6, (top_z-bottom_z)*0.5)
-                depth_sign = -1.0 if face == "front" else 1.0
-                return (axis_x,
-                        depth_sign*depth_radius*math.sin(theta),
-                        center_z + vertical_radius*math.cos(theta))
-        # Torso: a shallow convex front/back shell, meeting at side seams.
-        x_norm = min(1.0, ax/max(chest_half, 1e-6))
-        lateral = math.cos(x_norm*math.pi/2)
-        local_length = front_length if face == "front" else back_length
-        vertical = max(0.0, min(1.0, (y-shoulder_slope)/max(1e-6, local_length-shoulder_slope)))
-        depth = body_depth*lateral*math.sin(vertical*math.pi*0.82)
-        # Shoulder seam is on the centre plane; side seam closes at depth zero.
-        if y <= shoulder_slope+1e-5 or ax >= chest_half-1e-5:
-            depth = 0.0
-        return (x*scale, (-1.0 if face == "front" else 1.0)*depth,
-                body_height-y*scale)
-    return map_point, {
-        "body_height_m": body_height, "body_depth_m": body_depth,
-        "upper_sleeve_radius_m": upper_radius, "cuff_radius_m": cuff_radius,
-        "sleeve_axis_down_angle_degrees": 13.0,
-        "mapping": "GarmentIQ-landmark-driven panel boundaries with measurement-calibrated 3D depth",
+    depth_by_name = {
+        "collar_center_outer": 0.0,
+        "collar_l": 0.0,
+        "collar_r": 0.0,
+        "shoulder_l": 0.0,
+        "shoulder_r": 0.0,
+        "armpit_l": 0.0,
+        "armpit_r": 0.0,
+        "side_seam_l_upper": 0.0,
+        "side_seam_l_mid": 0.0,
+        "side_seam_r_upper": 0.0,
+        "side_seam_r_mid": 0.0,
+        "hem_l_corner": 0.0,
+        "hem_r_corner": 0.0,
+        "hem_center": body_depth * 0.85,
+        "sleeve_l_outer_edge_mid": upper_radius * 0.75,
+        "sleeve_r_outer_edge_mid": upper_radius * 0.75,
+        "cuff_l": cuff_radius * 0.65,
+        "cuff_l_inner": -cuff_radius * 0.65,
+        "cuff_r": cuff_radius * 0.65,
+        "cuff_r_inner": -cuff_radius * 0.65,
+        "sleeve_l_inner_edge": -upper_radius * 0.65,
+        "sleeve_r_inner_edge": -upper_radius * 0.65,
     }
 
+    anchors_by_face = {}
+    for piece in pattern_document["pieces"]:
+        face = "front" if piece["name"] == "front_panel" else "back"
+        sign = -1.0 if face == "front" else 1.0
+        anchors = []
+        for name, item in piece.get("detected_landmarks", {}).items():
+            point = item.get("pattern_point_cm")
+            if point is None or name not in depth_by_name:
+                continue
+            anchors.append((float(point[0]), float(point[1]), sign * depth_by_name[name]))
+        if len(anchors) < 8:
+            raise ValueError(f"{face} panel has only {len(anchors)} usable named 3D landmark anchors.")
+        anchors_by_face[face] = anchors
+
+    def map_point(point, face):
+        x, y = float(point[0]), float(point[1])
+        # Exact anchor locations remain exact; other boundary points receive a
+        # smooth depth estimate from nearby semantic landmarks.
+        weighted_depth = 0.0
+        total_weight = 0.0
+        nearest_distance = float("inf")
+        nearest_depth = 0.0
+        for ax, ay, depth in anchors_by_face[face]:
+            d2 = (x - ax) ** 2 + (y - ay) ** 2
+            if d2 < nearest_distance:
+                nearest_distance, nearest_depth = d2, depth
+            if d2 < 1e-12:
+                weighted_depth, total_weight = depth, 1.0
+                break
+            weight = 1.0 / (d2 ** 1.5)
+            weighted_depth += depth * weight
+            total_weight += weight
+        depth = nearest_depth if total_weight == 1.0 and nearest_distance < 1e-12 else weighted_depth / max(total_weight, 1e-12)
+        return (x * scale, depth, body_height - y * scale)
+
+    return map_point, {
+        "body_height_m": body_height,
+        "body_depth_m": body_depth,
+        "upper_sleeve_radius_m": upper_radius,
+        "cuff_radius_m": cuff_radius,
+        "mapping": "semantic GarmentIQ landmark anchors with inverse-distance depth interpolation",
+        "landmark_anchor_counts": {face: len(anchors) for face, anchors in anchors_by_face.items()},
+        "height_based_region_switching": False,
+    }
 
 def main():
     args = arguments()
@@ -176,7 +188,7 @@ def main():
         raise ValueError("Expected exactly two pattern panels.")
     profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
-    map_point, mapping_info = make_mapper(profile)
+    map_point, mapping_info = make_mapper(profile, document)
 
     # Determine common sampling counts for every sewn pair before meshing.
     piece_by_name = {p["name"]: p for p in document["pieces"]}
