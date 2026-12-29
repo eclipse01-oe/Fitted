@@ -122,7 +122,11 @@ def make_mapper(profile):
             top_y = shoulder_slope + u*(cuff_top_y-shoulder_slope)
             underarm_start = front_underarm_y if face == "front" else back_underarm_y
             bottom_y = underarm_start + u*(cuff_bottom_y-underarm_start)
-            if top_y-1e-5 <= y <= bottom_y+1e-5:
+            underarm_limit = underarm_start
+            if top_y-1e-5 <= y <= underarm_limit+1e-5:
+                # Curved underarm controls may sit outside the linear
+                # top/bottom interpolation. Clamp them to the sleeve's lower
+                # surface instead of switching abruptly to the torso mapping.
                 v = max(0.0, min(1.0, (y-top_y)/max(1e-6, bottom_y-top_y)))
                 theta = math.pi*v
                 depth_radius = upper_radius*(1-u) + cuff_radius*u
