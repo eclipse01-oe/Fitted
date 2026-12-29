@@ -473,8 +473,8 @@ def main():
         polygon.use_smooth = True
     subdivision = garment.modifiers.new("Surface_Refinement", "SUBSURF")
     subdivision.subdivision_type = "CATMULL_CLARK"
-    subdivision.levels = 2
-    subdivision.render_levels = 2
+    subdivision.levels = 1
+    subdivision.render_levels = 1
     solidify = garment.modifiers.new("Fabric_Thickness", "SOLIDIFY")
     solidify.thickness = 0.0012
     solidify.offset = 0.0
@@ -483,8 +483,8 @@ def main():
     # Standalone studio: no mannequin or body proxy is created or imported.
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE"
-    scene.render.resolution_x = 1200
-    scene.render.resolution_y = 1200
+    scene.render.resolution_x = 900
+    scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
