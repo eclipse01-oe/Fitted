@@ -1385,10 +1385,15 @@ def _insert_boundary_sample_at_fraction(
     if total <= 1e-9:
         raise ValueError("Cannot subdivide a zero-length sewing boundary.")
     target = max(0.0, min(1.0, fraction)) * total
-    tolerance = max(1e-9, total * 1e-9)
+    # Use the same normalized tolerance as the union construction in
+    # equalize_sewing_boundary_samples(). A physical 1e-9 * total tolerance
+    # can classify a fraction as an existing vertex on one chain but as a
+    # missing vertex on its mate, producing unequal sample counts (for
+    # example 64 versus 63) even though both chains use the same fraction set.
+    normalized_tolerance = 1e-12
 
     for index, travelled in enumerate(cumulative):
-        if abs(travelled - target) <= tolerance:
+        if abs((travelled / total) - fraction) <= normalized_tolerance:
             return
 
     segment_index = next(
