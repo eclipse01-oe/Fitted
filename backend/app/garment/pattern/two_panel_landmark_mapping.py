@@ -193,6 +193,65 @@ def apply_garmentiq_landmarks(
             for a, b in zip(chain, chain[1:])
         )
 
+    def expand_edge_to_length(edge: dict[str, Any], target_length: float) -> None:
+        """Add a controlled outward contour between fixed semantic anchors.
+
+        GarmentIQ landmarks remain fixed. Only interpolated contour samples are
+        displaced, so the sewing edge can be length-matched without moving its
+        named endpoints or intermediate detected landmarks.
+        """
+        anchors = [edge["start"], *edge.get("control_points", []), edge["end"]]
+        current = edge_length(edge)
+        if target_length <= current + 1e-7:
+            return
+        outward_sign = -1.0 if sum(point[0] for point in anchors) < 0 else 1.0
+
+        def expanded(amplitude: float) -> list[list[float]]:
+            result: list[list[float]] = []
+            for start, end in zip(anchors, anchors[1:]):
+                dx, dy = end[0] - start[0], end[1] - start[1]
+                for t in (0.25, 0.5, 0.75):
+                    result.append([
+                        start[0] + dx * t + outward_sign * amplitude * __import__("math").sin(__import__("math").pi * t),
+                        start[1] + dy * t,
+                    ])
+                result.append([end[0], end[1]])
+            return result[:-1]
+
+        low, high = 0.0, max(target_length, 1.0)
+        for _ in range(72):
+            amplitude = (low + high) / 2
+            controls = expanded(amplitude)
+            candidate = {
+                "start": edge["start"],
+                "control_points": controls,
+                "end": edge["end"],
+            }
+            if edge_length(candidate) < target_length:
+                low = amplitude
+            else:
+                high = amplitude
+        edge["curve_type"] = "polyline"
+        edge["control_points"] = expanded((low + high) / 2)
+
+    # Sewing compatibility is a construction constraint. Preserve all detected
+    # semantic anchors, then extend only the shorter interpolated contour to
+    # the longer measured boundary. Never scale an entire panel or move a
+    # GarmentIQ landmark to force a match.
+    seam_adjustments = []
+    for seam in document["seams"]:
+        a_ref, b_ref = seam["edge_a"], seam["edge_b"]
+        a = edge_lookup[(a_ref["piece"], a_ref["name"])]
+        b = edge_lookup[(b_ref["piece"], b_ref["name"])]
+        length_a, length_b = edge_length(a), edge_length(b)
+        target = max(length_a, length_b)
+        if length_a < target - 1e-6:
+            expand_edge_to_length(a, target)
+            seam_adjustments.append({"seam": seam["name"], "adjusted_panel": a_ref["piece"], "added_length_cm": round(target-length_a, 4)})
+        elif length_b < target - 1e-6:
+            expand_edge_to_length(b, target)
+            seam_adjustments.append({"seam": seam["name"], "adjusted_panel": b_ref["piece"], "added_length_cm": round(target-length_b, 4)})
+
     sewing_checks = []
     for seam in document["seams"]:
         a_ref, b_ref = seam["edge_a"], seam["edge_b"]
@@ -226,6 +285,7 @@ def apply_garmentiq_landmarks(
             }
             for view, points in calibrations.items()
         },
-        "edge_geometry": "ordered semantic landmark paths",
+        "edge_geometry": "ordered semantic landmark paths with interpolated sewing-contour length reconciliation",
+        "seam_contour_adjustments": seam_adjustments,
     }
     return document
