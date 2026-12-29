@@ -55,6 +55,40 @@ def _polyline_length(points: np.ndarray) -> float:
     return float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
 
 
+def select_nearest_contour_landmark(
+    mask: np.ndarray,
+    landmarks: dict[str, Sequence[float]],
+    candidate_names: Sequence[str],
+    *,
+    maximum_distance_px: float = 30.0,
+) -> tuple[str, dict[str, float]]:
+    """Choose the named construction landmark closest to the actual silhouette."""
+    binary = np.where(mask > 127, 255, 0).astype(np.uint8)
+    contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        raise ValueError("The segmentation mask contains no usable contour.")
+    points = [contour.reshape(-1, 2).astype(np.float64) for contour in contours if len(contour) >= 2]
+    if not points:
+        raise ValueError("The segmentation mask contains no usable contour.")
+    distances: dict[str, float] = {}
+    for name in candidate_names:
+        if name not in landmarks:
+            continue
+        anchor = np.asarray(landmarks[name], dtype=np.float64)
+        distances[name] = min(
+            float(np.linalg.norm(contour - anchor, axis=1).min())
+            for contour in points
+        )
+    if not distances:
+        raise ValueError("None of the candidate junction landmarks were detected.")
+    selected = min(distances, key=distances.get)
+    if distances[selected] > maximum_distance_px:
+        raise ValueError(
+            f"No candidate junction is close enough to the garment contour: {distances}"
+        )
+    return selected, distances
+
+
 def trace_contour_path(
     mask: np.ndarray,
     anchor_points: Sequence[Sequence[float]],
@@ -203,4 +237,4 @@ def trace_contour_path(
     return result, report
 
 
-__all__ = ["normalized_pixel_to_pattern_cm", "trace_contour_path"]
+__all__ = ["normalized_pixel_to_pattern_cm", "select_nearest_contour_landmark", "trace_contour_path"]
