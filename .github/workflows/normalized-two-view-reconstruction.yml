@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fitted-normalized-two-view-v2-\${{ github.ref }}
+  group: fitted-normalized-two-view-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
