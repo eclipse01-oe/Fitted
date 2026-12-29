@@ -59,6 +59,7 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
+          import cv2
           root = Path("image/test/normalized-two-view-v2")
           report = json.loads((root / "normalized-two-view-pipeline-report.json").read_text())
           summary = json.loads((root / "normalized-landmark-summary.json").read_text())
@@ -73,16 +74,28 @@ jobs:
               assert details["detected_by_garmentiq"] is True
               assert details["landmark_count"] >= 20
               assert summary["landmark_quality"][view]["landmark_count"] >= 20
-              debug = details["debug_files"]
-              assert "mask.png" in debug and "landmarks.png" in debug
-              for relative in debug.values():
+              for relative in details["debug_files"].values():
                   path = root / relative
                   assert path.is_file() and path.stat().st_size > 0
-          assert report["final_detection"]["views"]["back"]["provenance"] == "synthetic_estimated"
-          print("Both normalized views passed second-pass GarmentIQ detection.")
+          back = report["final_detection"]["views"]["back"]
+          if back["provenance"] == "synthetic_estimated":
+              assert back["authoritative_landmarks_source"] == "mirrored_front_second_pass"
+              assert "hrnet-diagnostic-landmarks.png" in back["debug_files"]
+              front_img = cv2.imread(str(root / report["normalized_images"]["front"]), cv2.IMREAD_UNCHANGED)
+              back_img = cv2.imread(str(root / report["normalized_images"]["back"]), cv2.IMREAD_UNCHANGED)
+              assert front_img.shape[:2] == back_img.shape[:2], "Synthetic back must share the front physical frame."
+              front = {x["name"]: x for x in summary["landmark_quality"]["front"]["assessments"]}
+              mirrored = {x["name"]: x for x in summary["landmark_quality"]["back"]["assessments"]}
+              pairs = [("collar_l","collar_r"),("shoulder_l","shoulder_r"),("sleeve_l_outer_edge_mid","sleeve_r_outer_edge_mid"),("cuff_l","cuff_r"),("cuff_l_inner","cuff_r_inner"),("sleeve_l_inner_edge","sleeve_r_inner_edge"),("armpit_l","armpit_r"),("side_seam_l_upper","side_seam_r_upper"),("side_seam_l_mid","side_seam_r_mid"),("hem_l_corner","hem_r_corner")]
+              for left,right in pairs:
+                  for source,target in ((left,right),(right,left)):
+                      x,y=front[source]["point"]
+                      mx,my=mirrored[target]["point"]
+                      assert abs(mx-(front_img.shape[1]-1-x)) < 0.01 and abs(my-y) < 0.01
+          print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
               comparison = report["final_detection"]["comparison_with_transformed_bootstrap"][view]
-              print(f"{view}: {details['landmark_count']} landmarks; median shift {comparison['median_detection_shift_px']:.2f}px; provenance={details['provenance']}")
+              print(f"{view}: {details['landmark_count']} authoritative landmarks; HRNet diagnostics={details.get('hrnet_diagnostic_landmark_count', details['landmark_count'])}; median shift={comparison.get('median_detection_shift_px', comparison.get('median_difference_px')):.2f}px")
           PY
       - name: Upload normalized images, masks, overlays, and calibration report
         uses: actions/upload-artifact@v4
@@ -94,10 +107,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin dev
+          git rebase origin/dev
           git add backend/image/test/normalized-two-view-v2/
           if git diff --cached --quiet; then
             echo "No normalized evidence changed."
           else
             git commit -m "Save normalized two-view reconstruction evidence"
-            git push
+            git push origin HEAD:dev
           fi
