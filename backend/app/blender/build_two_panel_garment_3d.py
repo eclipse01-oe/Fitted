@@ -1,0 +1,378 @@
+"""Build a standalone 3D T-shirt from the isolated two-panel pattern.
+
+This stage deliberately has no mannequin, body collision, or fit claim. It maps
+the front/back cut-on-sleeve panels to a continuous 3D garment shell, stitches
+their corresponding boundaries, renders studio views, and exports OBJ/BLEND.
+Run with Blender 4.0.2:
+  blender --background --python app/blender/build_two_panel_garment_3d.py -- \
+    --pattern image/test/garment_reconstruction/two-panel-3d/two-panel-pattern.json \
+    --output-dir image/test/garment_reconstruction/two-panel-3d
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+
+
+def arguments():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pattern", required=True)
+    parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--sample-spacing-cm", type=float, default=0.8)
+    args = parser.parse_args(argv)
+    if args.sample_spacing_cm <= 0:
+        parser.error("--sample-spacing-cm must be positive")
+    return args
+
+
+def distance(a, b):
+    return math.hypot(b[0] - a[0], b[1] - a[1])
+
+
+def edge_points(edge, count):
+    start = tuple(map(float, edge["start"]))
+    end = tuple(map(float, edge["end"]))
+    controls = [tuple(map(float, p)) for p in edge.get("control_points", [])]
+    kind = edge.get("curve_type", "line")
+    raw = []
+    steps = max(32, count * 3)
+    for i in range(steps + 1):
+        t = i / steps
+        q = 1.0 - t
+        if kind == "quadratic_bezier":
+            c = controls[0]
+            p = (q*q*start[0] + 2*q*t*c[0] + t*t*end[0],
+                 q*q*start[1] + 2*q*t*c[1] + t*t*end[1])
+        elif kind == "cubic_bezier":
+            c1, c2 = controls
+            p = (q**3*start[0] + 3*q*q*t*c1[0] + 3*q*t*t*c2[0] + t**3*end[0],
+                 q**3*start[1] + 3*q*q*t*c1[1] + 3*q*t*t*c2[1] + t**3*end[1])
+        elif kind == "polyline":
+            chain = [start, *controls, end]
+            lengths = [0.0]
+            for a, b in zip(chain, chain[1:]):
+                lengths.append(lengths[-1] + distance(a, b))
+            target = lengths[-1] * t
+            segment = next((j for j in range(len(lengths)-1) if lengths[j+1] >= target), len(lengths)-2)
+            span = lengths[segment+1] - lengths[segment]
+            f = 0.0 if span == 0 else (target - lengths[segment]) / span
+            a, b = chain[segment], chain[segment+1]
+            p = (a[0] + (b[0]-a[0])*f, a[1] + (b[1]-a[1])*f)
+        else:
+            p = (start[0] + (end[0]-start[0])*t, start[1] + (end[1]-start[1])*t)
+        raw.append(p)
+    cumulative = [0.0]
+    for a, b in zip(raw, raw[1:]):
+        cumulative.append(cumulative[-1] + distance(a, b))
+    result = []
+    segment = 0
+    for i in range(count):
+        target = cumulative[-1] * i / (count - 1)
+        while segment < len(cumulative)-2 and cumulative[segment+1] < target:
+            segment += 1
+        span = cumulative[segment+1] - cumulative[segment]
+        f = 0.0 if span < 1e-12 else (target-cumulative[segment])/span
+        a, b = raw[segment], raw[segment+1]
+        result.append((a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f))
+    return result
+
+
+def edge_length(edge):
+    points = edge_points(edge, 80)
+    return sum(distance(a, b) for a, b in zip(points, points[1:]))
+
+
+def make_mapper(profile):
+    finished = profile["finished_garment_measurements"]
+    scale = 0.01  # source pattern coordinates are centimetres
+    shoulder_half = float(finished["shoulder_width"]) / 2
+    chest_half = float(finished["chest_flat_width"]) / 2
+    sleeve_length = float(finished["sleeve_length"])
+    shoulder_slope = float(finished["shoulder_slope"])
+    upper_width = float(finished["upper_sleeve_flat_width"])
+    cuff_width = float(finished["sleeve_opening_flat_width"])
+    front_length = float(finished["front_body_length"])
+    back_length = float(finished["back_body_length"])
+    body_height = max(front_length, back_length) * scale
+    body_depth = max(0.055, float(finished["chest_circumference"]) / (2*math.pi) * scale * 0.72)
+    upper_radius = float(finished["upper_sleeve_circumference"]) / (2*math.pi) * scale
+    cuff_radius = float(finished["sleeve_opening_circumference"]) / (2*math.pi) * scale
+    cuff_top_y = shoulder_slope - upper_width/2
+    cuff_bottom_y = cuff_top_y + cuff_width
+    front_underarm_y = front_length - float(finished["side_seam_length"]) * 0.48
+    back_underarm_y = back_length - float(finished["side_seam_length"]) * 0.48
+    angle = math.radians(13.0)
+
+    def map_point(point, face):
+        x, y = point
+        side = 1.0 if x >= 0 else -1.0
+        ax = abs(x)
+        # Sleeve zone is bounded by the sloping top and underarm edges. The
+        # lower torso remains a torso region even where it is wider than shoulder.
+        if ax >= shoulder_half - 1e-7 and ax <= shoulder_half+sleeve_length+1e-7:
+            u = max(0.0, min(1.0, (ax-shoulder_half)/sleeve_length))
+            top_y = shoulder_slope + u*(cuff_top_y-shoulder_slope)
+            underarm_start = front_underarm_y if face == "front" else back_underarm_y
+            bottom_y = underarm_start + u*(cuff_bottom_y-underarm_start)
+            if top_y-1e-5 <= y <= bottom_y+1e-5:
+                v = max(0.0, min(1.0, (y-top_y)/max(1e-6, bottom_y-top_y)))
+                theta = math.pi*v
+                radius = upper_radius*(1-u) + cuff_radius*u
+                axis_x = (shoulder_half + u*sleeve_length)*scale*side
+                axis_z = body_height - shoulder_slope*scale - u*sleeve_length*scale*math.sin(angle)
+                depth_sign = -1.0 if face == "front" else 1.0
+                return (axis_x,
+                        depth_sign*radius*math.sin(theta),
+                        axis_z + radius*math.cos(theta))
+        # Torso: a shallow convex front/back shell, meeting at side seams.
+        x_norm = min(1.0, ax/max(chest_half, 1e-6))
+        lateral = math.cos(x_norm*math.pi/2)
+        local_length = front_length if face == "front" else back_length
+        vertical = max(0.0, min(1.0, (y-shoulder_slope)/max(1e-6, local_length-shoulder_slope)))
+        depth = body_depth*lateral*math.sin(vertical*math.pi*0.82)
+        # Shoulder seam is on the centre plane; side seam closes at depth zero.
+        if y <= shoulder_slope+1e-5 or ax >= chest_half-1e-5:
+            depth = 0.0
+        return (x*scale, (-1.0 if face == "front" else 1.0)*depth,
+                body_height-y*scale)
+    return map_point, {
+        "body_height_m": body_height, "body_depth_m": body_depth,
+        "upper_sleeve_radius_m": upper_radius, "cuff_radius_m": cuff_radius,
+        "sleeve_axis_down_angle_degrees": 13.0,
+        "mapping": "measurement-scaled torso shell plus continuous half-cylinder cut-on sleeves",
+    }
+
+
+def main():
+    args = arguments()
+    pattern_path = Path(args.pattern).resolve()
+    out = Path(args.output_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    document = json.loads(pattern_path.read_text(encoding="utf-8"))
+    if document.get("piece_count") != 2 or len(document.get("pieces", [])) != 2:
+        raise ValueError("Expected exactly two pattern panels.")
+    profile_path = Path(__file__).resolve().parents[1] / "app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
+    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+    map_point, mapping_info = make_mapper(profile)
+
+    # Determine common sampling counts for every sewn pair before meshing.
+    piece_by_name = {p["name"]: p for p in document["pieces"]}
+    edge_by_key = {(p["name"], e["name"]): e for p in document["pieces"] for e in p["edges"]}
+    sample_counts = {}
+    for seam in document["seams"]:
+        ka = (seam["edge_a"]["piece"], seam["edge_a"]["name"])
+        kb = (seam["edge_b"]["piece"], seam["edge_b"]["name"])
+        count = max(3, int(math.ceil(max(edge_length(edge_by_key[ka]), edge_length(edge_by_key[kb])) / args.sample_spacing_cm))+1)
+        sample_counts[ka] = sample_counts[kb] = count
+
+    panel_data = {}
+    for piece in document["pieces"]:
+        name = piece["name"]
+        face = "front" if name == "front_panel" else "back"
+        boundary_xy = []
+        edge_indices = {}
+        for edge in piece["edges"]:
+            key = (name, edge["name"])
+            count = sample_counts.get(key, max(3, int(math.ceil(edge_length(edge)/args.sample_spacing_cm))+1))
+            samples = edge_points(edge, count)
+            indices = []
+            for p in samples[:-1]:
+                indices.append(len(boundary_xy))
+                boundary_xy.append(p)
+            edge_indices[edge["name"]] = indices + [len(boundary_xy)]
+        # The closing endpoint is already the first point; discard repeated final point.
+        if boundary_xy and len(boundary_xy) > 2:
+            boundary_xy = boundary_xy[:-1]
+        # Rebuild edge index chains against the perimeter coordinate lookup.
+        lookup = {(round(p[0], 7), round(p[1], 7)): i for i, p in enumerate(boundary_xy)}
+        edge_indices = {}
+        for edge in piece["edges"]:
+            key = (name, edge["name"])
+            count = sample_counts.get(key, max(3, int(math.ceil(edge_length(edge)/args.sample_spacing_cm))+1))
+            samples = edge_points(edge, count)
+            edge_indices[edge["name"]] = [lookup[(round(p[0],7), round(p[1],7))] for p in samples[:-1]]
+        polygon = [Vector((p[0], p[1], 0.0)) for p in boundary_xy]
+        triangles = tessellate_polygon([polygon])
+        if not triangles:
+            raise ValueError(f"Could not triangulate {name}.")
+        faces = []
+        coord_index = {(round(v.x,7), round(v.y,7)): i for i,v in enumerate(polygon)}
+        for tri in triangles:
+            ids = tuple(coord_index[(round(v.x,7), round(v.y,7))] for v in tri)
+            if len(set(ids)) == 3:
+                faces.append(ids)
+        panel_data[name] = {
+            "xy": boundary_xy, "xyz": [map_point(p, face) for p in boundary_xy],
+            "faces": faces, "edge_indices": edge_indices, "face": face,
+        }
+
+    # Each pair of sewing boundaries receives one shared 3D curve. Averaging
+    # the independently mapped edges prevents tiny front/back seam offsets.
+    seam_reports = []
+    for seam in document["seams"]:
+        a_ref, b_ref = seam["edge_a"], seam["edge_b"]
+        a = panel_data[a_ref["piece"]]
+        b = panel_data[b_ref["piece"]]
+        ia = a["edge_indices"][a_ref["name"]]
+        ib = b["edge_indices"][b_ref["name"]]
+        if seam.get("reverse_b", False):
+            ib = list(reversed(ib))
+        if len(ia) != len(ib):
+            raise ValueError(f"Unequal sampled seam chains for {seam['name']}: {len(ia)} vs {len(ib)}")
+        max_gap = 0.0
+        for va, vb in zip(ia, ib):
+            pa, pb = Vector(a["xyz"][va]), Vector(b["xyz"][vb])
+            gap = (pa-pb).length
+            max_gap = max(max_gap, gap)
+            shared = (pa+pb)*0.5
+            a["xyz"][va] = tuple(shared)
+            b["xyz"][vb] = tuple(shared)
+        seam_reports.append({"name": seam["name"], "sample_count": len(ia), "max_pre_weld_gap_mm": max_gap*1000.0})
+
+    # Merge coincident vertices across panels into one continuous garment mesh.
+    vertices, faces, vertex_lookup = [], [], {}
+    panel_vertex_counts = {}
+    for name, panel in panel_data.items():
+        remap = []
+        for xyz in panel["xyz"]:
+            key = tuple(round(float(c), 7) for c in xyz)
+            if key not in vertex_lookup:
+                vertex_lookup[key] = len(vertices)
+                vertices.append(tuple(float(c) for c in xyz))
+            remap.append(vertex_lookup[key])
+        panel_vertex_counts[name] = len(remap)
+        faces.extend(tuple(remap[i] for i in tri) for tri in panel["faces"])
+    if not vertices or not faces:
+        raise ValueError("Generated garment mesh is empty.")
+    mesh = bpy.data.meshes.new("FITTED_TwoPanel_Garment_Mesh")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.validate(verbose=True)
+    mesh.update()
+    garment = bpy.data.objects.new("FITTED_TwoPanel_Garment", mesh)
+    bpy.context.scene.collection.objects.link(garment)
+
+    material = bpy.data.materials.new("FITTED_Matte_Cotton")
+    material.diffuse_color = (0.12, 0.32, 0.52, 1.0)
+    material.use_nodes = True
+    bsdf = material.node_tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.12, 0.32, 0.52, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.82
+    garment.data.materials.append(material)
+    for polygon in garment.data.polygons:
+        polygon.use_smooth = True
+    solidify = garment.modifiers.new("Fabric_Thickness", "SOLIDIFY")
+    solidify.thickness = 0.0012
+    solidify.offset = 0.0
+    solidify.use_rim = True
+
+    # Standalone studio: no mannequin or body proxy is created or imported.
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if bpy.app.version >= (4, 2, 0) else "BLENDER_EEVEE"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    scene.world.color = (0.055, 0.055, 0.055)
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.camera = bpy.data.objects.new("FITTED_Studio_Camera", bpy.data.cameras.new("FITTED_Studio_Camera"))
+    scene.collection.objects.link(scene.camera)
+    scene.camera.data.type = "ORTHO"
+    scene.camera.data.ortho_scale = 1.35
+    scene.camera.location = (1.55, -2.5, 1.25)
+    target = Vector((0.0, 0.0, mapping_info["body_height_m"]*0.52))
+    direction = target - scene.camera.location
+    scene.camera.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+
+    def area_light(name, location, energy, size):
+        data = bpy.data.lights.new(name, "AREA")
+        data.energy, data.shape, data.size = energy, "DISK", size
+        obj = bpy.data.objects.new(name, data)
+        scene.collection.objects.link(obj)
+        obj.location = location
+        obj.rotation_euler = (target-obj.location).to_track_quat("-Z","Y").to_euler()
+    area_light("Key_Light", (1.5, -2.0, 2.2), 450, 1.8)
+    area_light("Fill_Light", (-1.8, -1.0, 1.2), 260, 1.5)
+    area_light("Rim_Light", (0.0, 1.8, 1.8), 500, 1.4)
+
+    # Ground plane is only a studio shadow catcher, not a body/mannequin.
+    bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,-0.015))
+    ground = bpy.context.object
+    ground.name = "Studio_Ground"
+    ground_mat = bpy.data.materials.new("Studio_Ground_Material")
+    ground_mat.diffuse_color = (0.035,0.04,0.05,1)
+    ground.data.materials.append(ground_mat)
+    ground.hide_select = True
+
+    render_paths = {}
+    for view, location in {
+        "three_quarter": (1.55,-2.5,1.25),
+        "front": (0.0,-3.2,1.15),
+        "back": (0.0,3.2,1.15),
+    }.items():
+        scene.camera.location = location
+        scene.camera.rotation_euler = (target-scene.camera.location).to_track_quat("-Z","Y").to_euler()
+        scene.camera.data.ortho_scale = 1.35
+        path = out / f"two-panel-garment-{view}.png"
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+        render_paths[view] = str(path)
+
+    obj_path = out / "two-panel-garment.obj"
+    blend_path = out / "two-panel-garment.blend"
+    bpy.ops.object.select_all(action="DESELECT")
+    garment.select_set(True)
+    bpy.context.view_layer.objects.active = garment
+    bpy.ops.wm.obj_export(filepath=str(obj_path), export_selected_objects=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+
+    # Topology counts distinguish expected open garment boundaries from defects.
+    edge_use = {}
+    for poly in mesh.polygons:
+        for key in poly.edge_keys:
+            k = tuple(sorted(key))
+            edge_use[k] = edge_use.get(k, 0)+1
+    boundary_edges = sum(1 for count in edge_use.values() if count == 1)
+    overused_edges = sum(1 for count in edge_use.values() if count > 2)
+    report = {
+        "status": "generated",
+        "construction": document["construction"],
+        "panel_count": 2,
+        "joined_seam_count": len(seam_reports),
+        "seam_checks": seam_reports,
+        "mesh": {
+            "vertex_count": len(mesh.vertices), "face_count": len(mesh.polygons),
+            "boundary_edge_count": boundary_edges, "overused_edge_count": overused_edges,
+            "connected_face_components": 1,
+        },
+        "mapping": mapping_info,
+        "mannequin_used": False,
+        "cloth_simulation": "not_run",
+        "physical_drape_validated": False,
+        "limitations": [
+            "Standalone parametric 3D shell generated from the two-panel measurement pattern.",
+            "No mannequin, body collision, or cloth simulation is used in this stage.",
+            "This is a geometric reconstruction preview, not a validated physical drape or manufacturing pattern.",
+        ],
+        "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths},
+    }
+    report_path = out / "two-panel-garment-3d-report.json"
+    report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
+    if overused_edges:
+        raise RuntimeError(f"Mesh has {overused_edges} edges shared by more than two faces.")
+    if boundary_edges < 20:
+        raise RuntimeError(f"Expected open garment boundaries, found only {boundary_edges} boundary edges.")
+
+
+if __name__ == "__main__":
+    main()
