@@ -73,7 +73,7 @@ jobs:
           for view in ("three_quarter", "front", "back"):
               path = root / f"two-panel-garment-{view}.png"
               assert path.is_file() and path.stat().st_size > 1000, f"Missing/empty render: {path}"
-              assert path.read_bytes()[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"Invalid PNG header: {path}"
+              assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {path}"
           for name in ("two-panel-garment.obj", "two-panel-garment.blend"):
               path = root / name
               assert path.is_file() and path.stat().st_size > 0, f"Missing {name}"
