@@ -229,12 +229,7 @@ def make_mapper(profile, pattern_document):
     }
 
 def split_internal_edges(xy, xyz, faces, map_point, face):
-    """Split every internal triangulation diagonal with panel-local midpoints.
-
-    Perimeter edges remain untouched so sewing index chains stay valid. The
-    midpoint on an internal edge is shared by its two adjacent triangles in
-    this panel, but never by the opposite panel.
-    """
+    """Split internal diagonals with panel-local midpoints, preserving triangle winding."""
     boundary_count = len(xy)
     perimeter_edges = {
         tuple(sorted((index, (index + 1) % boundary_count)))
@@ -259,15 +254,35 @@ def split_internal_edges(xy, xyz, faces, map_point, face):
         midpoint_by_edge[(a, b)] = midpoint_index
 
     refined_faces = []
-    for tri in faces:
-        boundary = []
-        for u, v in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
-            boundary.append(u)
-            midpoint_index = midpoint_by_edge.get(tuple(sorted((u, v))))
-            if midpoint_index is not None:
-                boundary.append(midpoint_index)
-        for index in range(1, len(boundary) - 1):
-            refined_faces.append((boundary[0], boundary[index], boundary[index + 1]))
+    for a, b, c in faces:
+        mab = midpoint_by_edge.get(tuple(sorted((a, b))))
+        mbc = midpoint_by_edge.get(tuple(sorted((b, c))))
+        mca = midpoint_by_edge.get(tuple(sorted((c, a))))
+        present = sum(value is not None for value in (mab, mbc, mca))
+
+        if present == 0:
+            refined_faces.append((a, b, c))
+        elif present == 1:
+            if mab is not None:
+                refined_faces.extend(((a, mab, c), (mab, b, c)))
+            elif mbc is not None:
+                refined_faces.extend(((b, mbc, a), (mbc, c, a)))
+            else:
+                refined_faces.extend(((c, mca, b), (mca, a, b)))
+        elif present == 2:
+            if mab is not None and mbc is not None:
+                refined_faces.extend(((a, mab, c), (mab, b, mbc), (mab, mbc, c)))
+            elif mbc is not None and mca is not None:
+                refined_faces.extend(((b, mbc, a), (mbc, c, mca), (mbc, mca, a)))
+            else:
+                refined_faces.extend(((c, mca, b), (mca, a, mab), (mca, mab, b)))
+        else:
+            refined_faces.extend((
+                (a, mab, mca),
+                (mab, b, mbc),
+                (mca, mbc, c),
+                (mab, mbc, mca),
+            ))
 
     return refined_faces, len(internal_edges)
 
@@ -544,6 +559,19 @@ def main():
     aim_object(scene.camera, (0.0, -3.2, 1.15), target)
     scene.camera.data.ortho_scale = 1.35
     scene.render.filepath = str(out / "camera-debug.png")
+    from bpy_extras.object_utils import world_to_camera_view
+    debug_projection = world_to_camera_view(
+        scene, scene.camera, debug_cube.matrix_world.translation
+    )
+    print(
+        "FITTED_CAMERA_DEBUG",
+        {
+            "projection": [float(debug_projection.x), float(debug_projection.y), float(debug_projection.z)],
+            "camera_location": [float(value) for value in scene.camera.location],
+            "camera_rotation": [float(value) for value in scene.camera.rotation_euler],
+            "cube_hide_render": bool(debug_cube.hide_render),
+        },
+    )
     bpy.ops.render.render(write_still=True)
     bpy.data.objects.remove(debug_cube, do_unlink=True)
     bpy.data.materials.remove(debug_mat, do_unlink=True)
