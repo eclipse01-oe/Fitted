@@ -27,11 +27,11 @@ from app.garment.reconstruction_v2.boundary_tracing import (
 _EDGE_PATHS = {
     "left_shoulder_sleeve_top": ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l"),
     "left_cuff_opening": ("cuff_l_inner", "cuff_l"),
-    "left_sleeve_underarm": ("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
-    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper", "armpit_l"),
+    "left_sleeve_underarm": ("side_seam_l_upper", "sleeve_l_inner_edge", "cuff_l_inner"),
+    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper"),
     "hem": ("hem_r_corner", "hem_center", "hem_l_corner"),
-    "right_side_seam": ("armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"),
-    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
+    "right_side_seam": ("sleeve_r_inner_edge", "side_seam_r_mid", "hem_r_corner"),
+    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge"),
     "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
     "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
     "left_shoulder_neck": ("shoulder_l", "collar_l"),
@@ -337,7 +337,7 @@ def main():
             }
             for view in ("front", "back")
         },
-        "edge_geometry": "segmentation-mask contour arcs between ordered semantic landmark anchors",
+        "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; internal armpit landmarks remain construction anchors, not contour vertices",
         "seam_contour_adjustments": [],
         "seam_pairing_policy": "front image-left edges pair with back image-right edges, and front image-right edges pair with back image-left edges; back panel coordinates are horizontally aligned to the front garment frame",
     }
