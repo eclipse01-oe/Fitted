@@ -11,32 +11,12 @@ from typing import Any, Mapping
 
 
 
+from ..garment_config.garmentiq_landmark_profile import _SHORT_SLEEVE_TOP_MAPPINGS
+
 _GARMENTIQ_IDS = {
-    "collar_center_outer": 1,
-    "collar_l": 2,
-    "collar_inner_edge_anchor_1": 3,
-    "collar_center_inner": 4,
-    "collar_inner_edge_anchor_2": 5,
-    "collar_r": 6,
-    "shoulder_l": 7,
-    "sleeve_l_outer_edge_mid": 8,
-    "cuff_l": 9,
-    "cuff_l_inner": 10,
-    "sleeve_l_inner_edge": 11,
-    "armpit_l": 12,
-    "side_seam_l_upper": 13,
-    "side_seam_l_mid": 14,
-    "hem_l_corner": 15,
-    "hem_center": 16,
-    "hem_r_corner": 17,
-    "side_seam_r_mid": 18,
-    "side_seam_r_upper": 19,
-    "armpit_r": 20,
-    "sleeve_r_inner_edge": 21,
-    "cuff_r_inner": 22,
-    "cuff_r": 23,
-    "sleeve_r_outer_edge_mid": 24,
-    "shoulder_r": 25,
+    fitted_name: landmark_id
+    for landmark_id, _garmentiq_name, fitted_name in _SHORT_SLEEVE_TOP_MAPPINGS
+    if fitted_name is not None
 }
 
 _REQUIRED = {
