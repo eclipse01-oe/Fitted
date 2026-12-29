@@ -200,12 +200,17 @@ def main():
         triangles = tessellate_polygon([polygon])
         if not triangles:
             raise ValueError(f"Could not triangulate {name}.")
+        # Blender 4.0.2 tessellate_polygon returns tuples of integer
+        # indices into the supplied polygon, not Vector coordinates.
         faces = []
-        coord_index = {(round(v.x,7), round(v.y,7)): i for i,v in enumerate(polygon)}
         for tri in triangles:
-            ids = tuple(coord_index[(round(v.x,7), round(v.y,7))] for v in tri)
+            ids = tuple(int(index) for index in tri)
+            if len(ids) != 3 or any(index < 0 or index >= len(boundary_xy) for index in ids):
+                raise ValueError(f"Invalid triangulation indices for {name}: {ids}")
             if len(set(ids)) == 3:
                 faces.append(ids)
+        if not faces:
+            raise ValueError(f"Triangulation produced no valid faces for {name}.")
         panel_data[name] = {
             "xy": boundary_xy, "xyz": [map_point(p, face) for p in boundary_xy],
             "faces": faces, "edge_indices": edge_indices, "face": face,
