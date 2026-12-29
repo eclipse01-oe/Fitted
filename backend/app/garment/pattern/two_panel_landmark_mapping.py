@@ -172,6 +172,38 @@ def apply_garmentiq_landmarks(
             for name, item in detected.items()
         }
 
+    edge_lookup = {
+        (piece["name"], edge["name"]): edge
+        for piece in document["pieces"] for edge in piece["edges"]
+    }
+
+    def edge_length(edge):
+        chain = [edge["start"], *edge.get("control_points", []), edge["end"]]
+        return sum(
+            ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5
+            for a, b in zip(chain, chain[1:])
+        )
+
+    sewing_checks = []
+    for seam in document["seams"]:
+        a_ref, b_ref = seam["edge_a"], seam["edge_b"]
+        a = edge_lookup[(a_ref["piece"], a_ref["name"])]
+        b = edge_lookup[(b_ref["piece"], b_ref["name"])]
+        length_a, length_b = edge_length(a), edge_length(b)
+        difference = abs(length_a - length_b) / max((length_a + length_b) / 2, 1e-9)
+        sewing_checks.append({
+            "seam": seam["name"],
+            "front_or_panel_a_length_cm": round(length_a, 4),
+            "back_or_panel_b_length_cm": round(length_b, 4),
+            "relative_difference": round(difference, 6),
+            "status": "pass" if difference <= 0.02 else "review",
+        })
+
+    document["landmark_sewing_edge_validation"] = {
+        "status": "pass" if all(item["status"] == "pass" for item in sewing_checks) else "review",
+        "tolerance": 0.02,
+        "checks": sewing_checks,
+    }
     document["landmark_mapping"] = {
         "source": "GarmentIQ HRNet named landmark detections",
         "coordinate_calibration": "per-view shoulder-width and shoulder-to-hem measurements",
