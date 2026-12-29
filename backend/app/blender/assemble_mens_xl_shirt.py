@@ -1385,10 +1385,12 @@ def _insert_boundary_sample_at_fraction(
     if total <= 1e-9:
         raise ValueError("Cannot subdivide a zero-length sewing boundary.")
     target = max(0.0, min(1.0, fraction)) * total
-    # Only treat a sample as existing when its normalized position is
-    # numerically the same. A broad tolerance can swallow a distinct sample
-    # from the partner chain and leave the two chains with different counts.
-    normalized_tolerance = 1e-14
+    # BMesh edge splitting introduces tiny floating-point drift into
+    # cumulative arc lengths. Treat sub-micrometre normalized differences as
+    # the same sewing parameter; this is far below the geometric seam-gap
+    # tolerance and prevents duplicate vertices at effectively identical
+    # positions.
+    normalized_tolerance = 1e-7
 
     for index, travelled in enumerate(cumulative):
         if abs((travelled / total) - fraction) <= normalized_tolerance:
@@ -1442,11 +1444,15 @@ def equalize_sewing_boundary_samples(
         + _boundary_chain_normalized_positions(chain_b)
     )
     unique_fractions = []
+    normalized_tolerance = 1e-7
     for fraction in fractions:
-        # Keep distinct normalized positions, even when they are very close.
-        # Merging near-but-distinct positions can discard a required vertex
-        # from one boundary and break one-to-one sewing correspondence.
-        if not unique_fractions or fraction != unique_fractions[-1]:
+        # Collapse only numerically equivalent arc-length positions. At a
+        # typical shirt seam this tolerance represents substantially less
+        # than one micrometre of boundary length.
+        if (
+            not unique_fractions
+            or fraction - unique_fractions[-1] > normalized_tolerance
+        ):
             unique_fractions.append(fraction)
 
     for chain in (chain_a, chain_b):
