@@ -48,9 +48,10 @@
     "finished_garment": [
       {
         "name": "flat_chest_width",
-        "value": 55,
+        "value": 59,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "tape_measure",
+        "notes": "Measured flat chest width: 59 cm; finished-garment chest circumference is 118 cm."
       },
       {
         "name": "body_length",
@@ -75,6 +76,13 @@
         "source": "tape_measure",
         "apply_to_geometry": true,
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord"
+      },
+      {
+        "name": "chest_circumference",
+        "value": 118,
+        "unit": "cm",
+        "source": "tape_measure",
+        "notes": "Finished garment circumference corresponding to the 59 cm flat chest width."
       }
     ],
     "pattern": [],
