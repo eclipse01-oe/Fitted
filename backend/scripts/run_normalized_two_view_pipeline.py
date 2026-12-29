@@ -230,6 +230,8 @@ def main():
     if args.pixels_per_mm <= 0 or args.padding_px < 0:
         raise ValueError("pixels-per-mm must be positive and padding non-negative.")
     output = args.output_dir.expanduser().resolve()
+    if output.exists():
+        shutil.rmtree(output)
     output.mkdir(parents=True, exist_ok=True)
     normalized_input = normalize_garment_manifest(args.input.expanduser().resolve())
     source_paths = {view: Path(normalized_input.images[view]["path"]).resolve()
@@ -337,7 +339,11 @@ def main():
 
     debug_files = {}
     for view in ("front", "back"):
-        view_dirs = [path for path in final_debug.rglob(view) if path.is_dir()]
+        view_dirs = sorted(
+            (path for path in final_debug.glob(f"*/*/{view}") if path.is_dir()),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
         debug_files[view] = {}
         if view_dirs:
             stable = output / "final-detection-debug" / view
