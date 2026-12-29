@@ -14,13 +14,14 @@ def normalized_pixel_to_pattern_cm(
     shoulder_origin_px: Sequence[float],
     shoulder_slope_cm: float,
     pixels_per_mm: float,
+    horizontal_sign: float = 1.0,
 ) -> tuple[float, float]:
     """Map normalized 1px/mm image coordinates into the panel's local cm frame."""
     if pixels_per_mm <= 0:
         raise ValueError("pixels_per_mm must be positive.")
     scale = 1.0 / (pixels_per_mm * 10.0)
     return (
-        (float(point[0]) - float(shoulder_origin_px[0])) * scale,
+        (float(point[0]) - float(shoulder_origin_px[0])) * scale * float(horizontal_sign),
         float(shoulder_slope_cm)
         + (float(point[1]) - float(shoulder_origin_px[1])) * scale,
     )
