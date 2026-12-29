@@ -1,0 +1,596 @@
+{
+  "schema_version": 2,
+  "experiment": "normalized_two_view_landmark_pipeline",
+  "garment_id": "my-grey-crew-neck-shirt",
+  "profile_name": "short_sleeve_shirt",
+  "landmark_source": "GarmentIQ second-pass detections on normalized front and back images",
+  "bootstrap_landmarks_used_for_reconstruction": false,
+  "source_provenance": {
+    "front": {
+      "source_type": "catalog_product_image",
+      "provenance": {
+        "method": "existing_project_asset",
+        "description": "Existing clean product-style front image at image/shirt.jpeg; not a camera-verified flat-lay."
+      }
+    },
+    "back": {
+      "source_type": "synthetic_estimated",
+      "provenance": {
+        "method": "procedural_geometry_proxy",
+        "description": "A procedurally rendered plain short-sleeve crew-neck back-view proxy. This is not a photograph of the physical garment.",
+        "based_on": "Standard plain short-sleeve crew-neck T-shirt silhouette assumption; supplied finished-garment measurements are applied downstream for physical scale calibration.",
+        "is_photographic_observation": false,
+        "confidence": "low",
+        "measurement_policy": "Optional measurements.back_view entries override corresponding synthetic back-view dimensions; unspecified back dimensions remain template estimates and retain synthetic provenance."
+      }
+    }
+  },
+  "landmark_quality": {
+    "front": {
+      "view": "front",
+      "coordinate_space": "normalized_image_pixels_at_configured_pixels_per_mm",
+      "landmark_count": 25,
+      "assessments": [
+        {
+          "name": "collar_center_outer",
+          "landmark_id": 1,
+          "point": [
+            673.6458333333333,
+            183.14583333333326
+          ],
+          "confidence": 0.9583990573883057,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_l",
+          "landmark_id": 2,
+          "point": [
+            534.2708333333333,
+            155.27083333333326
+          ],
+          "confidence": 0.9188095331192017,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_inner_edge_anchor_1",
+          "landmark_id": 3,
+          "point": [
+            580.7291666666666,
+            238.89583333333326
+          ],
+          "confidence": 0.9389806985855103,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_center_inner",
+          "landmark_id": 4,
+          "point": [
+            673.6458333333333,
+            266.77083333333326
+          ],
+          "confidence": 0.8980315327644348,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_inner_edge_anchor_2",
+          "landmark_id": 5,
+          "point": [
+            775.8541666666666,
+            238.89583333333326
+          ],
+          "confidence": 0.9200705289840698,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_r",
+          "landmark_id": 6,
+          "point": [
+            822.3125,
+            173.85416666666663
+          ],
+          "confidence": 0.8957998752593994,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "shoulder_l",
+          "landmark_id": 7,
+          "point": [
+            385.60416666666663,
+            192.4375
+          ],
+          "confidence": 0.858995795249939,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_l_outer_edge_mid",
+          "landmark_id": 8,
+          "point": [
+            274.10416666666663,
+            266.77083333333326
+          ],
+          "confidence": 0.9034737944602966,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_l",
+          "landmark_id": 9,
+          "point": [
+            144.02083333333331,
+            350.39583333333326
+          ],
+          "confidence": 0.8957153558731079,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_l_inner",
+          "landmark_id": 10,
+          "point": [
+            348.4375,
+            461.89583333333326
+          ],
+          "confidence": 0.8291076421737671,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_l_inner_edge",
+          "landmark_id": 11,
+          "point": [
+            367.0208333333333,
+            434.02083333333326
+          ],
+          "confidence": 0.8247821927070618,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "armpit_l",
+          "landmark_id": 12,
+          "point": [
+            385.60416666666663,
+            387.5625
+          ],
+          "confidence": 0.6136678457260132,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_l_upper",
+          "landmark_id": 13,
+          "point": [
+            376.3125,
+            452.60416666666663
+          ],
+          "confidence": 0.7008122205734253,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_l_mid",
+          "landmark_id": 14,
+          "point": [
+            376.3125,
+            629.1458333333333
+          ],
+          "confidence": 0.8618162870407104,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_l_corner",
+          "landmark_id": 15,
+          "point": [
+            367.0208333333333,
+            870.7291666666665
+          ],
+          "confidence": 0.9619168043136597,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_center",
+          "landmark_id": 16,
+          "point": [
+            673.6458333333333,
+            880.0208333333333
+          ],
+          "confidence": 0.9202383160591125,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_r_corner",
+          "landmark_id": 17,
+          "point": [
+            998.8541666666666,
+            889.3125
+          ],
+          "confidence": 0.9777929782867432,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_r_mid",
+          "landmark_id": 18,
+          "point": [
+            989.5624999999999,
+            657.0208333333333
+          ],
+          "confidence": 0.7841227650642395,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_r_upper",
+          "landmark_id": 19,
+          "point": [
+            970.9791666666666,
+            443.3125
+          ],
+          "confidence": 0.6452065706253052,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "armpit_r",
+          "landmark_id": 20,
+          "point": [
+            970.9791666666666,
+            396.85416666666663
+          ],
+          "confidence": 0.6247965097427368,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_r_inner_edge",
+          "landmark_id": 21,
+          "point": [
+            989.5624999999999,
+            461.89583333333326
+          ],
+          "confidence": 0.8039483428001404,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_r_inner",
+          "landmark_id": 22,
+          "point": [
+            1017.4374999999999,
+            499.0625
+          ],
+          "confidence": 0.9371917247772217,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_r",
+          "landmark_id": 23,
+          "point": [
+            1203.2708333333333,
+            396.85416666666663
+          ],
+          "confidence": 0.9396182894706726,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_r_outer_edge_mid",
+          "landmark_id": 24,
+          "point": [
+            1073.1875,
+            294.64583333333326
+          ],
+          "confidence": 0.8419036269187927,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "shoulder_r",
+          "landmark_id": 25,
+          "point": [
+            961.6874999999999,
+            211.02083333333326
+          ],
+          "confidence": 0.8573218584060669,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        }
+      ],
+      "missing_required_landmarks": []
+    },
+    "back": {
+      "view": "back",
+      "coordinate_space": "normalized_image_pixels_at_configured_pixels_per_mm",
+      "landmark_count": 25,
+      "assessments": [
+        {
+          "name": "collar_center_outer",
+          "landmark_id": 1,
+          "point": [
+            643.0034722222222,
+            159.76041666666669
+          ],
+          "confidence": 0.8975602984428406,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_l",
+          "landmark_id": 2,
+          "point": [
+            499.1145833333333,
+            141.77430555555554
+          ],
+          "confidence": 0.9219680428504944,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_inner_edge_anchor_1",
+          "landmark_id": 3,
+          "point": [
+            544.0798611111111,
+            213.71875000000006
+          ],
+          "confidence": 0.9196885824203491,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_center_inner",
+          "landmark_id": 4,
+          "point": [
+            643.0034722222222,
+            240.69791666666669
+          ],
+          "confidence": 0.9028836488723755,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_inner_edge_anchor_2",
+          "landmark_id": 5,
+          "point": [
+            741.9270833333334,
+            213.71875000000006
+          ],
+          "confidence": 0.9506112337112427,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "collar_r",
+          "landmark_id": 6,
+          "point": [
+            777.8993055555555,
+            132.78125
+          ],
+          "confidence": 0.918930172920227,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "shoulder_l",
+          "landmark_id": 7,
+          "point": [
+            346.23263888888886,
+            177.74652777777777
+          ],
+          "confidence": 0.8068528771400452,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_l_outer_edge_mid",
+          "landmark_id": 8,
+          "point": [
+            238.31597222222223,
+            276.67013888888886
+          ],
+          "confidence": 0.8674344420433044,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_l",
+          "landmark_id": 9,
+          "point": [
+            121.40625,
+            357.60763888888886
+          ],
+          "confidence": 0.8667790293693542,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_l_inner",
+          "landmark_id": 10,
+          "point": [
+            310.2604166666667,
+            465.5243055555556
+          ],
+          "confidence": 0.8808906078338623,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_l_inner_edge",
+          "landmark_id": 11,
+          "point": [
+            328.24652777777777,
+            438.54513888888886
+          ],
+          "confidence": 0.8021580576896667,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "armpit_l",
+          "landmark_id": 12,
+          "point": [
+            355.22569444444446,
+            357.60763888888886
+          ],
+          "confidence": 0.5782265067100525,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_l_upper",
+          "landmark_id": 13,
+          "point": [
+            346.23263888888886,
+            438.54513888888886
+          ],
+          "confidence": 0.6660587191581726,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_l_mid",
+          "landmark_id": 14,
+          "point": [
+            328.24652777777777,
+            636.3923611111111
+          ],
+          "confidence": 0.8051973581314087,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_l_corner",
+          "landmark_id": 15,
+          "point": [
+            328.24652777777777,
+            861.21875
+          ],
+          "confidence": 0.9145253300666809,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_center",
+          "landmark_id": 16,
+          "point": [
+            634.0104166666666,
+            870.2118055555557
+          ],
+          "confidence": 0.872908890247345,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "hem_r_corner",
+          "landmark_id": 17,
+          "point": [
+            939.7743055555555,
+            870.2118055555557
+          ],
+          "confidence": 0.9542444944381714,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_r_mid",
+          "landmark_id": 18,
+          "point": [
+            930.78125,
+            636.3923611111111
+          ],
+          "confidence": 0.7988514304161072,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "side_seam_r_upper",
+          "landmark_id": 19,
+          "point": [
+            930.78125,
+            420.55902777777777
+          ],
+          "confidence": 0.631568193435669,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "armpit_r",
+          "landmark_id": 20,
+          "point": [
+            921.7881944444445,
+            357.60763888888886
+          ],
+          "confidence": 0.6271257400512695,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_r_inner_edge",
+          "landmark_id": 21,
+          "point": [
+            939.7743055555555,
+            420.55902777777777
+          ],
+          "confidence": 0.6769425868988037,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_r_inner",
+          "landmark_id": 22,
+          "point": [
+            957.7604166666666,
+            465.5243055555556
+          ],
+          "confidence": 0.8902040719985962,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "cuff_r",
+          "landmark_id": 23,
+          "point": [
+            1155.607638888889,
+            357.60763888888886
+          ],
+          "confidence": 0.9080686569213867,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "sleeve_r_outer_edge_mid",
+          "landmark_id": 24,
+          "point": [
+            1020.7118055555555,
+            249.69097222222223
+          ],
+          "confidence": 0.8507124185562134,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        },
+        {
+          "name": "shoulder_r",
+          "landmark_id": 25,
+          "point": [
+            912.7951388888889,
+            177.74652777777777
+          ],
+          "confidence": 0.8737935423851013,
+          "status": "ok",
+          "source": "garmentiq_second_pass_on_normalized_image"
+        }
+      ],
+      "missing_required_landmarks": []
+    }
+  }
+}
