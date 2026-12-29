@@ -6,7 +6,7 @@ on:
     paths:
       - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
-      - "backend/scripts/build_two_panel_pattern_experiment.py"
+      - "backend/scripts/build_two_panel_pattern_experiment.py"\n      - "backend/app/garment/pattern/two_panel_landmark_mapping.py"\n      - "backend/image/test/garment_reconstruction/diagnostics/my-shirt-input-hrnet-summary.json"
       - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
       - ".github/workflows/two-panel-garment-3d.yml"
   workflow_dispatch:
@@ -62,7 +62,7 @@ jobs:
           report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
           assert report["status"] == "generated"
           assert report["panel_count"] == 2
-          assert report["joined_seam_count"] == 8
+          assert report["joined_seam_count"] == 8\n          pattern = json.loads((root / "pattern/two-panel-pattern.json").read_text())\n          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")\n          assert pattern["landmark_mapping"]["views"]["front"]["landmark_count"] >= 20\n          assert pattern["landmark_mapping"]["views"]["back"]["landmark_count"] >= 20\n          assert len(pattern["landmark_sewing_edge_validation"]["checks"]) == 8
           assert report["mannequin_used"] is False
           assert report["mesh"]["vertex_count"] > 100
           assert report["mesh"]["face_count"] > 100
