@@ -205,6 +205,16 @@ def main():
     profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
     map_point, mapping_info = make_mapper(profile, document)
+    seam_validation = document.get("landmark_sewing_edge_validation", {})
+    if seam_validation.get("status") != "pass":
+        failed = [
+            item for item in seam_validation.get("checks", [])
+            if item.get("status") != "pass"
+        ]
+        raise ValueError(
+            "GarmentIQ landmark-derived sewing edges are not compatible within 2%: "
+            + json.dumps(failed, sort_keys=True)
+        )
 
     # Determine common sampling counts for every sewn pair before meshing.
     piece_by_name = {p["name"]: p for p in document["pieces"]}
@@ -259,9 +269,11 @@ def main():
             "faces": faces, "edge_indices": edge_indices, "face": face,
         }
 
-    # Each pair of sewing boundaries receives one shared 3D curve. Averaging
-    # the independently mapped edges prevents tiny front/back seam offsets.
+    # First measure every independently reconstructed seam. Never average or
+    # weld a materially incompatible pair: that would conceal a bad mapping.
+    seam_pairs = []
     seam_reports = []
+    seam_tolerance_mm = 25.0
     for seam in document["seams"]:
         a_ref, b_ref = seam["edge_a"], seam["edge_b"]
         a = panel_data[a_ref["piece"]]
@@ -272,15 +284,32 @@ def main():
             ib = list(reversed(ib))
         if len(ia) != len(ib):
             raise ValueError(f"Unequal sampled seam chains for {seam['name']}: {len(ia)} vs {len(ib)}")
-        max_gap = 0.0
+        gaps = [
+            (Vector(a["xyz"][va]) - Vector(b["xyz"][vb])).length
+            for va, vb in zip(ia, ib)
+        ]
+        max_gap = max(gaps, default=0.0)
+        seam_pairs.append((seam["name"], a, b, ia, ib))
+        seam_reports.append({
+            "name": seam["name"],
+            "sample_count": len(ia),
+            "max_original_mapping_gap_mm": max_gap * 1000.0,
+            "max_post_weld_gap_mm": None,
+            "status": "pass" if max_gap * 1000.0 <= seam_tolerance_mm else "fail",
+        })
+    failed_seams = [item for item in seam_reports if item["status"] != "pass"]
+    if failed_seams:
+        raise ValueError(
+            f"Landmark-mapped 3D seam gap exceeds {seam_tolerance_mm:.1f} mm; "
+            "no vertices were welded. Diagnostics: " + json.dumps(failed_seams, sort_keys=True)
+        )
+    for _name, a, b, ia, ib in seam_pairs:
         for va, vb in zip(ia, ib):
-            pa, pb = Vector(a["xyz"][va]), Vector(b["xyz"][vb])
-            gap = (pa-pb).length
-            max_gap = max(max_gap, gap)
-            shared = (pa+pb)*0.5
+            shared = (Vector(a["xyz"][va]) + Vector(b["xyz"][vb])) * 0.5
             a["xyz"][va] = tuple(shared)
             b["xyz"][vb] = tuple(shared)
-        seam_reports.append({"name": seam["name"], "sample_count": len(ia), "max_original_mapping_gap_mm": max_gap*1000.0, "max_post_weld_gap_mm": 0.0})
+    for item in seam_reports:
+        item["max_post_weld_gap_mm"] = 0.0
 
     # Merge coincident vertices across panels into one continuous garment mesh.
     vertices, faces, vertex_lookup = [], [], {}
@@ -432,6 +461,8 @@ def main():
             "connected_face_components": component_count,
         },
         "mapping": mapping_info,
+        "seam_mapping_tolerance_mm": seam_tolerance_mm,
+        "landmark_sewing_edge_validation": seam_validation,
         "landmark_mapping": document.get("landmark_mapping"),
         "landmark_sewing_edge_validation": document.get("landmark_sewing_edge_validation"),
         "mannequin_used": False,
