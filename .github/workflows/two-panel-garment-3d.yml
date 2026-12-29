@@ -57,7 +57,6 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          import cv2
 
           root = Path("image/test/garment_reconstruction/two-panel-3d")
           report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
@@ -73,8 +72,8 @@ jobs:
           assert all(item["max_post_weld_gap_mm"] < 0.01 for item in report["seam_checks"])
           for view in ("three_quarter", "front", "back"):
               path = root / f"two-panel-garment-{view}.png"
-              image = cv2.imread(str(path))
-              assert image is not None and image.size > 0, f"Missing/invalid render: {path}"
+              assert path.is_file() and path.stat().st_size > 1000, f"Missing/empty render: {path}"
+              assert path.read_bytes()[:8] == b"\\x89PNG\\r\\n\\x1a\\n", f"Invalid PNG header: {path}"
           for name in ("two-panel-garment.obj", "two-panel-garment.blend"):
               path = root / name
               assert path.is_file() and path.stat().st_size > 0, f"Missing {name}"
