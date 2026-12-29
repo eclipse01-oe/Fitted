@@ -430,6 +430,26 @@ def main():
     ground.data.materials.append(ground_mat)
     ground.hide_select = True
 
+    # Diagnostic marker verifies the camera frustum independently of garment topology.
+    debug_mat = bpy.data.materials.new("FITTED_Debug_Camera_Marker")
+    debug_mat.diffuse_color = (1.0, 0.02, 0.02, 1.0)
+    debug_mat.use_nodes = True
+    debug_bsdf = debug_mat.node_tree.nodes.get("Principled BSDF")
+    if debug_bsdf:
+        debug_bsdf.inputs["Base Color"].default_value = (1.0, 0.02, 0.02, 1.0)
+        debug_bsdf.inputs["Roughness"].default_value = 0.6
+    bpy.ops.mesh.primitive_cube_add(size=0.12, location=(0.42, -0.35, mapping_info["body_height_m"] * 0.52))
+    debug_cube = bpy.context.object
+    debug_cube.name = "FITTED_Debug_Camera_Marker"
+    debug_cube.data.materials.append(debug_mat)
+    scene.camera.location = (0.0, -3.2, 1.15)
+    scene.camera.rotation_euler = (target-scene.camera.location).to_track_quat("-Z", "Y").to_euler()
+    scene.camera.data.ortho_scale = 1.35
+    scene.render.filepath = str(out / "camera-debug.png")
+    bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(debug_cube, do_unlink=True)
+    bpy.data.materials.remove(debug_mat, do_unlink=True)
+
     render_paths = {}
     for view, location in {
         "three_quarter": (1.55,-2.5,1.25),
@@ -460,6 +480,17 @@ def main():
             edge_use[k] = edge_use.get(k, 0)+1
     boundary_edges = sum(1 for count in edge_use.values() if count == 1)
     overused_edges = sum(1 for count in edge_use.values() if count > 2)
+    overused_edge_details = [
+        {
+            "vertex_indices": list(edge),
+            "face_count": count,
+            "vertex_positions_m": [
+                [float(value) for value in mesh.vertices[index].co]
+                for index in edge
+            ],
+        }
+        for edge, count in edge_use.items() if count > 2
+    ]
     edge_faces = {}
     for face_index, poly in enumerate(mesh.polygons):
         for key in poly.edge_keys:
@@ -489,6 +520,7 @@ def main():
         "mesh": {
             "vertex_count": len(mesh.vertices), "face_count": len(mesh.polygons),
             "boundary_edge_count": boundary_edges, "overused_edge_count": overused_edges,
+            "overused_edge_details": overused_edge_details,
             "connected_face_components": component_count,
         },
         "mapping": mapping_info,
@@ -505,7 +537,7 @@ def main():
             "No mannequin, body collision, or cloth simulation is used in this stage.",
             "This is a geometric reconstruction preview, not a validated physical drape or manufacturing pattern.",
         ],
-        "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths},
+        "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths, "camera_debug": str(out / "camera-debug.png")},
     }
     report_path = out / "two-panel-garment-3d-report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
