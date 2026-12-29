@@ -85,6 +85,8 @@ _MIRROR_LANDMARK = {
     "side_seam_l_mid": "side_seam_r_mid",
     "side_seam_r_mid": "side_seam_l_mid",
     "hem_l_corner": "hem_r_corner", "hem_r_corner": "hem_l_corner",
+    "left_junction": "right_junction",
+    "right_junction": "left_junction",
 }
 _REQUIRED = {
     "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
