@@ -21,17 +21,18 @@ from app.garment.pattern.two_panel_cut_on_sleeve import (
 )
 from app.garment.reconstruction_v2.boundary_tracing import (
     normalized_pixel_to_pattern_cm,
+    select_nearest_contour_landmark,
     trace_contour_path,
 )
 
 _EDGE_PATHS = {
     "left_shoulder_sleeve_top": ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l"),
     "left_cuff_opening": ("cuff_l_inner", "cuff_l"),
-    "left_sleeve_underarm": ("side_seam_l_upper", "sleeve_l_inner_edge", "cuff_l_inner"),
-    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper"),
+    "left_sleeve_underarm": ("left_junction", "sleeve_l_inner_edge", "cuff_l_inner"),
+    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "left_junction"),
     "hem": ("hem_r_corner", "hem_center", "hem_l_corner"),
-    "right_side_seam": ("sleeve_r_inner_edge", "side_seam_r_mid", "hem_r_corner"),
-    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge"),
+    "right_side_seam": ("right_junction", "side_seam_r_mid", "hem_r_corner"),
+    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "right_junction"),
     "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
     "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
     "left_shoulder_neck": ("shoulder_l", "collar_l"),
@@ -265,6 +266,21 @@ def main():
         if mask is None:
             raise FileNotFoundError(f"Missing {view} segmentation mask: {mask_path}")
         assessments = _assessments(summary, view)
+        landmark_points = {name: item["point"] for name, item in assessments.items()}
+        left_junction, left_candidates = select_nearest_contour_landmark(
+            mask, landmark_points,
+            ("side_seam_l_upper", "sleeve_l_inner_edge", "armpit_l"),
+            maximum_distance_px=30.0,
+        )
+        right_junction, right_candidates = select_nearest_contour_landmark(
+            mask, landmark_points,
+            ("side_seam_r_upper", "sleeve_r_inner_edge", "armpit_r"),
+            maximum_distance_px=30.0,
+        )
+        selected_junctions = {
+            "left": {"name": left_junction, "candidate_distances_px": left_candidates},
+            "right": {"name": right_junction, "candidate_distances_px": right_candidates},
+        }
         shoulder_left = assessments["shoulder_l"]["point"]
         shoulder_right = assessments["shoulder_r"]["point"]
         origin = (
@@ -305,6 +321,12 @@ def main():
                     _MIRROR_LANDMARK.get(name, name)
                     for name in _EDGE_PATHS[source_edge]
                 )
+            names = tuple(
+                left_junction if name == "left_junction" else
+                right_junction if name == "right_junction" else name
+                for name in names
+            )
+            names = tuple(name for index, name in enumerate(names) if index == 0 or name != names[index - 1])
             image_points = [assessments[name]["point"] for name in names]
             traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
@@ -331,7 +353,10 @@ def main():
             ]
             piece_trace[edge["name"]] = details
         piece["boundary_trace"] = piece_trace
-        trace_report[piece["name"]] = piece_trace
+        trace_report[piece["name"]] = {
+            "selected_junctions": selected_junctions,
+            "edges": piece_trace,
+        }
 
     sewing_checks = []
     for seam in document["seams"]:
@@ -366,7 +391,7 @@ def main():
             }
             for view in ("front", "back")
         },
-        "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; internal armpit landmarks remain construction anchors, not contour vertices",
+        "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; left/right underarm junction selected from named GarmentIQ candidates by proximity to the mask; internal armpit landmarks remain construction anchors, not contour vertices",
         "seam_contour_adjustments": [],
         "seam_pairing_policy": "front image-left edges pair with back image-right edges and vice versa; back edge anchor sequences are mirrored from their physical front counterparts and retain the same traversal direction in the shared garment frame",
     }
