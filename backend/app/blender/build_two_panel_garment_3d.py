@@ -552,10 +552,29 @@ def main():
     if debug_bsdf:
         debug_bsdf.inputs["Base Color"].default_value = (1.0, 0.02, 0.02, 1.0)
         debug_bsdf.inputs["Roughness"].default_value = 0.6
-    bpy.ops.mesh.primitive_cube_add(size=0.12, location=(0.42, -0.35, mapping_info["body_height_m"] * 0.52))
-    debug_cube = bpy.context.object
-    debug_cube.name = "FITTED_Debug_Camera_Marker"
+    marker_center = (0.42, -0.35, mapping_info["body_height_m"] * 0.52)
+    marker_size = 0.12
+    marker_vertices = [
+        (marker_center[0] + dx * marker_size * 0.5,
+         marker_center[1] + dy * marker_size * 0.5,
+         marker_center[2] + dz * marker_size * 0.5)
+        for dx, dy, dz in (
+            (-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1),
+            (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1),
+        )
+    ]
+    marker_faces = (
+        (0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
+        (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7),
+    )
+    marker_mesh = bpy.data.meshes.new("FITTED_Debug_Camera_Marker_Mesh")
+    marker_mesh.from_pydata(marker_vertices, [], marker_faces)
+    marker_mesh.update()
+    debug_cube = bpy.data.objects.new("FITTED_Debug_Camera_Marker", marker_mesh)
+    scene.collection.objects.link(debug_cube)
     debug_cube.data.materials.append(debug_mat)
+    debug_cube.hide_render = False
+    debug_cube.hide_viewport = False
     aim_object(scene.camera, (0.0, -3.2, 1.15), target)
     scene.camera.data.ortho_scale = 1.35
     scene.render.filepath = str(out / "camera-debug.png")
@@ -572,8 +591,30 @@ def main():
             "cube_hide_render": bool(debug_cube.hide_render),
         },
     )
+    print(
+        "FITTED_CAMERA_OBJECT_DEBUG",
+        {
+            "cube_name": debug_cube.name,
+            "cube_vertices": len(debug_cube.data.vertices),
+            "cube_polygons": len(debug_cube.data.polygons),
+            "cube_collections": [collection.name for collection in debug_cube.users_collection],
+            "cube_hide_render": bool(debug_cube.hide_render),
+            "camera_in_view_layer": scene.camera.name in bpy.context.view_layer.objects,
+            "cube_in_view_layer": debug_cube.name in bpy.context.view_layer.objects,
+        },
+    )
     bpy.ops.render.render(write_still=True)
+    eevee_engine = scene.render.engine
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.light = "STUDIO"
+    scene.display.shading.color_type = "MATERIAL"
+    scene.display.shading.show_shadows = True
+    scene.display.shading.show_cavity = True
+    scene.render.filepath = str(out / "camera-debug-workbench.png")
+    bpy.ops.render.render(write_still=True)
+    scene.render.engine = eevee_engine
     bpy.data.objects.remove(debug_cube, do_unlink=True)
+    bpy.data.meshes.remove(marker_mesh, do_unlink=True)
     bpy.data.materials.remove(debug_mat, do_unlink=True)
 
     render_paths = {}
@@ -664,7 +705,7 @@ def main():
             "No mannequin, body collision, or cloth simulation is used in this stage.",
             "This is a geometric reconstruction preview, not a validated physical drape or manufacturing pattern.",
         ],
-        "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths, "camera_debug": str(out / "camera-debug.png")},
+        "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths, "camera_debug": str(out / "camera-debug.png"), "camera_debug_workbench": str(out / "camera-debug-workbench.png")},
     }
     report_path = out / "two-panel-garment-3d-report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
