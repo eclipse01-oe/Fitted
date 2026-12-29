@@ -5,7 +5,11 @@ import unittest
 import cv2
 import numpy as np
 
-from .boundary_tracing import normalized_pixel_to_pattern_cm, trace_contour_path
+from .boundary_tracing import (
+    normalized_pixel_to_pattern_cm,
+    select_nearest_contour_landmark,
+    trace_contour_path,
+)
 
 
 class NormalizedBoundaryTracingTests(unittest.TestCase):
@@ -31,6 +35,18 @@ class NormalizedBoundaryTracingTests(unittest.TestCase):
         )
         self.assertAlmostEqual(point[0], 10.0)
         self.assertAlmostEqual(point[1], 33.0)
+
+    def test_selects_nearest_named_underarm_junction(self):
+        mask = np.zeros((100, 100), dtype=np.uint8)
+        cv2.rectangle(mask, (10, 10), (90, 90), 255, thickness=-1)
+        selected, distances = select_nearest_contour_landmark(
+            mask,
+            {"side_seam_l_upper": (50, 50), "sleeve_l_inner_edge": (12, 50)},
+            ("side_seam_l_upper", "sleeve_l_inner_edge"),
+            maximum_distance_px=30.0,
+        )
+        self.assertEqual(selected, "sleeve_l_inner_edge")
+        self.assertLess(distances[selected], distances["side_seam_l_upper"])
 
     def test_back_view_horizontal_axis_is_flipped_into_shared_frame(self):
         point = normalized_pixel_to_pattern_cm(
