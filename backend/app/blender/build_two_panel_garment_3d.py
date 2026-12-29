@@ -228,6 +228,66 @@ def make_mapper(profile, pattern_document):
         "height_based_region_switching": False,
     }
 
+def split_internal_edges(xy, xyz, faces, map_point, face):
+    """Split triangulation diagonals with panel-local midpoints.
+
+    Perimeter edges remain untouched so the original sewing index chains stay
+    valid. Internal diagonals get distinct front/back midpoint vertices, which
+    prevents coincident triangulation edges from becoming non-manifold after
+    the two panels are sewn together.
+    """
+    boundary_count = len(xy)
+    perimeter_edges = {
+        tuple(sorted((index, (index + 1) % boundary_count)))
+        for index in range(boundary_count)
+    }
+    internal_edges = set()
+    for tri in faces:
+        for u, v in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+            edge = tuple(sorted((u, v)))
+            if edge not in perimeter_edges:
+                internal_edges.add(edge)
+
+    refined_faces = list(faces)
+    for a, b in sorted(internal_edges):
+        adjacent = [
+            index for index, tri in enumerate(refined_faces)
+            if a in tri and b in tri
+        ]
+        if len(adjacent) != 2:
+            raise ValueError(
+                f"Expected two triangles around internal edge {(a, b)}, found {len(adjacent)}."
+            )
+        midpoint = (
+            (float(xy[a][0]) + float(xy[b][0])) * 0.5,
+            (float(xy[a][1]) + float(xy[b][1])) * 0.5,
+        )
+        midpoint_index = len(xy)
+        xy.append(midpoint)
+        xyz.append(map_point(midpoint, face, on_seam=False))
+
+        replacements = []
+        for face_index in adjacent:
+            tri = refined_faces[face_index]
+            split = None
+            for offset in range(3):
+                u = tri[offset]
+                v = tri[(offset + 1) % 3]
+                w = tri[(offset + 2) % 3]
+                if (u, v) == (a, b) or (u, v) == (b, a):
+                    split = ((u, midpoint_index, w), (midpoint_index, v, w))
+                    break
+            if split is None:
+                raise ValueError(f"Could not orient internal edge {(a, b)} in face {tri}.")
+            replacements.append((face_index, split))
+
+        for face_index, split in sorted(replacements, reverse=True):
+            refined_faces.pop(face_index)
+            refined_faces.extend(split)
+
+    return refined_faces, len(internal_edges)
+
+
 def main():
     args = arguments()
     pattern_path = Path(args.pattern).resolve()
@@ -314,19 +374,24 @@ def main():
                 faces.append(ids)
         if not faces:
             raise ValueError(f"Triangulation produced no valid faces for {name}.")
+        panel_xyz = [
+            map_point(
+                p,
+                face,
+                on_seam=any(
+                    (name, edge_name) in seam_edge_keys and idx in edge_indices[edge_name]
+                    for edge_name in edge_indices
+                ),
+            )
+            for idx, p in enumerate(boundary_xy)
+        ]
+        faces, interior_edge_splits = split_internal_edges(
+            boundary_xy, panel_xyz, faces, map_point, face
+        )
         panel_data[name] = {
-            "xy": boundary_xy, "xyz": [
-                map_point(
-                    p,
-                    face,
-                    on_seam=any(
-                        (name, edge_name) in seam_edge_keys and idx in edge_indices[edge_name]
-                        for edge_name in edge_indices
-                    ),
-                )
-                for idx, p in enumerate(boundary_xy)
-            ],
+            "xy": boundary_xy, "xyz": panel_xyz,
             "faces": faces, "edge_indices": edge_indices, "face": face,
+            "interior_edge_splits": interior_edge_splits,
         }
 
     # First measure every independently reconstructed seam. Never average or
@@ -570,6 +635,7 @@ def main():
             "boundary_edge_count": boundary_edges, "overused_edge_count": overused_edges,
             "overused_edge_details": overused_edge_details,
             "connected_face_components": component_count,
+            "interior_edge_splits": sum(item["interior_edge_splits"] for item in panel_data.values()),
         },
         "mapping": mapping_info,
         "perimeter_edge_order": {name: list(order) for name, order in PERIMETER_EDGE_ORDER.items()},
