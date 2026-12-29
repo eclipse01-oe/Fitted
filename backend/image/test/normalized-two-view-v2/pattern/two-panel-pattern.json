@@ -5813,7 +5813,7 @@
         "target_coordinate_space": "pattern_centimetres"
       }
     },
-    "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; internal armpit landmarks remain construction anchors, not contour vertices",
+    "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; left/right underarm junction selected from named GarmentIQ candidates by proximity to the mask; internal armpit landmarks remain construction anchors, not contour vertices",
     "seam_contour_adjustments": [],
     "seam_pairing_policy": "front image-left edges pair with back image-right edges and vice versa; back edge anchor sequences are mirrored from their physical front counterparts and retain the same traversal direction in the shared garment frame"
   },
