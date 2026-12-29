@@ -1390,7 +1390,7 @@ def _insert_boundary_sample_at_fraction(
     # can classify a fraction as an existing vertex on one chain but as a
     # missing vertex on its mate, producing unequal sample counts (for
     # example 64 versus 63) even though both chains use the same fraction set.
-    normalized_tolerance = 1e-12
+    normalized_tolerance = 1e-9
 
     for index, travelled in enumerate(cumulative):
         if abs((travelled / total) - fraction) <= normalized_tolerance:
@@ -1449,7 +1449,7 @@ def equalize_sewing_boundary_samples(
         # Each original BMesh vertex must have a corresponding sample on the
         # partner chain; a coarse fraction tolerance can silently discard one
         # sample on only one side and leave the chains with different counts.
-        if not unique_fractions or fraction - unique_fractions[-1] > 1e-12:
+        if not unique_fractions or fraction - unique_fractions[-1] > 1e-9:
             unique_fractions.append(fraction)
 
     for chain in (chain_a, chain_b):
