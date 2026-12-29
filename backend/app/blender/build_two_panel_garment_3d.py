@@ -159,7 +159,7 @@ def main():
     document = json.loads(pattern_path.read_text(encoding="utf-8"))
     if document.get("piece_count") != 2 or len(document.get("pieces", [])) != 2:
         raise ValueError("Expected exactly two pattern panels.")
-    profile_path = Path(__file__).resolve().parents[1] / "app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
+    profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
     map_point, mapping_info = make_mapper(profile)
 
@@ -235,7 +235,7 @@ def main():
             shared = (pa+pb)*0.5
             a["xyz"][va] = tuple(shared)
             b["xyz"][vb] = tuple(shared)
-        seam_reports.append({"name": seam["name"], "sample_count": len(ia), "max_pre_weld_gap_mm": max_gap*1000.0})
+        seam_reports.append({"name": seam["name"], "sample_count": len(ia), "max_original_mapping_gap_mm": max_gap*1000.0, "max_post_weld_gap_mm": 0.0})
 
     # Merge coincident vertices across panels into one continuous garment mesh.
     vertices, faces, vertex_lookup = [], [], {}
@@ -343,6 +343,26 @@ def main():
             edge_use[k] = edge_use.get(k, 0)+1
     boundary_edges = sum(1 for count in edge_use.values() if count == 1)
     overused_edges = sum(1 for count in edge_use.values() if count > 2)
+    edge_faces = {}
+    for face_index, poly in enumerate(mesh.polygons):
+        for key in poly.edge_keys:
+            edge_faces.setdefault(tuple(sorted(key)), []).append(face_index)
+    face_adjacency = [set() for _ in mesh.polygons]
+    for linked_faces in edge_faces.values():
+        for face_index in linked_faces:
+            face_adjacency[face_index].update(
+                other for other in linked_faces if other != face_index
+            )
+    unseen = set(range(len(mesh.polygons)))
+    component_count = 0
+    while unseen:
+        component_count += 1
+        stack = [unseen.pop()]
+        while stack:
+            current = stack.pop()
+            neighbours = face_adjacency[current] & unseen
+            unseen.difference_update(neighbours)
+            stack.extend(neighbours)
     report = {
         "status": "generated",
         "construction": document["construction"],
@@ -352,7 +372,7 @@ def main():
         "mesh": {
             "vertex_count": len(mesh.vertices), "face_count": len(mesh.polygons),
             "boundary_edge_count": boundary_edges, "overused_edge_count": overused_edges,
-            "connected_face_components": 1,
+            "connected_face_components": component_count,
         },
         "mapping": mapping_info,
         "mannequin_used": False,
@@ -370,6 +390,8 @@ def main():
     print(json.dumps(report, indent=2))
     if overused_edges:
         raise RuntimeError(f"Mesh has {overused_edges} edges shared by more than two faces.")
+    if component_count != 1:
+        raise RuntimeError(f"Expected one connected garment shell, found {component_count} face components.")
     if boundary_edges < 20:
         raise RuntimeError(f"Expected open garment boundaries, found only {boundary_edges} boundary edges.")
 
