@@ -1454,9 +1454,33 @@ def equalize_sewing_boundary_samples(
             _insert_boundary_sample_at_fraction(chain, fraction)
 
     if len(chain_a) != len(chain_b):
+        positions_a = _boundary_chain_normalized_positions(chain_a)
+        positions_b = _boundary_chain_normalized_positions(chain_b)
+
+        def nearest_position_gaps(source, target):
+            return sorted(
+                min(abs(value - candidate) for candidate in target)
+                for value in source
+            )
+
+        gaps_a = nearest_position_gaps(positions_a, positions_b)
+        gaps_b = nearest_position_gaps(positions_b, positions_a)
+        unmatched_a = [
+            (index, round(value, 14), round(gaps_a[index], 14))
+            for index, value in enumerate(positions_a)
+            if gaps_a[index] > 1e-12
+        ]
+        unmatched_b = [
+            (index, round(value, 14), round(gaps_b[index], 14))
+            for index, value in enumerate(positions_b)
+            if gaps_b[index] > 1e-12
+        ]
         raise RuntimeError(
             "Normalized sewing-boundary subdivision did not produce matching "
-            f"sample counts ({len(chain_a)} and {len(chain_b)})."
+            f"sample counts ({len(chain_a)} and {len(chain_b)}); "
+            f"original_counts=({len(edge_a)}, {len(edge_b)}); "
+            f"unmatched_a(index, fraction, nearest_gap)={unmatched_a[:8]}; "
+            f"unmatched_b(index, fraction, nearest_gap)={unmatched_b[:8]}."
         )
     return chain_a, chain_b
 
