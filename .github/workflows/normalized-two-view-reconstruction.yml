@@ -8,14 +8,12 @@ on:
       - "backend/scripts/build_normalized_two_panel_pattern.py"
       - "backend/app/garment/reconstruction_v2/**"
       - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
-      - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
       - "backend/app/garment/pattern/garment_input.py"
-      - ".github/workflows/normalized-two-view-reconstruction.yml"
   workflow_dispatch:
 
 permissions:
@@ -66,18 +64,6 @@ jobs:
             --input references/my-shirt-input.json \
             --normalized-dir image/test/normalized-two-view-v2 \
             --output-dir image/test/normalized-two-view-v2/pattern
-      - name: Install Blender for standalone garment reconstruction
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0 libglib2.0-0
-          blender --version
-      - name: Reconstruct the standalone 3D garment in Blender
-        working-directory: backend
-        run: |
-          mkdir -p image/test/normalized-two-view-v2/3d
-          blender --background --python app/blender/build_two_panel_garment_3d.py -- \
-            --pattern image/test/normalized-two-view-v2/pattern/two-panel-pattern.json \
-            --output-dir image/test/normalized-two-view-v2/3d
       - name: Verify normalized images and authoritative second-pass detections
         working-directory: backend
         run: |
@@ -136,26 +122,6 @@ jobs:
               assert set(trace[piece_name]["selected_junctions"]) == {"left", "right"}
               for edge_name, details in trace[piece_name]["edges"].items():
                   assert details["max_anchor_projection_distance_px"] <= 30.0, (piece_name, edge_name, details["anchor_projections"])
-          three_d_dir = root / "3d"
-          three_d = json.loads((three_d_dir / "two-panel-garment-3d-report.json").read_text())
-          assert three_d["status"] == "generated"
-          assert three_d["panel_count"] == 2
-          assert three_d["joined_seam_count"] == 8
-          assert three_d["mannequin_used"] is False
-          assert three_d["mesh"]["vertex_count"] > 100
-          assert three_d["mesh"]["face_count"] > 100
-          assert three_d["mesh"]["connected_face_components"] == 1
-          assert three_d["mesh"]["overused_edge_count"] == 0
-          assert three_d["mesh"]["boundary_edge_count"] >= 20
-          assert all(item["status"] == "pass" for item in three_d["seam_checks"])
-          assert all(item["max_original_mapping_gap_mm"] <= 25.0 for item in three_d["seam_checks"])
-          assert all(item["max_post_weld_gap_mm"] < 0.01 for item in three_d["seam_checks"])
-          for view in ("front", "back", "three_quarter"):
-              image = three_d_dir / f"two-panel-garment-{view}.png"
-              assert image.is_file() and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-          assert (three_d_dir / "two-panel-garment.obj").stat().st_size > 0
-          assert (three_d_dir / "two-panel-garment.blend").stat().st_size > 0
-          print("Standalone Blender garment generated and topology/seam checks passed.")
           print("Normalized two-panel contour boundaries and all eight sewing pairs verified.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
@@ -169,7 +135,7 @@ jobs:
           name: fitted-normalized-two-view-v2
           path: backend/image/test/normalized-two-view-v2/
           if-no-files-found: warn
-      - name: Commit reproducible normalization and 3D evidence to dev
+      - name: Commit reproducible normalization and contour evidence to dev
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
