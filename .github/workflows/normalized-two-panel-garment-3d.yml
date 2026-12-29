@@ -4,7 +4,6 @@ on:
   push:
     branches: [dev]
     paths:
-      - ".github/workflows/normalized-two-panel-garment-3d.yml"
       - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/image/test/normalized-two-view-v2/pattern/two-panel-pattern.json"
   workflow_dispatch:
@@ -13,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fitted-normalized-two-panel-3d-\${{ github.ref }}
+  group: fitted-normalized-two-panel-3d-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
