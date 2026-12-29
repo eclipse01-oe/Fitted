@@ -299,6 +299,17 @@ def main():
         })
     failed_seams = [item for item in seam_reports if item["status"] != "pass"]
     if failed_seams:
+        failure_report = {
+            "status": "seam_mapping_failed",
+            "seam_mapping_tolerance_mm": seam_tolerance_mm,
+            "seam_checks": seam_reports,
+            "landmark_sewing_edge_validation": seam_validation,
+            "mapping": mapping_info,
+            "vertices_welded": False,
+        }
+        (out / "landmark-seam-validation-failure.json").write_text(
+            json.dumps(failure_report, indent=2), encoding="utf-8"
+        )
         raise ValueError(
             f"Landmark-mapped 3D seam gap exceeds {seam_tolerance_mm:.1f} mm; "
             "no vertices were welded. Diagnostics: " + json.dumps(failed_seams, sort_keys=True)
