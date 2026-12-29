@@ -1385,12 +1385,10 @@ def _insert_boundary_sample_at_fraction(
     if total <= 1e-9:
         raise ValueError("Cannot subdivide a zero-length sewing boundary.")
     target = max(0.0, min(1.0, fraction)) * total
-    # Use the same normalized tolerance as the union construction in
-    # equalize_sewing_boundary_samples(). A physical 1e-9 * total tolerance
-    # can classify a fraction as an existing vertex on one chain but as a
-    # missing vertex on its mate, producing unequal sample counts (for
-    # example 64 versus 63) even though both chains use the same fraction set.
-    normalized_tolerance = 1e-9
+    # Only treat a sample as existing when its normalized position is
+    # numerically the same. A broad tolerance can swallow a distinct sample
+    # from the partner chain and leave the two chains with different counts.
+    normalized_tolerance = 1e-14
 
     for index, travelled in enumerate(cumulative):
         if abs((travelled / total) - fraction) <= normalized_tolerance:
@@ -1445,11 +1443,10 @@ def equalize_sewing_boundary_samples(
     )
     unique_fractions = []
     for fraction in fractions:
-        # Do not collapse merely-nearby samples from opposite boundaries.
-        # Each original BMesh vertex must have a corresponding sample on the
-        # partner chain; a coarse fraction tolerance can silently discard one
-        # sample on only one side and leave the chains with different counts.
-        if not unique_fractions or fraction - unique_fractions[-1] > 1e-9:
+        # Keep distinct normalized positions, even when they are very close.
+        # Merging near-but-distinct positions can discard a required vertex
+        # from one boundary and break one-to-one sewing correspondence.
+        if not unique_fractions or fraction != unique_fractions[-1]:
             unique_fractions.append(fraction)
 
     for chain in (chain_a, chain_b):
