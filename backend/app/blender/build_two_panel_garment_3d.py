@@ -188,9 +188,6 @@ def main():
                 indices.append(len(boundary_xy))
                 boundary_xy.append(p)
             edge_indices[edge["name"]] = indices + [len(boundary_xy)]
-        # The closing endpoint is already the first point; discard repeated final point.
-        if boundary_xy and len(boundary_xy) > 2:
-            boundary_xy = boundary_xy[:-1]
         # Rebuild edge index chains against the perimeter coordinate lookup.
         lookup = {(round(p[0], 7), round(p[1], 7)): i for i, p in enumerate(boundary_xy)}
         edge_indices = {}
