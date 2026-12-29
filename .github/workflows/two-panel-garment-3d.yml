@@ -6,7 +6,9 @@ on:
     paths:
       - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
-      - "backend/scripts/build_two_panel_pattern_experiment.py"\n      - "backend/app/garment/pattern/two_panel_landmark_mapping.py"\n      - "backend/image/test/garment_reconstruction/diagnostics/my-shirt-input-hrnet-summary.json"
+      - "backend/scripts/build_two_panel_pattern_experiment.py"
+      - "backend/app/garment/pattern/two_panel_landmark_mapping.py"
+      - "backend/image/test/garment_reconstruction/diagnostics/my-shirt-input-hrnet-summary.json"
       - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
       - ".github/workflows/two-panel-garment-3d.yml"
   workflow_dispatch:
@@ -15,7 +17,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fitted-two-panel-garment-3d-\${{ github.ref }}
+  group: fitted-two-panel-garment-3d-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -35,6 +37,7 @@ jobs:
         working-directory: backend
         run: |
           python3 scripts/build_two_panel_pattern_experiment.py \
+            --landmark-summary image/test/garment_reconstruction/diagnostics/my-shirt-input-hrnet-summary.json \
             --output-dir image/test/garment_reconstruction/two-panel-3d/pattern
 
       - name: Install Blender and headless runtime libraries
@@ -62,7 +65,12 @@ jobs:
           report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
           assert report["status"] == "generated"
           assert report["panel_count"] == 2
-          assert report["joined_seam_count"] == 8\n          pattern = json.loads((root / "pattern/two-panel-pattern.json").read_text())\n          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")\n          assert pattern["landmark_mapping"]["views"]["front"]["landmark_count"] >= 20\n          assert pattern["landmark_mapping"]["views"]["back"]["landmark_count"] >= 20\n          assert len(pattern["landmark_sewing_edge_validation"]["checks"]) == 8
+          assert report["joined_seam_count"] == 8
+          pattern = json.loads((root / "pattern/two-panel-pattern.json").read_text())
+          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
+          assert pattern["landmark_mapping"]["views"]["front"]["landmark_count"] >= 20
+          assert pattern["landmark_mapping"]["views"]["back"]["landmark_count"] >= 20
+          assert len(pattern["landmark_sewing_edge_validation"]["checks"]) == 8
           assert report["mannequin_used"] is False
           assert report["mesh"]["vertex_count"] > 100
           assert report["mesh"]["face_count"] > 100
@@ -73,7 +81,9 @@ jobs:
           for view in ("three_quarter", "front", "back"):
               path = root / f"two-panel-garment-{view}.png"
               assert path.is_file() and path.stat().st_size > 1000, f"Missing/empty render: {path}"
-              assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {path}"
+              assert path.read_bytes()[:8] == b"\x89PNG\r
+\x1a
+", f"Invalid PNG header: {path}"
           for name in ("two-panel-garment.obj", "two-panel-garment.blend"):
               path = root / name
               assert path.is_file() and path.stat().st_size > 0, f"Missing {name}"
