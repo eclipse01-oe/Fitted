@@ -270,7 +270,17 @@ def main():
         if not faces:
             raise ValueError(f"Triangulation produced no valid faces for {name}.")
         panel_data[name] = {
-            "xy": boundary_xy, "xyz": [map_point(p, face, on_seam=any(\n                (name, edge_name) in seam_edge_keys and idx in edge_indices[edge_name]\n                for edge_name in edge_indices\n            )) for idx, p in enumerate(boundary_xy)],
+            "xy": boundary_xy, "xyz": [
+                map_point(
+                    p,
+                    face,
+                    on_seam=any(
+                        (name, edge_name) in seam_edge_keys and idx in edge_indices[edge_name]
+                        for edge_name in edge_indices
+                    ),
+                )
+                for idx, p in enumerate(boundary_xy)
+            ],
             "faces": faces, "edge_indices": edge_indices, "face": face,
         }
 
