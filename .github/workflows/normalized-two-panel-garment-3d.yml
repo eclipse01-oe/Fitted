@@ -1,0 +1,125 @@
+name: FITTED normalized two-panel standalone 3D garment
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - ".github/workflows/normalized-two-panel-garment-3d.yml"
+      - "backend/app/blender/build_two_panel_garment_3d.py"
+      - "backend/image/test/normalized-two-view-v2/pattern/two-panel-pattern.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fitted-normalized-two-panel-3d-\${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out FITTED dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Install Blender headless runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0 libglib2.0-0
+          blender --version
+
+      - name: Verify normalized pattern is ready
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          pattern_path = Path("image/test/normalized-two-view-v2/pattern/two-panel-pattern.json")
+          pattern = json.loads(pattern_path.read_text())
+          assert pattern["piece_count"] == 2
+          assert len(pattern["seams"]) == 8
+          assert pattern["landmark_sewing_edge_validation"]["status"] == "pass"
+          assert len(pattern["landmark_sewing_edge_validation"]["checks"]) == 8
+          assert all(item["status"] == "pass" for item in pattern["landmark_sewing_edge_validation"]["checks"])
+          assert pattern["landmark_sewing_edge_validation"]["edge_length_adjustments"] == []
+          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
+          print("Committed normalized two-panel pattern is ready for Blender.")
+          PY
+
+      - name: Reconstruct the independent 3D garment
+        working-directory: backend
+        run: |
+          rm -rf image/test/normalized-two-view-v2/3d
+          mkdir -p image/test/normalized-two-view-v2/3d
+          blender --background --python app/blender/build_two_panel_garment_3d.py -- \
+            --pattern image/test/normalized-two-view-v2/pattern/two-panel-pattern.json \
+            --output-dir image/test/normalized-two-view-v2/3d
+
+      - name: Verify Blender mesh, sewing, and rendered views
+        working-directory: backend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("image/test/normalized-two-view-v2/3d")
+          report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
+          assert report["status"] == "generated"
+          assert report["panel_count"] == 2
+          assert report["joined_seam_count"] == 8
+          assert report["mannequin_used"] is False
+          assert report["measurement_profile_source"] == "embedded_normalized_pattern_measurements"
+          mesh = report["mesh"]
+          assert mesh["vertex_count"] > 100
+          assert mesh["face_count"] > 100
+          assert mesh["connected_face_components"] == 1
+          assert mesh["overused_edge_count"] == 0
+          assert mesh["boundary_edge_count"] >= 20
+          checks = report["seam_checks"]
+          assert len(checks) == 8
+          assert all(item["status"] == "pass" for item in checks)
+          assert all(item["max_original_mapping_gap_mm"] <= 25.0 for item in checks)
+          assert all(item["max_post_weld_gap_mm"] < 0.01 for item in checks)
+          for view in ("front", "back", "three_quarter"):
+              image = root / f"two-panel-garment-{view}.png"
+              assert image.is_file() and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+          assert (root / "two-panel-garment.obj").stat().st_size > 0
+          assert (root / "two-panel-garment.blend").stat().st_size > 0
+          print("Standalone 3D garment, all eight sewn boundaries, connected mesh, and three renders verified.")
+          PY
+
+      - name: Upload standalone 3D garment and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitted-normalized-two-panel-3d
+          path: backend/image/test/normalized-two-view-v2/3d/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Commit standalone 3D evidence to dev
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          OUTPUT_DIR="backend/image/test/normalized-two-view-v2/3d"
+          TEMP_OUTPUT="/tmp/fitted-normalized-two-panel-3d"
+          rm -rf "$TEMP_OUTPUT"
+          mkdir -p "$TEMP_OUTPUT"
+          cp -a "$OUTPUT_DIR/." "$TEMP_OUTPUT/"
+          git fetch origin dev
+          git reset --hard origin/dev
+          rm -rf "$OUTPUT_DIR"
+          mkdir -p "$OUTPUT_DIR"
+          cp -a "$TEMP_OUTPUT/." "$OUTPUT_DIR/"
+          git add "$OUTPUT_DIR/"
+          if git diff --cached --quiet; then
+            echo "No standalone 3D evidence changed."
+          else
+            git commit -m "Save normalized standalone 3D garment evidence"
+            git push origin HEAD:dev
+          fi
