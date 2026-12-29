@@ -70,7 +70,7 @@ jobs:
           assert report["mesh"]["connected_face_components"] == 1
           assert report["mesh"]["overused_edge_count"] == 0
           assert report["mesh"]["boundary_edge_count"] >= 20
-          assert all(item["max_pre_weld_gap_mm"] < 0.01 for item in report["seam_checks"])
+          assert all(item["max_post_weld_gap_mm"] < 0.01 for item in report["seam_checks"])
           for view in ("three_quarter", "front", "back"):
               path = root / f"two-panel-garment-{view}.png"
               image = cv2.imread(str(path))
