@@ -79,6 +79,47 @@ def write_svg(pattern, path: Path) -> None:
     path.write_text("\n".join(chunks), encoding="utf-8")
 
 
+
+def write_svg_document(document: dict, path: Path) -> None:
+    """Render the landmark-derived panel edges, not the discarded baseline."""
+    pieces = document["pieces"]
+    all_points = [
+        point
+        for piece in pieces
+        for edge in piece["edges"]
+        for point in (edge["start"], *edge.get("control_points", []), edge["end"])
+    ]
+    min_x = min(point[0] for point in all_points)
+    max_x = max(point[0] for point in all_points)
+    min_y = min(point[1] for point in all_points)
+    max_y = max(point[1] for point in all_points)
+    scale, gap = 9.0, 100.0
+    panel_width = (max_x - min_x) * scale
+    panel_height = (max_y - min_y) * scale
+    total_width = panel_width * 2 + gap + 140
+    total_height = panel_height + 150
+    chunks = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_width:.0f}" height="{total_height:.0f}" viewBox="0 0 {total_width:.0f} {total_height:.0f}">',
+        '<rect width="100%" height="100%" fill="#fff"/>',
+        '<style>text{font-family:Arial,sans-serif;fill:#20242a}.edge{fill:none;stroke:#245b91;stroke-width:2.2}.opening{stroke:#d17a25;stroke-dasharray:7 5}</style>',
+    ]
+    for index, piece in enumerate(pieces):
+        x_offset = 70 + index * (panel_width + gap)
+        chunks.append(
+            f'<text x="{x_offset + panel_width/2:.1f}" y="32" text-anchor="middle" font-size="22" font-weight="bold">{piece["name"].replace("_", " ").title()}</text>'
+        )
+        for edge in piece["edges"]:
+            chain = [edge["start"], *edge.get("control_points", []), edge["end"]]
+            d = f"M {x_offset + (chain[0][0]-min_x)*scale:.2f},{50 + (chain[0][1]-min_y)*scale:.2f}"
+            for point in chain[1:]:
+                d += f" L {x_offset + (point[0]-min_x)*scale:.2f},{50 + (point[1]-min_y)*scale:.2f}"
+            opening = edge["name"] in {"neckline", "hem"} or "cuff_opening" in edge["name"]
+            chunks.append(f'<path class="edge {"opening" if opening else ""}" d="{d}"/>')
+    chunks.append("</svg>")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(chunks), encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", type=Path)
@@ -137,7 +178,7 @@ def main() -> None:
     (args.output_dir / "two-panel-pattern.json").write_text(
         json.dumps(document, indent=2), encoding="utf-8"
     )
-    write_svg(pattern, args.output_dir / "two-panel-pattern.svg")
+    write_svg_document(document, args.output_dir / "two-panel-pattern.svg")
     print(json.dumps({
         "status": validation["status"],
         "pieces": validation["piece_count"],
