@@ -104,7 +104,7 @@ def _calibrate_view(
     if shoulder_pixels < 1 or body_pixels < 1:
         raise ValueError("Detected shoulder-to-hem calibration is degenerate.")
     x_scale = shoulder_width_cm / shoulder_pixels
-    y_scale = body_length_cm / body_pixels
+    y_scale = max(body_length_cm - shoulder_slope_cm, 1e-6) / body_pixels
 
     mapped = {}
     for name, item in assessments.items():
