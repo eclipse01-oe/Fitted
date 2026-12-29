@@ -83,6 +83,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--landmark-summary", type=Path,
+        default=Path("image/test/garment_reconstruction/diagnostics/my-shirt-input-hrnet-summary.json"),
+    )
     args = parser.parse_args()
 
     profile = (
@@ -92,6 +96,9 @@ def main() -> None:
     )
     pattern = build_two_panel_cut_on_sleeve_tshirt_pattern(profile)
     validation = validate_two_panel_pattern(pattern)
+    if not args.landmark_summary.is_file():
+        raise FileNotFoundError(f"GarmentIQ landmark summary not found: {args.landmark_summary}")
+    landmark_summary = json.loads(args.landmark_summary.read_text(encoding="utf-8"))
     document = {
         "schema_version": 1,
         "construction": "experimental_cut_on_sleeve",
@@ -124,6 +131,8 @@ def main() -> None:
         "validation": validation,
         "blender_assembly_status": "not_yet_implemented",
     }
+    document = apply_garmentiq_landmarks(document, landmark_summary, profile)
+    document["garmentiq_landmark_summary"] = str(args.landmark_summary)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     (args.output_dir / "two-panel-pattern.json").write_text(
         json.dumps(document, indent=2), encoding="utf-8"
@@ -132,7 +141,9 @@ def main() -> None:
     print(json.dumps({
         "status": validation["status"],
         "pieces": validation["piece_count"],
-        "seams": validation["seam_count"],\n        "landmark_mapping": document["landmark_mapping"],\n        "landmark_sewing_edge_validation": document["landmark_sewing_edge_validation"],
+        "seams": validation["seam_count"],
+        "landmark_mapping": document["landmark_mapping"],
+        "landmark_sewing_edge_validation": document["landmark_sewing_edge_validation"],
         "report": str(args.output_dir / "two-panel-pattern.json"),
         "preview": str(args.output_dir / "two-panel-pattern.svg"),
     }, indent=2))
