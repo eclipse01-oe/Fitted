@@ -55,6 +55,7 @@ class CreateGarment:
         measurements: dict[str, float] | None = None,
         measurement_unit: MeasurementUnit = "cm",
         synthetic_back_landmarks: dict[str, tuple[float, float]] | None = None,
+        presegmented_front: bool = False,
         presegmented_back: bool = False,
     ) -> GarmentInstance:
         """Create and return a prepared garment instance."""
@@ -91,6 +92,7 @@ class CreateGarment:
             **self._panel_output_options(garment_id, timestamp, "front"),
             max_width=self.max_width,
             segmentation=profile.segmentation,
+            presegmented_alpha=presegmented_front,
         )
 
         if presegmented_back:
