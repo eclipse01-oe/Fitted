@@ -28,6 +28,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install lightweight profile dependency
+        run: python3 -m pip install numpy
+
       - name: Generate normalized armhole annotation page
         env:
           PYTHONPATH: backend
