@@ -1,0 +1,42 @@
+name: normalized-armhole-annotation-tool
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - "backend/scripts/create_normalized_armhole_annotation.py"
+      - "backend/app/garment/garment_config/garment_profiles.py"
+      - "backend/image/test/normalized-two-view-v2/pattern/two-panel-pattern.json"
+      - "backend/image/test/normalized-two-view-v2/normalized-images/**"
+
+permissions:
+  contents: read
+
+jobs:
+  build-annotation-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate normalized armhole annotation page
+        env:
+          PYTHONPATH: backend
+        run: |
+          python3 backend/scripts/create_normalized_armhole_annotation.py
+
+      - name: Upload annotation tool
+        uses: actions/upload-artifact@v4
+        with:
+          name: normalized-armhole-annotation-tool
+          path: backend/image/test/normalized-two-view-v2/four-piece/armhole-annotation-tool.html
+          if-no-files-found: error
+          retention-days: 14
