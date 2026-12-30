@@ -996,14 +996,22 @@ def main():
             abs(residuals["chest_width_m"]) <= 0.01
             and abs(residuals["body_length_m"]) <= 0.01
         )
-        if not core_pass:
+        local_pass = all(
+            abs(residuals[name]) <= 0.01
+            for name in (
+                "shoulder_width_m",
+                "left_sleeve_chord_m",
+                "right_sleeve_chord_m",
+            )
+        )
+        if not core_pass or not local_pass:
             physical_geometry_validation["status"] = "fail"
         physical_geometry_validation["panels"][piece["name"]] = {
             "actual_world_dimensions": actual,
             "target_world_dimensions": targets,
             "relative_residuals": residuals,
             "core_normalization_status": "pass" if core_pass else "fail",
-            "local_constraints_status": "pending_panel_specific_mapping",
+            "local_constraints_status": "pass" if local_pass else "fail",
         }
 
     report = {
