@@ -25,6 +25,8 @@ from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibr
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
+from app.garment.pattern.feature_path_detection import trace_dark_ridge_path
+from app.garment.pattern.reconstruction_types import ObservedFeaturePath
 from app.garment.pattern.mannequin_frame_normalization import build_mannequin_frame_normalization
 
 _REQUIRED = {
@@ -281,6 +283,151 @@ def compare_landmark_sets(expected, detected):
     }
 
 
+def _trace_armhole_feature_paths(final_garment, normalized_paths, synthetic_back, output):
+    feature_paths_by_view = {"front": [], "back": []}
+    diagnostics = {
+        "source": "dark_ridge_dp_on_normalized_second_pass_images",
+        "synthetic_back": bool(synthetic_back),
+        "views": {"front": {}, "back": {}},
+    }
+    candidates_by_side = {}
+    debug_dir = output / "armhole-feature-debug"
+    debug_dir.mkdir(parents=True, exist_ok=True)
+
+    for view in ("front", "back"):
+        if view == "back" and synthetic_back:
+            continue
+        image_bgr = cv2.imread(str(normalized_paths[view]), cv2.IMREAD_COLOR)
+        if image_bgr is None:
+            raise FileNotFoundError(f"Could not read normalized {view} image for armhole tracing.")
+        image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+        panel = final_garment.panels[view]
+        mask = np.asarray(panel.boundary.mask)
+        if mask.shape[:2] != image_rgb.shape[:2]:
+            raise ValueError(
+                f"{view} armhole mask/image mismatch: {mask.shape[:2]} vs {image_rgb.shape[:2]}."
+            )
+        mask = np.where(mask > 0, 255, 0).astype(np.uint8)
+        landmarks = panel.mapped_landmarks
+        overlay = image_rgb.copy()
+
+        for side in ("l", "r"):
+            side_name = "left" if side == "l" else "right"
+            feature_name = f"{view}_{side_name}_armhole"
+            start_record = landmarks.get(f"shoulder_{side}")
+            end_record = landmarks.get(f"armpit_{side}")
+            if start_record is None or end_record is None:
+                raise ValueError(
+                    f"{view} second-pass HRNet is missing shoulder/armpit anchors for {feature_name}."
+                )
+            start = (float(start_record["x"]), float(start_record["y"]))
+            end = (float(end_record["x"]), float(end_record["y"]))
+            candidate = trace_dark_ridge_path(
+                image_rgb,
+                mask,
+                feature_name,
+                start,
+                end,
+                band_px=48,
+                sample_count=160,
+                ridge_offset_px=3.0,
+            )
+            diagnostics["views"][view][feature_name] = {
+                "accepted": bool(candidate.accepted),
+                "confidence": float(candidate.confidence),
+                "mean_ridge_contrast": float(candidate.mean_ridge_contrast),
+                "ridge_continuity": float(candidate.ridge_continuity),
+                "offset_std_px": float(candidate.offset_std_px),
+                "mask_coverage": float(candidate.mask_coverage),
+                "point_count": len(candidate.points),
+                "points": [list(point) for point in candidate.points],
+            }
+            if candidate.points:
+                polyline = np.rint(np.asarray(candidate.points)).astype(np.int32).reshape(-1, 1, 2)
+                cv2.polylines(overlay, [polyline], False, (40, 220, 80), 2)
+            cv2.circle(overlay, tuple(np.rint(start).astype(int)), 5, (255, 80, 30), -1)
+            cv2.circle(overlay, tuple(np.rint(end).astype(int)), 5, (30, 120, 255), -1)
+
+            if not candidate.accepted:
+                cv2.imwrite(
+                    str(debug_dir / f"{view}-armholes-rejected.png"),
+                    cv2.cvtColor(overlay, cv2.COLOR_RGB2BGR),
+                )
+                (output / "armhole-feature-paths.json").write_text(
+                    json.dumps(diagnostics, indent=2) + "\n", encoding="utf-8"
+                )
+                raise RuntimeError(
+                    f"{feature_name} image trace rejected: confidence={candidate.confidence:.3f}, "
+                    f"ridge_contrast={candidate.mean_ridge_contrast:.3f}, "
+                    f"continuity={candidate.ridge_continuity:.3f}, "
+                    f"offset_std={candidate.offset_std_px:.2f}px, "
+                    f"mask_coverage={candidate.mask_coverage:.3f}. "
+                    "No synthetic armhole geometry was substituted."
+                )
+
+            feature_paths_by_view[view].append(
+                ObservedFeaturePath(
+                    name=feature_name,
+                    points=tuple((float(x), float(y)) for x, y in candidate.points),
+                    source="normalized_image_dark_ridge_trace",
+                    confidence=float(candidate.confidence),
+                    assumption=None,
+                )
+            )
+            if view == "front":
+                candidates_by_side[side] = candidate
+
+        cv2.imwrite(
+            str(debug_dir / f"{view}-armholes.png"),
+            cv2.cvtColor(overlay, cv2.COLOR_RGB2BGR),
+        )
+
+    if synthetic_back:
+        back_image = cv2.imread(str(normalized_paths["back"]), cv2.IMREAD_COLOR)
+        if back_image is None:
+            raise FileNotFoundError("Could not read synthetic normalized back for armhole mirroring.")
+        back_width = int(back_image.shape[1])
+        back_overlay = cv2.cvtColor(back_image, cv2.COLOR_BGR2RGB)
+        for side in ("l", "r"):
+            opposite = "r" if side == "l" else "l"
+            side_name = "left" if side == "l" else "right"
+            source_name = "right" if opposite == "r" else "left"
+            candidate = candidates_by_side[opposite]
+            mirrored_points = tuple(
+                (float(back_width - 1 - x), float(y))
+                for x, y in candidate.points
+            )
+            feature_name = f"back_{side_name}_armhole"
+            feature_paths_by_view["back"].append(
+                ObservedFeaturePath(
+                    name=feature_name,
+                    points=mirrored_points,
+                    source="exact_horizontal_flip_of_front_feature_trace",
+                    confidence=float(candidate.confidence),
+                    assumption="synthetic_back_is_exact_horizontal_flip_of_normalized_front",
+                )
+            )
+            diagnostics["views"]["back"][feature_name] = {
+                "accepted": True,
+                "source": "exact_horizontal_flip_of_front_feature_trace",
+                "mirrored_from": f"front_{source_name}_armhole",
+                "confidence": float(candidate.confidence),
+                "point_count": len(mirrored_points),
+                "points": [list(point) for point in mirrored_points],
+            }
+            polyline = np.rint(np.asarray(mirrored_points)).astype(np.int32).reshape(-1, 1, 2)
+            cv2.polylines(back_overlay, [polyline], False, (40, 220, 80), 2)
+        cv2.imwrite(
+            str(debug_dir / "back-armholes.png"),
+            cv2.cvtColor(back_overlay, cv2.COLOR_RGB2BGR),
+        )
+
+    (output / "armhole-feature-paths.json").write_text(
+        json.dumps(diagnostics, indent=2) + "\n", encoding="utf-8"
+    )
+    return feature_paths_by_view, diagnostics
+
+
 def main():
     args = parse_args()
     if args.pixels_per_mm <= 0 or args.padding_px < 0:
@@ -464,7 +611,12 @@ def main():
             }
             for item in summary["landmark_quality"]["back"]["assessments"]
         }
-    final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(final_garment)
+    feature_paths_by_view, armhole_feature_report = _trace_armhole_feature_paths(
+        final_garment, normalized_paths, synthetic_back, output
+    )
+    final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(
+        final_garment, feature_paths_by_view=feature_paths_by_view
+    )
 
     source_types_by_view = {
         view: normalized_input.images[view]["source_type"]
@@ -485,6 +637,7 @@ def main():
         for view in ("front", "back")
     }
     pattern_document["landmark_quality"] = summary["landmark_quality"]
+    pattern_document["armhole_feature_path_validation"] = armhole_feature_report
     pattern_document["normalization_context"] = {
         "normalized_image_units": "1px_per_mm",
         "mannequin_world_units_per_mm": mannequin_frame.world_units_per_mm,
@@ -683,6 +836,7 @@ def main():
                 if synthetic_back else None
             ),
         },
+        "armhole_feature_paths": armhole_feature_report,
         "pattern_build": pattern_build_summary,
         "next_stage": "standalone_3d_garment_assembly_from_four_piece_pattern",
     }
