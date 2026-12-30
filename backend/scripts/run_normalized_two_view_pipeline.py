@@ -244,7 +244,7 @@ def main():
     )
     mannequin_frame_path = output / "mannequin-frame-normalization.json"
     mannequin_frame_path.write_text(
-        json.dumps(mannequin_frame.as_dict(), indent=2) + "\\n",
+        json.dumps(mannequin_frame.as_dict(), indent=2) + "\n",
         encoding="utf-8",
     )
     source_paths = {view: Path(normalized_input.images[view]["path"]).resolve()
