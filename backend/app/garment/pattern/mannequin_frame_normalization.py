@@ -103,8 +103,8 @@ def build_mannequin_frame_normalization(
 ) -> MannequinFrameNormalization:
     """Build per-piece garment constraints in the mannequin's world scale.
 
-    flat_chest_width is the complete flat garment width, so each bodice
-    panel's nominal chest width is half of it. Sleeve length is the supplied
+    flat_chest_width is the full left-to-right width of each flat bodice view.
+    The front and back panels each use that width; it is not halved. Sleeve length is the supplied
     shoulder-to-cuff chord, not an inferred pixel distance. The function
     deliberately does not invent missing sleeve/bodice dimensions.
     """
@@ -130,7 +130,7 @@ def build_mannequin_frame_normalization(
     # Pattern ease, seam allowance and front/back shaping remain separate.
     part_dimensions = (
         ("front_bodice", {
-            "chest_width": measurements["flat_chest_width"] / 2.0,
+            "chest_width": measurements["flat_chest_width"],
             "body_length": measurements["body_length"],
             "shoulder_half_width": measurements["shoulder_width"] / 2.0,
         }),
