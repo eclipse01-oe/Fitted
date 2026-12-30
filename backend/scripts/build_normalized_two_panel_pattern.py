@@ -489,17 +489,16 @@ def main():
         template_b = template_edge_lengths[(b_ref["piece"], b_ref["name"])]
         ratio_a = length_a / max(template_a, 1e-9)
         ratio_b = length_b / max(template_b, 1e-9)
-        template_geometry_valid = 0.50 <= ratio_a <= 1.50 and 0.50 <= ratio_b <= 1.50
         sewing_checks.append({
             "seam": seam["name"],
             "panel_a_length_cm": round(length_a, 4),
             "panel_b_length_cm": round(length_b, 4),
-            "template_panel_a_length_cm": round(template_a, 4),
-            "template_panel_b_length_cm": round(template_b, 4),
-            "template_length_ratios": [round(ratio_a, 4), round(ratio_b, 4)],
+            "profile_template_panel_a_length_cm": round(template_a, 4),
+            "profile_template_panel_b_length_cm": round(template_b, 4),
+            "profile_template_length_ratios": [round(ratio_a, 4), round(ratio_b, 4)],
+            "profile_template_comparison": "informational_only_unmeasured_seam_allowances_and_shape_estimates",
             "relative_difference": round(difference, 6),
-            "template_geometry_valid": template_geometry_valid,
-            "status": "pass" if difference <= args.seam_tolerance and template_geometry_valid else "review",
+            "status": "pass" if difference <= args.seam_tolerance else "review",
         })
 
     document["landmark_sewing_edge_validation"] = {
