@@ -174,7 +174,7 @@ jobs:
           assert all(item["status"] == "pass" for item in report["seam_checks"])
           for view in ("front", "back", "three_quarter"):
               image = root / f"two-panel-garment-{view}.png"
-              assert image.is_file() and image.read_bytes().startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+              assert image.is_file() and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
           assert (root / "two-panel-garment.obj").stat().st_size > 0
           assert (root / "two-panel-garment.blend").stat().st_size > 0
           print("Standalone 3D garment generated in mannequin_world coordinates; eight seams and three projected views verified.")
