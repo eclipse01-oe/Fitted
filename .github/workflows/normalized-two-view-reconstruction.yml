@@ -19,9 +19,9 @@ on:
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
       - "backend/app/garment/pattern/mannequin_frame_normalization.py"
-      - "backend/app/garment/pattern/measurement_image_normalization.py"
+      - "backend/app/garment/pattern/measurement_geometry_constraints.py"
       - "backend/tests/test_mannequin_frame_normalization.py"
-      - "backend/tests/test_measurement_image_normalization.py"
+      - "backend/tests/test_measurement_geometry_constraints.py"
       - "backend/app/garment/pattern/garment_input.py"
   workflow_dispatch:
 
@@ -69,7 +69,7 @@ jobs:
         working-directory: backend
         run: |
           python3 -m unittest tests.test_mannequin_frame_normalization
-          python3 -m unittest tests.test_measurement_image_normalization
+          python3 -m unittest tests.test_measurement_geometry_constraints
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
       - name: Build landmark-defined two-panel pattern
         working-directory: backend

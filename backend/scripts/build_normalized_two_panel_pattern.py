@@ -15,7 +15,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
-from app.garment.pattern.measurement_image_normalization import (
+from app.garment.pattern.measurement_geometry_constraints import (
     build_measurement_warp,
     transform_measurement_point,
 )

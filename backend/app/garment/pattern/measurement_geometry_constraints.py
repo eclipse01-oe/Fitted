@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 from math import hypot, isfinite
-from pathlib import Path
 from typing import Mapping, Sequence
 
-import cv2
 import numpy as np
 
 Point = tuple[float, float]
@@ -35,21 +33,6 @@ def _displacement_scalar(point: Point, warp: Mapping) -> Point:
     weights = _kernel(query, warp["anchor_points"], warp["sigma_px"])[0]
     result = weights @ warp["coefficients"]
     return float(result[0]), float(result[1])
-
-
-def _displacement_arrays(x: np.ndarray, y: np.ndarray, warp: Mapping):
-    dx = np.zeros_like(x, dtype=np.float64)
-    dy = np.zeros_like(y, dtype=np.float64)
-    sigma_sq = warp["sigma_px"] ** 2
-    for (anchor_x, anchor_y), (move_x, move_y) in zip(
-        warp["anchor_points"], warp["coefficients"]
-    ):
-        weight = np.exp(
-            -0.5 * ((x - anchor_x) ** 2 + (y - anchor_y) ** 2) / sigma_sq
-        )
-        dx += weight * move_x
-        dy += weight * move_y
-    return dx, dy
 
 
 def build_measurement_warp(
@@ -251,48 +234,4 @@ def transform_measurement_point(point: Sequence[float], warp: Mapping) -> Point:
     return source[0] + dx, source[1] + dy
 
 
-def warp_image_to_measurements(image_path: str | Path, warp: Mapping) -> dict:
-    """Warp an already chest/body-calibrated image with the shared local field."""
-    path = Path(image_path)
-    image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
-    if image is None:
-        raise ValueError(f"Cannot decode image for measurement normalization: {path}")
-    height, width = image.shape[:2]
-    target_x, target_y = np.meshgrid(
-        np.arange(width, dtype=np.float32),
-        np.arange(height, dtype=np.float32),
-    )
-    source_x = target_x.astype(np.float64)
-    source_y = target_y.astype(np.float64)
-    # Invert the forward deformation with fixed-point iterations.
-    for _ in range(8):
-        dx, dy = _displacement_arrays(source_x, source_y, warp)
-        source_x = target_x - dx
-        source_y = target_y - dy
-    if image.ndim == 2:
-        border = 255
-    elif image.shape[2] == 4:
-        border = (255, 255, 255, 0)
-    else:
-        border = (255, 255, 255)
-    warped = cv2.remap(
-        image, source_x.astype(np.float32), source_y.astype(np.float32),
-        interpolation=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT,
-        borderValue=border,
-    )
-    if not cv2.imwrite(str(path), warped):
-        raise OSError(f"Could not write measurement-normalized image: {path}")
-    return {
-        "normalized_image": str(path),
-        "width_px": width,
-        "height_px": height,
-        **warp["diagnostics"],
-        "warp_iterations": 8,
-    }
-
-
-__all__ = [
-    "build_measurement_warp",
-    "transform_measurement_point",
-    "warp_image_to_measurements",
-]
+__all__ = ["build_measurement_warp", "transform_measurement_point"]

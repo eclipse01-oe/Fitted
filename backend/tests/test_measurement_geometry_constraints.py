@@ -1,11 +1,8 @@
-import tempfile
 import unittest
-from pathlib import Path
 
-import cv2
 import numpy as np
 
-from app.garment.pattern.measurement_image_normalization import (
+from app.garment.pattern.measurement_geometry_constraints import (
     build_measurement_warp,
     transform_measurement_point,
     warp_image_to_measurements,
@@ -72,25 +69,6 @@ class MeasurementImageNormalizationTests(unittest.TestCase):
                 pixels_per_mm=1.0,
             )
 
-    def test_identity_warp_preserves_image_pixels(self):
-        exact = dict(self.landmarks)
-        exact["shoulder_l"] = (260.0, 100.0)
-        exact["shoulder_r"] = (740.0, 100.0)
-        exact["cuff_l"] = (108.0, 256.0)
-        exact["cuff_l_inner"] = (148.0, 296.0)
-        exact["cuff_r"] = (852.0, 256.0)
-        exact["cuff_r_inner"] = (892.0, 296.0)
-        # The chord is 220 mm for both sleeves.
-        warp = build_measurement_warp(
-            exact, shoulder_width_mm=480.0, sleeve_length_mm=220.0
-        )
-        image = np.full((1000, 1000, 3), 127, dtype=np.uint8)
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "identity.png"
-            self.assertTrue(cv2.imwrite(str(path), image))
-            warp_image_to_measurements(path, warp)
-            result = cv2.imread(str(path), cv2.IMREAD_COLOR)
-        self.assertTrue(np.array_equal(result, image))
 
 
 if __name__ == "__main__":
