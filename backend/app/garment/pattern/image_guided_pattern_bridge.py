@@ -303,6 +303,7 @@ class ImageGuidedPatternBridge:
         *,
         measurements_mm: dict[str, Any] | None = None,
         source_types_by_view: dict[str, str] | None = None,
+        coordinate_calibration: CoordinateCalibrationReport | None = None,
     ) -> dict[str, Any]:
         """Build a physical-scale document and report every sewing-edge pair.
 
@@ -332,23 +333,26 @@ class ImageGuidedPatternBridge:
                     + ", ".join(sorted(unsupported))
                 )
 
-        calibration = self.calibrator.calibrate(reconstruction, references)
+        calibration = coordinate_calibration or self.calibrator.calibrate(
+            reconstruction, references
+        )
         if not calibration.has_transform:
             problems = []
             for view_name in ("front", "back"):
                 estimate = calibration.views[view_name]
                 if not estimate.has_transform:
-                    details = "; ".join(estimate.issues) or "insufficient references"
+                    details = "; ".join(estimate.issues) or "missing transform"
                     problems.append(f"{view_name}: {details}")
             raise ValueError(
                 "Image-derived pattern export requires usable horizontal/vertical "
-                "affine transforms for both views. " + " ".join(problems)
+                "transforms for both views. " + " ".join(problems)
             )
 
-        self._validate_reference_direction_diversity(
-            reconstruction,
-            references,
-        )
+        if coordinate_calibration is None:
+            self._validate_reference_direction_diversity(
+                reconstruction,
+                references,
+            )
 
         geometries = self.panel_reconstructor.reconstruct(
             reconstruction,
@@ -1128,14 +1132,33 @@ class ImageGuidedPatternBridge:
             "coordinate_system": {
                 "x": "panel_local_transverse",
                 "y": "panel_local_longitudinal",
-                "source": "calibrated_image_geometry",
+                "source": (
+                    "measurement_normalized_image_geometry"
+                    if all(
+                        estimate.status == "measurement_normalized"
+                        for estimate in calibration.views.values()
+                    )
+                    else "calibrated_image_geometry"
+                ),
             },
             "physical_scale": {
                 "status": (
-                    "calibrated" if calibration.is_calibrated
+                    "measurement_normalized"
+                    if all(
+                        estimate.status == "measurement_normalized"
+                        for estimate in calibration.views.values()
+                    )
+                    else "calibrated" if calibration.is_calibrated
                     else "affine_estimated"
                 ),
-                "calibration_method": "two_axis_affine",
+                "calibration_method": (
+                    "finished_measurement_and_mannequin_frame_identity"
+                    if all(
+                        estimate.status == "measurement_normalized"
+                        for estimate in calibration.views.values()
+                    )
+                    else "two_axis_affine"
+                ),
                 "independently_validated": calibration.is_calibrated,
                 "front_pixels_per_mm": calibration.views["front"].pixels_per_mm,
                 "back_pixels_per_mm": calibration.views["back"].pixels_per_mm,
@@ -1160,11 +1183,21 @@ class ImageGuidedPatternBridge:
                     "vertical": calibration.views["back"].vertical_reference_count,
                 },
                 "note": (
-                    "A two-axis affine transform maps horizontal and vertical "
-                    "references into millimetres. With one reference per axis "
-                    "this is an affine estimate, not an independently validated "
-                    "physical scale. At least two consistent measurements per "
-                    "axis are required for validation."
+                    "The normalized images already use 1px per millimetre, fixed "
+                    "from finished-garment measurements and mannequin height before "
+                    "second-pass landmark detection. Pattern geometry uses an identity "
+                    "pixel-to-mm transform; HRNet landmarks define shape, not global scale."
+                    if all(
+                        estimate.status == "measurement_normalized"
+                        for estimate in calibration.views.values()
+                    )
+                    else (
+                        "A two-axis affine transform maps horizontal and vertical "
+                        "references into millimetres. With one reference per axis "
+                        "this is an affine estimate, not an independently validated "
+                        "physical scale. At least two consistent measurements per "
+                        "axis are required for validation."
+                    )
                 ),
             },
             "pieces": piece_documents,
