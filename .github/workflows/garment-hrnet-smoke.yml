@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install GarmentIQ and image dependencies
-        run: python -m pip install --upgrade pip garmentiq==0.0.4.11 opencv-python-headless pillow
+        run: python3 -m pip install --upgrade pip garmentiq==0.0.4.11 opencv-python-headless pillow
       - name: Download GarmentIQ HRNet checkpoint
         run: |
           mkdir -p app/models/garmentiq
