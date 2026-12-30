@@ -521,7 +521,7 @@ def main():
             details["landmark_sequence"] = list(names)
             details["warnings"] = [
                 f"Anchor {item['landmark']} projects {item['distance_px']:.1f}px from the mask contour."
-                for item in details["anchor_projections"]
+                for item in details.get("anchor_projections", [])
                 if item["distance_px"] > 25.0
             ]
             piece_trace[edge["name"]] = details
