@@ -161,8 +161,12 @@ jobs:
           assert pattern["physical_scale"]["status"] == "measurement_normalized"
           assert pattern["physical_scale"]["calibration_method"] == "finished_measurement_and_mannequin_frame_identity"
           assert pattern["physical_scale"]["independently_validated"] is False
-          assert abs(pattern["physical_scale"]["front_pixels_per_mm"] - 1.0) < 0.02
-          assert abs(pattern["physical_scale"]["back_pixels_per_mm"] - 1.0) < 0.02
+          assert pattern["physical_scale"]["front_reference_count"] == 0
+          assert pattern["physical_scale"]["back_reference_count"] == 0
+          assert pattern["physical_scale"]["front_pixel_to_mm_matrix"] == [[1.0, 0.0], [0.0, 1.0]]
+          assert pattern["physical_scale"]["back_pixel_to_mm_matrix"] == [[1.0, 0.0], [0.0, 1.0]]
+          assert pattern["physical_scale"]["front_pixels_per_mm"] == 1.0
+          assert pattern["physical_scale"]["back_pixels_per_mm"] == 1.0
           assert pattern["sewing_validation"]["all_seams_compatible"] is True, json.dumps(pattern["sewing_validation"], indent=2)
           assert len(pattern["seams"]) == len(pattern["sewing_validation"]["checks"])
           assert pattern["measurement_validation"]["status"] in {"passed", "review_required"}
