@@ -7,7 +7,6 @@ import numpy as np
 
 from .boundary_tracing import (
     normalized_pixel_to_pattern_cm,
-    select_nearest_contour_landmark,
     trace_contour_path,
 )
 
@@ -36,18 +35,6 @@ class NormalizedBoundaryTracingTests(unittest.TestCase):
         self.assertAlmostEqual(point[0], 10.0)
         self.assertAlmostEqual(point[1], 33.0)
 
-    def test_selects_nearest_named_underarm_junction(self):
-        mask = np.zeros((100, 100), dtype=np.uint8)
-        cv2.rectangle(mask, (10, 10), (90, 90), 255, thickness=-1)
-        selected, distances = select_nearest_contour_landmark(
-            mask,
-            {"side_seam_l_upper": (50, 50), "sleeve_l_inner_edge": (12, 50)},
-            ("side_seam_l_upper", "sleeve_l_inner_edge"),
-            maximum_distance_px=30.0,
-        )
-        self.assertEqual(selected, "sleeve_l_inner_edge")
-        self.assertLess(distances[selected], distances["side_seam_l_upper"])
-
     def test_back_view_horizontal_axis_is_flipped_into_shared_frame(self):
         point = normalized_pixel_to_pattern_cm(
             (400, 200),
@@ -58,6 +45,19 @@ class NormalizedBoundaryTracingTests(unittest.TestCase):
         )
         self.assertAlmostEqual(point[0], 10.0)
         self.assertAlmostEqual(point[1], 3.0)
+
+    def test_internal_start_prefers_contour_direction_toward_next_landmark(self):
+        mask = np.zeros((100, 100), dtype=np.uint8)
+        cv2.rectangle(mask, (10, 10), (90, 90), 255, thickness=-1)
+        points, report = trace_contour_path(
+            mask,
+            [(12, 50), (50, 10), (88, 50)],
+            ["underarm_internal_anchor", "sleeve_edge", "cuff_edge"],
+            internal_at_start=True,
+        )
+        self.assertGreaterEqual(len(points), 2)
+        self.assertTrue(report["internal_at_start"])
+        self.assertGreater(report["initial_direction_alignment"], 0.0)
 
     def test_internal_anchor_is_projected_to_segmentation_boundary(self):
         mask = np.zeros((100, 100), dtype=np.uint8)
