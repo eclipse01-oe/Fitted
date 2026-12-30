@@ -517,6 +517,7 @@ def main():
     mesh.update()
     garment = bpy.data.objects.new("FITTED_TwoPanel_Garment", mesh)
     bpy.context.scene.collection.objects.link(garment)
+    bpy.context.view_layer.update()
 
     material = bpy.data.materials.new("FITTED_Matte_Cotton")
     material.diffuse_color = (0.12, 0.32, 0.52, 1.0)
@@ -550,6 +551,7 @@ def main():
     scene.view_settings.look = "Medium High Contrast"
     scene.camera = bpy.data.objects.new("FITTED_Studio_Camera", bpy.data.cameras.new("FITTED_Studio_Camera"))
     scene.collection.objects.link(scene.camera)
+    bpy.context.view_layer.update()
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = 1.35
     target = Vector((0.0, 0.0, mapping_info["body_height_m"] * 0.52))
@@ -573,6 +575,7 @@ def main():
         obj = bpy.data.objects.new(name, data)
         scene.collection.objects.link(obj)
         aim_object(obj, location, target)
+        bpy.context.view_layer.update()
     area_light("Key_Light", (1.5, -2.0, 2.2), 450, 1.8)
     area_light("Fill_Light", (-1.8, -1.0, 1.2), 260, 1.5)
     area_light("Rim_Light", (0.0, 1.8, 1.8), 500, 1.4)
@@ -614,6 +617,7 @@ def main():
     marker_mesh.update()
     debug_cube = bpy.data.objects.new("FITTED_Debug_Camera_Marker", marker_mesh)
     scene.collection.objects.link(debug_cube)
+    bpy.context.view_layer.update()
     debug_cube.data.materials.append(debug_mat)
     debug_cube.hide_render = False
     debug_cube.hide_viewport = False
@@ -642,6 +646,7 @@ def main():
             "cube_collections": [collection.name for collection in debug_cube.users_collection],
             "cube_hide_render": bool(debug_cube.hide_render),
             "camera_in_view_layer": scene.camera.name in bpy.context.view_layer.objects,
+            "garment_in_view_layer": garment.name in bpy.context.view_layer.objects,
             "cube_in_view_layer": debug_cube.name in bpy.context.view_layer.objects,
         },
     )
