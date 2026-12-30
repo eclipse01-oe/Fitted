@@ -235,16 +235,20 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             _midpoint("cuff_r", "cuff_r_inner"),
             required=True, weight=1.5,
         ),
-        # The supplied body-length start is high_point_shoulder_center. That
-        # semantic point is not currently in the short-sleeve-shirt profile.
-        # Do not substitute the neckline centre or an arbitrary shoulder point.
+        # Body length is measured from the outer neckline landmark to the
+        # centre of the detected bottom-hem silhouette. The preprocessor keeps
+        # hem_center's landmark X coordinate and replaces its Y coordinate with
+        # the CV2-derived bottom edge at that column.
         MeasurementLandmarkMapping(
-            "body_length", "finished_garment", None, "unsupported",
-            reason=(
-                "The current profile has no verified high_point_shoulder_center "
-                "landmark. Add/verify that semantic landmark before using this "
-                "measurement as a normalization constraint."
-            ),
+            "body_length", "finished_garment", "front", "mapped",
+            "straight_line", _point("collar_center_outer"), _point("hem_center"),
+            required=True, weight=2.5, tolerance_mm=4.0,
+        ),
+        MeasurementLandmarkMapping(
+            "body_length", "finished_garment", "back", "mapped",
+            "straight_line", _point("collar_center_outer"), _point("hem_center"),
+            required=False, weight=2.5, tolerance_mm=4.0,
+            reason="Apply independently when a real back image is supplied.",
         ),
         # Circumference is not a second independent flat-image width constraint.
         MeasurementLandmarkMapping(
