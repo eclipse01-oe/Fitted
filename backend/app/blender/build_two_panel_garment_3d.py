@@ -679,6 +679,7 @@ def main():
     scene.world.color = (0.055, 0.055, 0.055)
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = -0.5
     scene.camera = bpy.data.objects.new("FITTED_Studio_Camera", bpy.data.cameras.new("FITTED_Studio_Camera"))
     render_collection.objects.link(scene.camera)
     bpy.context.view_layer.update()
@@ -706,9 +707,9 @@ def main():
         render_collection.objects.link(obj)
         aim_object(obj, location, target)
         bpy.context.view_layer.update()
-    area_light("Key_Light", (1.5, -2.0, 2.2), 450, 1.8)
-    area_light("Fill_Light", (-1.8, -1.0, 1.2), 260, 1.5)
-    area_light("Rim_Light", (0.0, 1.8, 1.8), 500, 1.4)
+    area_light("Key_Light", (1.5, -2.0, 2.2), 160, 1.8)
+    area_light("Fill_Light", (-1.8, -1.0, 1.2), 80, 1.5)
+    area_light("Rim_Light", (0.0, 1.8, 1.8), 160, 1.4)
 
     # Ground plane is only a studio shadow catcher, not a body/mannequin.
     ground_vertices = (
