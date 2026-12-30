@@ -118,7 +118,7 @@ class PreprocessGarmentImage:
         front_original = self._detect_original(front_rgb, "front", profile_name)
         front_rgba, front_crop = self._segment_and_crop(front_rgb)
         front_points = self._crop_landmarks(front_original, front_crop)
-        front_points = self._anchor_hem_to_silhouette(
+        front_points = self._anchor_body_length_hem(
             front_rgba, front_points, view="front"
         )
 
@@ -133,7 +133,7 @@ class PreprocessGarmentImage:
             back_original = self._detect_original(back_rgb, "back", profile_name)
             back_rgba, back_crop = self._segment_and_crop(back_rgb)
             back_points = self._crop_landmarks(back_original, back_crop)
-            back_points = self._anchor_hem_to_silhouette(
+            back_points = self._anchor_body_length_hem(
                 back_rgba, back_points, view="back"
             )
 
@@ -236,15 +236,14 @@ class PreprocessGarmentImage:
             raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
 
     @staticmethod
-    def _anchor_hem_to_silhouette(rgba, landmarks, *, view):
-        """Use the detected hem-centre X and CV2 mask bottom edge for body length.
+    def _anchor_body_length_hem(rgba, landmarks, *, view):
+        """Project the named outer-neckline point to the CV2 bottom-hem boundary.
 
-        The neckline remains a semantic detector landmark. For the hem, the
-        detector supplies the approximate centre X while the segmented alpha
-        mask supplies the actual garment boundary Y. This avoids requiring a
-        separate high-point-shoulder landmark or trusting a noisy hem keypoint.
+        GarmentIQ's short-sleeve-top class names the outer neckline point but
+        does not name the hem. The detector's neckline X coordinate is retained;
+        CV2 supplies the bottommost garment-mask Y at that same column.
         """
-        required = ("collar_center_outer", "hem_center")
+        required = ("collar_l",)
         missing = [name for name in required if name not in landmarks]
         if missing:
             if view == "back":
@@ -258,8 +257,8 @@ class PreprocessGarmentImage:
 
         alpha = rgba[:, :, 3]
         height, width = alpha.shape
-        hem_x = float(landmarks["hem_center"][0])
-        neckline_y = float(landmarks["collar_center_outer"][1])
+        hem_x = float(landmarks["collar_l"][0])
+        neckline_y = float(landmarks["collar_l"][1])
         if not (0 <= hem_x < width):
             raise GarmentInputError(
                 f"{view} hem-centre landmark lies outside the segmented crop."
@@ -292,9 +291,8 @@ class PreprocessGarmentImage:
             )
 
         anchored = dict(landmarks)
-        # Preserve the detector's horizontal hem-centre position and replace
-        # only its vertical coordinate with the segmented silhouette boundary.
-        anchored["hem_center"] = (float(boundary_column), float(boundary_y))
+        # This is a derived measurement anchor, not a fabricated HRNet point.
+        anchored["body_length_hem"] = (float(boundary_column), float(boundary_y))
         return anchored
 
     @staticmethod
