@@ -31,7 +31,6 @@ class GarmentIQLandmarkDetector:
         device: str = "cpu",
         scale_std: float = 200.0,
         resize_dim: tuple[int, int] = (288, 384),
-        minimum_confidence: float = 0.0,
     ) -> None:
         default_path = Path(__file__).resolve().parents[2] / "models" / "garmentiq" / "hrnet.pth"
         self.model_path = Path(
@@ -40,13 +39,10 @@ class GarmentIQLandmarkDetector:
         self.device = device
         self.scale_std = float(scale_std)
         self.resize_dim = tuple(int(value) for value in resize_dim)
-        self.minimum_confidence = float(minimum_confidence)
         if self.scale_std <= 0 or not np.isfinite(self.scale_std):
             raise ValueError("scale_std must be positive and finite.")
         if len(self.resize_dim) != 2 or min(self.resize_dim) <= 0:
             raise ValueError("resize_dim must contain two positive dimensions.")
-        if not 0.0 <= self.minimum_confidence <= 1.0:
-            raise ValueError("minimum_confidence must be between 0 and 1.")
         self._model = None
         self._class_dict = None
         self._detect = None
@@ -71,7 +67,9 @@ class GarmentIQLandmarkDetector:
             )
         mappings = tuple(
             item for item in profile.landmark_mappings
-            if item.view == view and item.fitted_name is not None
+            if item.view == view
+            and item.fitted_name is not None
+            and item.garmentiq_name is not None
         )
         if not mappings:
             raise ValueError(
@@ -93,12 +91,18 @@ class GarmentIQLandmarkDetector:
                 device=self.device,
             )
 
-        return self._map_coordinates(
+        landmarks = self._map_coordinates(
             coordinates,
             mappings,
             image_shape=image.shape[:2],
-            confidences=confidences,
-            minimum_confidence=self.minimum_confidence,
+        )
+        points = np.asarray(coordinates)
+        if points.ndim == 3 and points.shape[0] == 1:
+            points = points[0]
+        self.last_confidences = self._map_confidences(
+            confidences, mappings, len(points)
+        )
+        return landmarks
         )
 
     def _load_model(self) -> None:
@@ -132,8 +136,6 @@ class GarmentIQLandmarkDetector:
         mappings,
         *,
         image_shape: tuple[int, int],
-        confidences=None,
-        minimum_confidence: float = 0.0,
     ) -> dict[str, tuple[float, float]]:
         """Convert GarmentIQ's one-based keypoint IDs to FITTED landmarks."""
         points = np.asarray(coordinates, dtype=np.float64)
@@ -148,15 +150,6 @@ class GarmentIQLandmarkDetector:
                 f"Unexpected GarmentIQ coordinate shape: {points.shape}."
             )
 
-        confidence_values = None
-        if confidences is not None:
-            confidence_values = np.asarray(confidences, dtype=np.float64)
-            if confidence_values.ndim == 3 and confidence_values.shape[0] == 1:
-                confidence_values = confidence_values[0]
-            confidence_values = confidence_values.reshape(-1)
-            if confidence_values.size < points.shape[0]:
-                raise ValueError("HRNet confidence output is shorter than its coordinates.")
-
         height, width = image_shape
         result: dict[str, tuple[float, float]] = {}
         for mapping in mappings:
@@ -169,10 +162,6 @@ class GarmentIQLandmarkDetector:
             x, y = points[index]
             if not np.isfinite(x) or not np.isfinite(y):
                 continue
-            if confidence_values is not None:
-                confidence = float(confidence_values[index])
-                if not np.isfinite(confidence) or confidence < minimum_confidence:
-                    continue
             if not (0 <= x < width and 0 <= y < height):
                 continue
             name = str(mapping.fitted_name)
@@ -183,3 +172,20 @@ class GarmentIQLandmarkDetector:
         if not result:
             raise ValueError("HRNet did not return any usable mapped garment landmarks.")
         return result
+
+    @staticmethod
+    def _map_confidences(confidences, mappings, coordinate_count):
+        """Retain raw GarmentIQ maxvals without treating them as probabilities."""
+        if confidences is None:
+            return {}
+        values = np.asarray(confidences, dtype=np.float64)
+        if values.ndim == 3 and values.shape[0] == 1:
+            values = values[0]
+        values = values.reshape(-1)
+        if values.size < coordinate_count:
+            raise ValueError("HRNet confidence output is shorter than its coordinates.")
+        return {
+            str(mapping.fitted_name): float(values[int(mapping.landmark_id) - 1])
+            for mapping in mappings
+            if 0 <= int(mapping.landmark_id) - 1 < coordinate_count
+        }
