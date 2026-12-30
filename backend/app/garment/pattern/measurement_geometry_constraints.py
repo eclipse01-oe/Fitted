@@ -225,7 +225,7 @@ def build_measurement_warp(
 
 
 def transform_measurement_point(point: Sequence[float], warp: Mapping) -> Point:
-    """Map a point through the same smooth measurement warp as the image."""
+    """Map a normalized-view point through the final pattern geometry constraint field."""
     source = _point(point, "point")
     for anchor, target in warp["exact_targets"]:
         if _distance(source, anchor) <= 1e-6:

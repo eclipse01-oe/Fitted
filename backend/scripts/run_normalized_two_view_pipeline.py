@@ -549,7 +549,7 @@ def main():
         "bootstrap": {
             "purpose": "calibration_only",
             "landmarks_used_for_pattern_or_sewing": False,
-            "landmarks_used_for_measurement_constrained_warp_only": False,
+            "bootstrap_landmarks_used_for_global_calibration_only": True,
             "local_measurement_constraints_applied_after_final_detection": True,
             "calibration_by_view": normalization,
             "unused_synthetic_back_bootstrap_calibration": (
