@@ -5,6 +5,7 @@ on:
   push:
     branches: [dev]
     paths:
+      - ".github/workflows/normalized-armhole-annotation-tool.yml"
       - "backend/scripts/create_normalized_armhole_annotation.py"
       - "backend/app/garment/garment_config/garment_profiles.py"
       - "backend/image/test/normalized-two-view-v2/pattern/two-panel-pattern.json"
