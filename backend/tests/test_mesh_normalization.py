@@ -1,0 +1,59 @@
+from types import SimpleNamespace
+
+import numpy as np
+
+from app.garment.utils.mesh_normalization import normalize_garment_mesh
+
+
+def _constraint(name, start, end, target):
+    source = float(np.linalg.norm(np.subtract(end, start)))
+    return SimpleNamespace(
+        constraint_id=name,
+        path=(start, end),
+        source_pixels=source,
+        target_pixels=target,
+        weight=1.0,
+        tolerance_mm=0.5,
+    )
+
+
+def test_uniform_measurement_scale_warps_rgba_and_landmarks_without_xy_resize():
+    image = np.zeros((100, 120, 4), dtype=np.uint8)
+    image[20:80, 20:100, :3] = (120, 180, 210)
+    image[20:80, 20:100, 3] = 255
+    landmarks = {
+        "left": (20.0, 50.0),
+        "right": (99.0, 50.0),
+        "top": (60.0, 20.0),
+        "bottom": (60.0, 79.0),
+    }
+    constraints = [
+        _constraint("width", landmarks["left"], landmarks["right"], 118.5),
+        _constraint("height", landmarks["top"], landmarks["bottom"], 88.5),
+    ]
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks=landmarks,
+        constraints=constraints,
+        target_pixels_per_mm=1.0,
+    )
+
+    assert result.image_rgba.ndim == 3 and result.image_rgba.shape[2] == 4
+    assert result.image_rgba[:, :, 3].max() == 255
+    assert result.image_rgba[:, :, 3].sum() > 0
+    assert set(result.landmarks) == set(landmarks)
+    assert len(result.triangles) > 0
+    assert all(abs(item.error_mm) < 0.1 for item in result.residuals)
+    assert np.isfinite(result.target_vertices).all()
+
+
+def test_solver_rejects_empty_constraints():
+    image = np.zeros((40, 40, 4), dtype=np.uint8)
+    image[5:35, 5:35, 3] = 255
+    try:
+        normalize_garment_mesh(image, landmarks={}, constraints=[])
+    except ValueError as exc:
+        assert "At least one measurement" in str(exc)
+    else:
+        raise AssertionError("Expected missing constraints to be rejected.")
