@@ -13,6 +13,8 @@ on:
       - "backend/image/shirt.jpeg"
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
+      - "backend/app/garment/pattern/mannequin_frame_normalization.py"
+      - "backend/tests/test_mannequin_frame_normalization.py"
       - "backend/app/garment/pattern/garment_input.py"
   workflow_dispatch:
 
@@ -56,7 +58,12 @@ jobs:
             --input references/my-shirt-input.json \
             --model /tmp/fitted-model/hrnet.pth \
             --output-dir image/test/normalized-two-view-v2
-      - name: Test contour tracing and build landmark-defined two-panel pattern
+      - name: Test measurement-to-mannequin normalization and contour tracing
+        working-directory: backend
+        run: |
+          python3 -m unittest tests.test_mannequin_frame_normalization
+          python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
+      - name: Build landmark-defined two-panel pattern
         working-directory: backend
         run: |
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
@@ -76,6 +83,17 @@ jobs:
           summary = json.loads((root / "normalized-landmark-summary.json").read_text())
           assert report["bootstrap"]["landmarks_used_for_pattern_or_sewing"] is False
           assert report["canonical_frame"]["pixels_per_mm"] == 1.0
+          frame_path = root / "mannequin-frame-normalization.json"
+          assert frame_path.is_file() and frame_path.stat().st_size > 0
+          frame = json.loads(frame_path.read_text())
+          assert frame["coordinate_frame"] == "mannequin_world"
+          assert abs(frame["units"]["world_units_per_mm"] - 0.001) < 1e-12
+          parts = {item["part"]: item for item in frame["parts"]}
+          assert set(parts) == {"front_bodice", "back_bodice", "left_sleeve", "right_sleeve"}
+          assert abs(parts["front_bodice"]["dimensions_mannequin"]["chest_width"] - 0.59) < 1e-9
+          assert abs(parts["back_bodice"]["dimensions_mannequin"]["chest_width"] - 0.59) < 1e-9
+          assert abs(parts["front_bodice"]["dimensions_mannequin"]["body_length"] - 0.72) < 1e-9
+          assert abs(parts["left_sleeve"]["dimensions_mannequin"]["shoulder_to_cuff_chord"] - 0.22) < 1e-9
           assert set(report["normalized_images"]) == {"front", "back"}
           assert set(report["final_detection"]["views"]) == {"front", "back"}
           for view in ("front", "back"):
