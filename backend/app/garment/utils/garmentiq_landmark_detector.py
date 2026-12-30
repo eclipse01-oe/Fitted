@@ -46,6 +46,7 @@ class GarmentIQLandmarkDetector:
         self._model = None
         self._class_dict = None
         self._detect = None
+        self.last_confidences: dict[str, float] = {}
 
     def __call__(
         self,
@@ -103,7 +104,6 @@ class GarmentIQLandmarkDetector:
             confidences, mappings, len(points)
         )
         return landmarks
-        )
 
     def _load_model(self) -> None:
         if self._model is not None:
