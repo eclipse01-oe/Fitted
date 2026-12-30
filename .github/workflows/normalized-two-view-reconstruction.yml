@@ -154,6 +154,13 @@ jobs:
           assert sewing["status"] == "pass", json.dumps(sewing["checks"], indent=2)
           assert len(sewing["checks"]) == 8
           assert all(item["status"] == "pass" for item in sewing["checks"])
+          assert trace["underarm_junction_policy"].startswith("use named armpit landmark")
+          for panel_name in ("front_panel", "back_panel"):
+              panel_trace = trace[panel_name]["edges"]
+              for edge_name in ("left_sleeve_underarm", "right_sleeve_underarm"):
+                  sequence = panel_trace[edge_name]["landmark_sequence"]
+                  assert any(name.startswith("armpit_") for name in sequence), (panel_name, edge_name, sequence)
+                  assert any(name.endswith("cuff_l_inner") or name.endswith("cuff_r_inner") for name in sequence), (panel_name, edge_name, sequence)
           assert sewing["edge_length_adjustments"] == []
           assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
           for piece in pattern["pieces"]:
