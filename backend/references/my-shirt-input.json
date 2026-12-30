@@ -16,7 +16,7 @@
     },
     "back": {
       "garment_face": "back",
-      "path": "generated:horizontal_flip_of_normalized_front_cutout",
+      "path": "generated:plain_short_sleeve_crew_neck_v1",
       "source_type": "synthetic_estimated",
       "capture": {},
       "provenance": {
