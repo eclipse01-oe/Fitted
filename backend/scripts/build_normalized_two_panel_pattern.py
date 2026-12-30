@@ -474,6 +474,7 @@ def main():
                     traced = traced + [tuple(image_points[-1])]
                     internal_name = names[-1]
                 details.update({
+                    "landmark_sequence": list(names),
                     "method": "semantic_armpit_anchor_plus_outer_contour_trace",
                     "internal_anchor": internal_name,
                     "projected_to_outer_silhouette": False,
