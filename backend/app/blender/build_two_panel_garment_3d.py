@@ -486,7 +486,12 @@ def main():
             key = (name, edge["name"])
             count = sample_counts.get(key, max(3, int(math.ceil(edge_length(edge)/args.sample_spacing_cm))+1))
             samples = edge_points(edge, count)
-            edge_indices[edge["name"]] = [lookup[(round(p[0],7), round(p[1],7))] for p in samples[:-1]]
+            # Include both seam endpoints. The final endpoint is already
+            # present as the next perimeter edge's first vertex.
+            edge_indices[edge["name"]] = [
+                lookup[(round(p[0], 7), round(p[1], 7))]
+                for p in samples
+            ]
         polygon = [Vector((p[0], p[1], 0.0)) for p in boundary_xy]
         triangles = tessellate_polygon([polygon])
         if not triangles:
