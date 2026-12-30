@@ -21,6 +21,7 @@ on:
       - "backend/app/garment/pattern/mannequin_frame_normalization.py"
       - "backend/tests/test_mannequin_frame_normalization.py"
       - "backend/app/garment/pattern/garment_input.py"
+      - "backend/app/garment/pattern/test_garment_input.py"
   workflow_dispatch:
 
 permissions:
@@ -67,6 +68,7 @@ jobs:
         working-directory: backend
         run: |
           python3 -m unittest tests.test_mannequin_frame_normalization
+          python3 -m unittest app.garment.pattern.test_garment_input
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
       - name: Build landmark-defined two-panel pattern
         working-directory: backend
