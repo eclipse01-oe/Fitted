@@ -132,7 +132,17 @@ def make_mapper(profile, pattern_document):
     through the interior; no height-band switching or landmark-IDW field is used.
     """
     finished = profile["finished_garment_measurements"]
-    scale = 0.01
+    frame = pattern_document.get("mannequin_frame")
+    contract = pattern_document.get("coordinate_contract", {})
+    if not isinstance(frame, dict) or frame.get("coordinate_frame") != "mannequin_world":
+        raise ValueError("Pattern is missing its authoritative mannequin_world frame.")
+    world_units_per_mm = float(frame["units"]["world_units_per_mm"])
+    if not math.isfinite(world_units_per_mm) or world_units_per_mm <= 0:
+        raise ValueError("Pattern contains an invalid mannequin world scale.")
+    scale = world_units_per_mm * 10.0
+    declared_scale = float(contract.get("world_units_per_cm", -1.0))
+    if abs(declared_scale - scale) > 1e-10:
+        raise ValueError("Pattern coordinate contract disagrees with mannequin frame scale.")
     front_length = float(finished["front_body_length"])
     back_length = float(finished["back_body_length"])
     body_height = max(front_length, back_length) * scale
@@ -313,8 +323,12 @@ def make_mapper(profile, pattern_document):
         return (x * scale, sign * depth, body_height - y * scale)
 
     return map_point, {
-        "body_height_m": body_height,
-        "body_depth_m": body_depth,
+        "body_height_world": body_height,
+        "world_units_per_mm": world_units_per_mm,
+        "world_units_per_cm": scale,
+        "coordinate_frame": "mannequin_world",
+        "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
+        "body_depth_world": body_depth,
         "upper_sleeve_radius_m": upper_radius,
         "cuff_radius_m": cuff_radius,
         "mapping": "landmark-bounded torso and sleeve cross-section depth fields",
@@ -696,7 +710,7 @@ def main():
     bpy.context.view_layer.update()
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = 1.35
-    target = Vector((0.0, 0.0, mapping_info["body_height_m"] * 0.52))
+    target = Vector((0.0, 0.0, mapping_info["body_height_world"] * 0.52))
 
     def aim_object(obj, location, look_at):
         obj.location = location
@@ -748,7 +762,7 @@ def main():
     if debug_bsdf:
         debug_bsdf.inputs["Base Color"].default_value = (1.0, 0.02, 0.02, 1.0)
         debug_bsdf.inputs["Roughness"].default_value = 0.6
-    marker_center = (0.42, -0.35, mapping_info["body_height_m"] * 0.52)
+    marker_center = (0.42, -0.35, mapping_info["body_height_world"] * 0.52)
     marker_size = 0.12
     marker_vertices = [
         (marker_center[0] + dx * marker_size * 0.5,
