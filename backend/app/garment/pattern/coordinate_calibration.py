@@ -21,7 +21,7 @@ from .reconstruction_types import GarmentReconstruction
 LengthUnit = Literal["mm", "cm", "m", "in"]
 PhysicalAxis = Literal["horizontal", "vertical"]
 CalibrationStatus = Literal[
-    "uncalibrated", "provisional", "affine_estimated", "calibrated"
+    "uncalibrated", "provisional", "affine_estimated", "calibrated", "measurement_normalized"
 ]
 Matrix2x2 = tuple[tuple[float, float], tuple[float, float]]
 
