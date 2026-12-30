@@ -75,10 +75,14 @@
     "body_depth_m": 0.13521803965087428,
     "upper_sleeve_radius_m": 0.07321127382227186,
     "cuff_radius_m": 0.06047887837492023,
-    "mapping": "semantic GarmentIQ landmark anchors with inverse-distance depth interpolation",
+    "mapping": "landmark-bounded torso and sleeve cross-section depth fields",
     "landmark_anchor_counts": {
       "front": 25,
       "back": 25
+    },
+    "sleeve_region_counts": {
+      "front": 2,
+      "back": 2
     },
     "height_based_region_switching": false
   },
