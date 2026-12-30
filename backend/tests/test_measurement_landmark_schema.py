@@ -12,7 +12,7 @@ def test_short_sleeve_shirt_measurement_schema_matches_profile_landmarks():
     assert errors == ()
 
 
-def test_schema_maps_flat_chest_shoulder_and_both_sleeves():
+def test_schema_maps_flat_chest_shoulder_and_one_named_sleeve():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
 
     chest = schema.for_measurement("flat_chest_width", group="finished_garment")
@@ -21,20 +21,19 @@ def test_schema_maps_flat_chest_shoulder_and_both_sleeves():
 
     assert {mapping.view for mapping in chest} == {"front", "back"}
     assert {mapping.view for mapping in shoulders} == {"front", "back"}
-    assert len(sleeves) == 2
-    assert {mapping.start.landmarks[0] for mapping in sleeves} == {
-        "shoulder_l",
-        "shoulder_r",
-    }
+    assert len(sleeves) == 1
+    assert sleeves[0].start.landmarks == ("shoulder_r",)
+    assert sleeves[0].end.landmarks == ("cuff_r",)
 
 
-def test_body_length_is_explicitly_unsupported_until_hps_landmark_is_verified():
+def test_body_length_uses_named_neckline_and_cv2_hem_projection():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
     mappings = schema.for_measurement("body_length", group="finished_garment")
 
-    assert len(mappings) == 1
-    assert mappings[0].status == "unsupported"
-    assert "high_point_shoulder_center" in mappings[0].reason
+    assert {mapping.view for mapping in mappings} == {"front", "back"}
+    assert all(mapping.status == "mapped" for mapping in mappings)
+    assert all(mapping.start.landmarks == ("collar_l",) for mapping in mappings)
+    assert all(mapping.end.landmarks == ("body_length_hem",) for mapping in mappings)
 
 
 def test_circumference_is_not_duplicated_as_a_flat_width_constraint():
