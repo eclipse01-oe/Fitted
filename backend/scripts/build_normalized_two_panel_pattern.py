@@ -15,10 +15,6 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
-from app.garment.pattern.measurement_geometry_constraints import (
-    build_measurement_warp,
-    transform_measurement_point,
-)
 from app.garment.pattern.two_panel_cut_on_sleeve import (
     build_two_panel_cut_on_sleeve_tshirt_pattern,
     validate_two_panel_pattern,
@@ -235,7 +231,6 @@ def main():
     # Shoulder slope is retained as a garment shape feature from the image;
     # it must not be added a second time from a profile estimate.
     shoulder_slope = 0.0
-    measurement_warps = {}
     measurement_normalization_reports = {}
 
     pattern = build_two_panel_cut_on_sleeve_tshirt_pattern(profile)
@@ -348,33 +343,38 @@ def main():
             name: global_measurement_refinement(item["point"])
             for name, item in assessments.items()
         }
-        # Keep the reconstruction's derived HPS anchor fixed during local
-        # shoulder and sleeve deformation so measured body length cannot drift.
-        globally_normalized_landmarks["high_point_shoulder_center"] = global_measurement_refinement(high_point_raw)
-        measurement_warps[view] = build_measurement_warp(
-            globally_normalized_landmarks,
-            shoulder_width_mm=float(finished["shoulder_width"]) * 10.0,
-            sleeve_length_mm=float(finished["sleeve_length"]) * 10.0,
-            pixels_per_mm=pixels_per_mm,
-        )
-        shoulder_left = transform_measurement_point(
-            globally_normalized_landmarks["shoulder_l"], measurement_warps[view]
-        )
-        shoulder_right = transform_measurement_point(
-            globally_normalized_landmarks["shoulder_r"], measurement_warps[view]
-        )
-        high_point = transform_measurement_point(
-            global_measurement_refinement(high_point_raw), measurement_warps[view]
-        )
+        high_point = global_measurement_refinement(high_point_raw)
         origin = (high_point[0], high_point[1])
-        normalized_landmark_points = {
-            name: transform_measurement_point(
-                globally_normalized_landmarks[name], measurement_warps[view]
+        normalized_landmark_points = globally_normalized_landmarks
+
+        shoulder_left = normalized_landmark_points["shoulder_l"]
+        shoulder_right = normalized_landmark_points["shoulder_r"]
+        cuff_left = normalized_landmark_points["cuff_l"]
+        cuff_left_inner = normalized_landmark_points["cuff_l_inner"]
+        cuff_right = normalized_landmark_points["cuff_r"]
+        cuff_right_inner = normalized_landmark_points["cuff_r_inner"]
+
+        def sleeve_chord(shoulder, cuff_a, cuff_b):
+            cuff_center = (
+                (cuff_a[0] + cuff_b[0]) / 2.0,
+                (cuff_a[1] + cuff_b[1]) / 2.0,
             )
-            for name in assessments
-        }
+            return math.hypot(cuff_center[0] - shoulder[0], cuff_center[1] - shoulder[1])
+
+        target_shoulder_mm = float(finished["shoulder_width"]) * 10.0
+        target_sleeve_mm = float(finished["sleeve_length"]) * 10.0
+        observed_shoulder_mm = math.hypot(
+            shoulder_right[0] - shoulder_left[0],
+            shoulder_right[1] - shoulder_left[1],
+        ) / pixels_per_mm
+        observed_sleeve_left_mm = sleeve_chord(
+            shoulder_left, cuff_left, cuff_left_inner
+        ) / pixels_per_mm
+        observed_sleeve_right_mm = sleeve_chord(
+            shoulder_right, cuff_right, cuff_right_inner
+        ) / pixels_per_mm
         measurement_normalization_reports[view] = {
-            **measurement_warps[view]["diagnostics"],
+            "status": "global_measurement_calibration_applied",
             "global_detection_refinement": {
                 "observed_chest_width_px": observed_chest_px,
                 "target_chest_width_px": target_chest_px,
@@ -385,6 +385,25 @@ def main():
                 "body_scale": scale_y,
                 "normalized_body_length_mm": target_body_px / pixels_per_mm,
                 "maximum_detection_refinement_ratio": 0.10,
+            },
+            "local_measurement_constraints": {
+                "status": "pending_panel_specific_mapping",
+                "reason": "Shoulder and sleeve constraints require seam-aware region mapping; no whole-garment deformation is applied.",
+                "shoulder_width": {
+                    "target_mm": target_shoulder_mm,
+                    "observed_mm": observed_shoulder_mm,
+                    "relative_error": abs(observed_shoulder_mm - target_shoulder_mm) / target_shoulder_mm,
+                },
+                "left_sleeve_chord": {
+                    "target_mm": target_sleeve_mm,
+                    "observed_mm": observed_sleeve_left_mm,
+                    "relative_error": abs(observed_sleeve_left_mm - target_sleeve_mm) / target_sleeve_mm,
+                },
+                "right_sleeve_chord": {
+                    "target_mm": target_sleeve_mm,
+                    "observed_mm": observed_sleeve_right_mm,
+                    "relative_error": abs(observed_sleeve_right_mm - target_sleeve_mm) / target_sleeve_mm,
+                },
             },
         }
         mapped = {
@@ -432,9 +451,7 @@ def main():
             traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
                 normalized_pixel_to_pattern_cm(
-                    transform_measurement_point(
-                        global_measurement_refinement(point), measurement_warps[view]
-                    ),
+                    global_measurement_refinement(point),
                     shoulder_origin_px=origin,
                     shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
                     horizontal_sign=-1.0 if view == "back" else 1.0)
@@ -463,11 +480,12 @@ def main():
         }
 
     document["measurement_geometry_normalization"] = {
-        "method": "two_axis_chest_body_calibration_plus_local_shoulder_and_sleeve_constraints",
+        "method": "two_axis_chest_body_calibration",
         "coordinate_space": "pattern_centimetres",
         "views": measurement_normalization_reports,
         "preserved_constraints": ["flat_chest_width", "body_length"],
-        "applied_constraints": ["shoulder_width", "sleeve_length"],
+        "applied_constraints": ["flat_chest_width", "body_length"],
+        "deferred_constraints": ["shoulder_width", "sleeve_length"],
         "image_landmarks_define_shape": True,
     }
 
