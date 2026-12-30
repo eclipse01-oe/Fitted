@@ -278,7 +278,7 @@ def main():
             "world_units_per_cm": world_units_per_mm * 10.0,
             "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
             "image_pixels_define_shape_only": True,
-            "origin": "shoulder_midpoint_x_and_high_point_shoulder_center_y",
+            "origin": "high_point_shoulder_center",
             "pattern_y_axis": "positive_down_from_high_point_shoulder_center",
         },
         "normalized_pipeline_report": str(
@@ -445,7 +445,7 @@ def main():
     }
     document["landmark_mapping"] = {
         "source": "GarmentIQ second-pass detections on measurement-normalized images",
-        "coordinate_calibration": "canonical pixels-per-mm frame; local panel origin at shoulder midpoint; back horizontal axis flipped into front garment orientation; no second scale fitting",
+        "coordinate_calibration": "canonical physical pixels-per-mm frame; local panel origin at the midpoint of the GarmentIQ collar/shoulder junctions (HPS); back horizontal axis flipped into front garment orientation; no second scale fitting",
         "minimum_confidence": 0.35,
         "views": {
             view: {
