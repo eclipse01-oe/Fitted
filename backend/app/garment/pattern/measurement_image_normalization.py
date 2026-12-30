@@ -127,6 +127,10 @@ def build_measurement_warp(
         shoulder_anchors.append((shoulder, shoulder_deltas[side], radius))
 
     anchors: list[Anchor] = list(shoulder_anchors)
+    exact_targets = dict(points)
+    exact_targets["shoulder_l"] = target_left
+    exact_targets["shoulder_r"] = target_right
+    adjusted_names = {"shoulder_l", "shoulder_r"}
     sleeve_diagnostics = {}
     target_sleeve = sleeve_length_mm * pixels_per_mm
     for side in ("l", "r"):
@@ -165,7 +169,14 @@ def build_measurement_warp(
                 relative = (point[0] - shoulder_after[0], point[1] - shoulder_after[1])
                 t = max(0.0, min(1.0,
                     (relative[0] * vector[0] + relative[1] * vector[1]) / (observed * observed)))
-            anchors.append((point, (delta[0] * t, delta[1] * t), radius))
+            shoulder_adjusted = _apply_scalar(point, shoulder_anchors)
+            target_point = (
+                shoulder_adjusted[0] + delta[0] * t,
+                shoulder_adjusted[1] + delta[1] * t,
+            )
+            exact_targets[name] = target_point
+            adjusted_names.add(name)
+            anchors.append((point, (target_point[0] - point[0], target_point[1] - point[1]), radius))
         sleeve_diagnostics[side] = {
             "observed_chord_px": observed,
             "target_chord_px": target_sleeve,
@@ -174,6 +185,13 @@ def build_measurement_warp(
             "relative_adjustment": ratio,
             "cuff_center_displacement_px": list(delta),
         }
+
+    # Explicit zero-displacement anchors keep the torso and neckline fixed
+    # while the smooth field deforms only the shoulder/sleeve neighbourhood.
+    fixed_radius = max(24.0, 0.45 * max(observed_shoulder, target_sleeve))
+    for name, point in points.items():
+        if name not in adjusted_names:
+            anchors.append((point, (0.0, 0.0), fixed_radius))
 
     diagnostics = {
         "status": "applied",
@@ -193,11 +211,22 @@ def build_measurement_warp(
         "preserved_dimensions": ["flat_chest_width", "body_length"],
         "maximum_adjustment_ratio": maximum_adjustment_ratio,
     }
-    return {"anchors": anchors, "diagnostics": diagnostics}
+    return {
+        "anchors": anchors,
+        "exact_targets": [
+            (tuple(points[name]), tuple(target))
+            for name, target in exact_targets.items()
+        ],
+        "diagnostics": diagnostics,
+    }
 
 
 def transform_measurement_point(point: Sequence[float], warp: Mapping) -> Point:
-    return _apply_scalar(_point(point, "point"), warp["anchors"])
+    source = _point(point, "point")
+    for anchor, target in warp.get("exact_targets", ()):
+        if _distance(source, anchor) <= 1e-6:
+            return float(target[0]), float(target[1])
+    return _apply_scalar(source, warp["anchors"])
 
 
 def warp_image_to_measurements(image_path: str | Path, warp: Mapping) -> dict:
