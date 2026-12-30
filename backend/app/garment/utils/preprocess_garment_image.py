@@ -65,6 +65,7 @@ class PreprocessedGarment:
     synthetic_back: bool
     target_pixels_per_mm: float
     normalization_residuals: Mapping[str, tuple[MeasurementResidual, ...]]
+    normalization_warnings: tuple[str, ...]
 
 
 class GarmentInputError(ValueError):
@@ -212,6 +213,7 @@ class PreprocessGarmentImage:
             synthetic_back=back.synthetic,
             target_pixels_per_mm=self.target_pixels_per_mm,
             normalization_residuals=residuals,
+            normalization_warnings=build_report.warnings + build_report.ignored,
         )
 
     def _solve_view(self, rgba, landmarks, constraints):
