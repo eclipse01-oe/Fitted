@@ -217,8 +217,10 @@ def normalize_garment_mesh(
     def residual(vector):
         points = vector.reshape(-1, 2)
         edge_lengths = np.linalg.norm(points[edge_i] - points[edge_j], axis=1)
-        edge_res = (edge_lengths - source_edge_lengths) * edge_preservation_weight
-        anchor_res = ((points - initial) * anchor_weight).ravel()
+        # Normalize aggregate regularizers so a dense mesh does not drown
+        # the small number of authoritative measurement constraints.
+        edge_res = ((edge_lengths - source_edge_lengths) * edge_preservation_weight) / np.sqrt(max(1, len(edges)))
+        anchor_res = (((points - initial) * anchor_weight) / np.sqrt(max(1, len(points)))).ravel()
         measurement_res = []
         for constraint, ids in constraint_ids:
             path = points[ids]
