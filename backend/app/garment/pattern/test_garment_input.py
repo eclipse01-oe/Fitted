@@ -423,11 +423,11 @@ class GarmentInputTests(unittest.TestCase):
         }
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
-                "method": "procedural_geometry_proxy",
+                "method": "horizontal_flip_of_normalized_front_cutout",
                 "is_photographic_observation": False,
                 "confidence": "low",
             },
@@ -463,12 +463,12 @@ class GarmentInputTests(unittest.TestCase):
         )
         self.assertTrue(any("affine estimates" in warning for warning in normalized.warnings))
         self.assertTrue(any("catalog-style product image" in warning for warning in normalized.warnings))
-        self.assertTrue(any("synthetic procedural estimate" in warning for warning in normalized.warnings))
+        self.assertTrue(any("synthetic horizontal flip of the front cutout" in warning for warning in normalized.warnings))
 
     def test_synthetic_back_mirrors_segmented_front_pixels_and_alpha_mask(self):
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
@@ -501,7 +501,7 @@ class GarmentInputTests(unittest.TestCase):
         self.document["images"]["back"]["source_type"] = "synthetic_estimated"
         self.document["images"]["back"]["capture"] = {}
         self.document["images"]["back"]["provenance"] = {
-            "method": "procedural_geometry_proxy",
+            "method": "horizontal_flip_of_normalized_front_cutout",
             "is_photographic_observation": False,
         }
         self._write()
@@ -547,7 +547,7 @@ class GarmentInputTests(unittest.TestCase):
             normalize_garment_manifest(self.manifest)
 
 
-    def test_synthetic_back_generates_low_confidence_seam_paths_with_explicit_provenance(self):
+    def test_synthetic_back_generates_bootstrap_only_low_confidence_seam_paths(self):
         self.document["images"]["front"]["feature_paths"] = [
             {
                 "name": "front_left_armhole",
@@ -562,10 +562,10 @@ class GarmentInputTests(unittest.TestCase):
         ]
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "provenance": {
-                "method": "procedural plain crew-neck T-shirt back template",
+                "method": "horizontal-flip bootstrap proxy with low-confidence semantic anchors",
                 "is_photographic_observation": False,
             },
             "capture": {},
@@ -611,11 +611,11 @@ class GarmentInputTests(unittest.TestCase):
         }
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
-                "method": "procedural_geometry_proxy",
+                "method": "horizontal_flip_of_normalized_front_cutout",
                 "is_photographic_observation": False,
             },
         }
@@ -662,11 +662,11 @@ class GarmentInputTests(unittest.TestCase):
         ]
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
-                "method": "procedural_geometry_proxy",
+                "method": "horizontal_flip_of_normalized_front_cutout",
                 "is_photographic_observation": False,
             },
         }
@@ -689,11 +689,11 @@ class GarmentInputTests(unittest.TestCase):
     def test_synthetic_back_uses_shared_finished_garment_measurements_as_fallbacks(self):
         self.document["images"]["back"] = {
             "garment_face": "back",
-            "path": "generated:plain_short_sleeve_crew_neck_v1",
+            "path": "generated:horizontal_flip_of_normalized_front_cutout",
             "source_type": "synthetic_estimated",
             "capture": {},
             "provenance": {
-                "method": "procedural_geometry_proxy",
+                "method": "horizontal_flip_of_normalized_front_cutout",
                 "is_photographic_observation": False,
             },
         }
