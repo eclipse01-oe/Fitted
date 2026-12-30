@@ -228,6 +228,27 @@ def make_mapper(profile, pattern_document):
         "height_based_region_switching": False,
     }
 
+def force_render_visibility(obj):
+    obj.hide_render = False
+    obj.hide_viewport = False
+    try:
+        obj.hide_set(False)
+    except Exception:
+        pass
+    if hasattr(obj, "display_type"):
+        obj.display_type = "SOLID"
+    for attribute in (
+        "visible_camera",
+        "visible_diffuse",
+        "visible_glossy",
+        "visible_transmission",
+        "visible_volume_scatter",
+        "visible_shadow",
+    ):
+        if hasattr(obj, attribute):
+            setattr(obj, attribute, True)
+
+
 def split_internal_edges(xy, xyz, faces, map_point, face):
     """Split internal diagonals with panel-local midpoints, preserving triangle winding."""
     boundary_count = len(xy)
@@ -517,6 +538,7 @@ def main():
     mesh.update()
     garment = bpy.data.objects.new("FITTED_TwoPanel_Garment", mesh)
     bpy.context.scene.collection.objects.link(garment)
+    force_render_visibility(garment)
     bpy.context.view_layer.update()
 
     material = bpy.data.materials.new("FITTED_Matte_Cotton")
@@ -617,6 +639,7 @@ def main():
     marker_mesh.update()
     debug_cube = bpy.data.objects.new("FITTED_Debug_Camera_Marker", marker_mesh)
     scene.collection.objects.link(debug_cube)
+    force_render_visibility(debug_cube)
     bpy.context.view_layer.update()
     debug_cube.data.materials.append(debug_mat)
     debug_cube.hide_render = False
@@ -645,6 +668,11 @@ def main():
             "cube_polygons": len(debug_cube.data.polygons),
             "cube_collections": [collection.name for collection in debug_cube.users_collection],
             "cube_hide_render": bool(debug_cube.hide_render),
+            "cube_hide_get": bool(debug_cube.hide_get()),
+            "cube_visible_camera": bool(getattr(debug_cube, "visible_camera", True)),
+            "garment_hide_render": bool(garment.hide_render),
+            "garment_hide_get": bool(garment.hide_get()),
+            "garment_visible_camera": bool(getattr(garment, "visible_camera", True)),
             "camera_in_view_layer": scene.camera.name in bpy.context.view_layer.objects,
             "garment_in_view_layer": garment.name in bpy.context.view_layer.objects,
             "cube_in_view_layer": debug_cube.name in bpy.context.view_layer.objects,
