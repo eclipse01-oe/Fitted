@@ -35,7 +35,7 @@ _EDGE_PATHS = {
     "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
     "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
     "left_shoulder_neck": ("shoulder_l", "collar_l"),
-    "neckline": ("collar_l", "collar_center_outer", "collar_r"),
+    "neckline": ("collar_l", "collar_inner_edge_anchor_1", "collar_center_inner", "collar_inner_edge_anchor_2", "collar_r"),
     "right_neck_shoulder": ("collar_r", "shoulder_r"),
 }
 _PANEL_LANDMARKS = {
@@ -282,6 +282,7 @@ def main():
         "schema_version": 2,
         "geometry_source": "normalized_segmentation_contours",
         "underarm_junction_policy": "use named armpit landmark projected onto the shared silhouette contour",
+        "neckline_policy": "trace the inner neckline through its dedicated GarmentIQ inner-edge landmarks; never project it onto the outer silhouette",
     }
     template_edge_lengths = {
         (piece["name"], edge["name"]): _polyline_length(
@@ -436,7 +437,15 @@ def main():
                 )
             names = tuple(name for index, name in enumerate(names) if index == 0 or name != names[index - 1])
             image_points = [assessments[name]["point"] for name in names]
-            traced, details = trace_contour_path(mask, image_points, names)
+            if edge["name"] == "neckline":
+                traced = [tuple(assessments[name]["point"]) for name in names]
+                details = {
+                    "landmark_sequence": list(names),
+                    "method": "inner_neckline_landmark_polyline",
+                    "projected_to_outer_silhouette": False,
+                }
+            else:
+                traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
                 normalized_pixel_to_pattern_cm(
                     global_measurement_refinement(point),
