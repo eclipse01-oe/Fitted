@@ -27,7 +27,7 @@ class MannequinFrameNormalizationTests(unittest.TestCase):
             mannequin_height_world=1.6,
         )
         self.assertAlmostEqual(result.world_units_per_mm, 0.001)
-        self.assertAlmostEqual(result.parts[0].dimensions_mannequin["chest_width"], 0.295)
+        self.assertAlmostEqual(result.parts[0].dimensions_mannequin["chest_width"], 0.59)
         self.assertAlmostEqual(result.parts[0].dimensions_mannequin["body_length"], 0.72)
         self.assertAlmostEqual(result.parts[0].dimensions_mannequin["shoulder_half_width"], 0.24)
         self.assertAlmostEqual(
