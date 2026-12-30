@@ -610,7 +610,7 @@ def _render_synthetic_back_proxy(
     import cv2
     import numpy as np
 
-    if template_name != "plain_short_sleeve_crew_neck_v1":
+    if template_name not in SUPPORTED_SYNTHETIC_BACK_TEMPLATES:
         raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
 
     source_path = Path(front_image_path).expanduser().resolve()
