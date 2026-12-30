@@ -1,0 +1,123 @@
+from app.garment.garment_config.garment_profiles import get_garment_profile
+from app.garment.garment_config.measurement_landmark_schema import (
+    get_measurement_landmark_schema,
+)
+from app.garment.utils.measurement_constraints import (
+    MeasurementConstraintError,
+    build_measurement_constraints,
+)
+
+
+def _measurements():
+    return {
+        "body": [
+            {"name": "chest_circumference", "value": 100, "unit": "cm"},
+            {"name": "waist_circumference", "value": 84, "unit": "cm"},
+        ],
+        "finished_garment": [
+            {"name": "flat_chest_width", "value": 59, "unit": "cm"},
+            {"name": "body_length", "value": 72, "unit": "cm"},
+            {"name": "shoulder_width", "value": 48, "unit": "cm"},
+            {"name": "sleeve_length", "value": 22, "unit": "cm"},
+            {"name": "chest_circumference", "value": 118, "unit": "cm"},
+        ],
+        "pattern": [],
+        "back_view": [],
+    }
+
+
+def _front_landmarks():
+    return {
+        "armpit_l": (10.0, 300.0),
+        "armpit_r": (610.0, 300.0),
+        "shoulder_l": (60.0, 100.0),
+        "shoulder_r": (560.0, 100.0),
+        "cuff_l": (0.0, 250.0),
+        "cuff_l_inner": (20.0, 250.0),
+        "cuff_r": (600.0, 250.0),
+        "cuff_r_inner": (620.0, 250.0),
+    }
+
+
+def test_builds_constraints_from_group_qualified_measurements():
+    schema = get_measurement_landmark_schema("short_sleeve_shirt")
+    profile = get_garment_profile("short_sleeve_shirt")
+    assert schema.validate_against_profile(profile) == ()
+
+    report = build_measurement_constraints(
+        measurement_data=_measurements(),
+        schema=schema,
+        landmarks_by_view={"front": _front_landmarks()},
+        target_pixels_per_mm=2.0,
+        synthetic_views=("back",),
+    )
+
+    assert len(report.constraints) == 4
+    assert {item.measurement_name for item in report.constraints} == {
+        "flat_chest_width",
+        "shoulder_width",
+        "sleeve_length",
+    }
+    assert sum(item.measurement_name == "sleeve_length" for item in report.constraints) == 2
+
+    chest = next(item for item in report.constraints if item.measurement_name == "flat_chest_width")
+    assert chest.target_mm == 590.0
+    assert chest.target_pixels == 1180.0
+    assert chest.source_pixels == 600.0
+
+    assert report.derived_measurements["finished_garment.chest_circumference"] == 118.0
+    assert any("body_length" in warning for warning in report.warnings)
+    assert any("body.chest_circumference" in item for item in report.ignored)
+    assert any("synthetic view" in item for item in report.ignored)
+
+
+def test_body_and_finished_garment_values_with_same_name_do_not_overwrite():
+    schema = get_measurement_landmark_schema("short_sleeve_shirt")
+    report = build_measurement_constraints(
+        measurement_data=_measurements(),
+        schema=schema,
+        landmarks_by_view={"front": _front_landmarks()},
+        synthetic_views=("back",),
+    )
+    assert report.derived_measurements["finished_garment.chest_circumference"] == 118.0
+
+
+def test_required_measurement_missing_fails_fast():
+    measurements = _measurements()
+    measurements["finished_garment"] = [
+        item for item in measurements["finished_garment"]
+        if item["name"] != "flat_chest_width"
+    ]
+    with __import__("pytest").raises(MeasurementConstraintError, match="Required measurement"):
+        build_measurement_constraints(
+            measurement_data=measurements,
+            schema=get_measurement_landmark_schema("short_sleeve_shirt"),
+            landmarks_by_view={"front": _front_landmarks()},
+            synthetic_views=("back",),
+        )
+
+
+def test_missing_required_landmark_fails_instead_of_silently_skipping():
+    landmarks = _front_landmarks()
+    del landmarks["shoulder_r"]
+    with __import__("pytest").raises(MeasurementConstraintError, match="shoulder_r"):
+        build_measurement_constraints(
+            measurement_data=_measurements(),
+            schema=get_measurement_landmark_schema("short_sleeve_shirt"),
+            landmarks_by_view={"front": landmarks},
+            synthetic_views=("back",),
+        )
+
+
+def test_duplicate_measurement_in_same_group_is_rejected():
+    measurements = _measurements()
+    measurements["finished_garment"].append(
+        {"name": "flat_chest_width", "value": 58, "unit": "cm"}
+    )
+    with __import__("pytest").raises(MeasurementConstraintError, match="Duplicate"):
+        build_measurement_constraints(
+            measurement_data=measurements,
+            schema=get_measurement_landmark_schema("short_sleeve_shirt"),
+            landmarks_by_view={"front": _front_landmarks()},
+            synthetic_views=("back",),
+        )
