@@ -103,12 +103,12 @@ jobs:
           assert abs(parts["front_bodice"]["dimensions_mannequin"]["body_length"] - 0.72) < 1e-9
           assert abs(parts["left_sleeve"]["dimensions_mannequin"]["shoulder_to_cuff_chord"] - 0.22) < 1e-9
           front_norm = report["bootstrap"]["calibration_by_view"]["front"]["measurement_geometry_normalization"]
-          assert front_norm["status"] == "applied"
-          assert abs(front_norm["shoulder_width"]["normalized_mm"] - 480.0) < 1e-6
-          assert abs(front_norm["sleeves"]["l"]["normalized_chord_mm"] - 220.0) < 1e-6
-          assert abs(front_norm["sleeves"]["r"]["normalized_chord_mm"] - 220.0) < 1e-6
+          assert front_norm["status"] == "global_measurement_calibration_applied"
+          assert front_norm["dimensions"] == ["flat_chest_width", "body_length"]
+          assert front_norm["shoulder_width_mm"] == 480.0
+          assert front_norm["sleeve_length_mm"] == 220.0
           back_norm = report["bootstrap"]["calibration_by_view"]["back"]["measurement_geometry_normalization"]
-          assert back_norm["status"] == "inherited_from_front_mirror"
+          assert back_norm["status"] == "inherits_front_global_physical_frame"
           assert set(report["normalized_images"]) == {"front", "back"}
           assert set(report["final_detection"]["views"]) == {"front", "back"}
           for view in ("front", "back"):
