@@ -136,7 +136,11 @@ def set_transparent_pixels_white(path):
     image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
     if image is None or image.ndim != 3 or image.shape[2] != 4:
         raise ValueError(f"Expected normalized BGRA cutout at {path}")
-    image[image[:, :, 3] < 8, :3] = 255
+    alpha = image[:, :, 3:4].astype(np.float32) / 255.0
+    image[:, :, :3] = np.clip(
+        image[:, :, :3].astype(np.float32) * alpha + 255.0 * (1.0 - alpha),
+        0.0, 255.0,
+    ).astype(np.uint8)
     if not cv2.imwrite(str(path), image):
         raise OSError(f"Could not sanitize transparent pixels in {path}")
 
@@ -353,6 +357,7 @@ def main():
         back_destination.parent.mkdir(parents=True, exist_ok=True)
         if not cv2.imwrite(str(back_destination), mirrored_back):
             raise OSError(f"Could not write mirrored normalized back: {back_destination}")
+        set_transparent_pixels_white(back_destination)
         height, width = mirrored_back.shape[:2]
         normalized_paths["back"] = back_destination
         normalization["back"] = {
