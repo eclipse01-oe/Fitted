@@ -19,10 +19,12 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.garment.main import CreateGarment
+from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibrator, ViewScaleReference
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
 from app.garment.pattern.mannequin_frame_normalization import build_mannequin_frame_normalization
 
 _REQUIRED = {
@@ -451,9 +453,74 @@ def main():
         output / "normalized-landmark-summary.json",
         synthetic_back=synthetic_back, back_width=back_width)
 
-    # Pattern construction is a separate, explicit stage. This stage stops at
-    # normalized second-pass landmarks; the two-panel builder consumes the
-    # saved images, masks, landmark summary, and mannequin frame.
+    if synthetic_back:
+        # The synthetic back is an exact mirror of the normalized front. Use
+        # mirrored second-pass front landmarks as its geometry; preserve the
+        # independent back HRNet detections above for diagnostics only.
+        final_garment.panels["back"].mapped_landmarks = {
+            item["name"]: {
+                "x": float(item["point"][0]),
+                "y": float(item["point"][1]),
+            }
+            for item in summary["landmark_quality"]["back"]["assessments"]
+        }
+    final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(final_garment)
+
+    source_types_by_view = {
+        view: normalized_input.images[view]["source_type"]
+        for view in ("front", "back")
+    }
+    pattern_document = ImageGuidedPatternBridge().build_document(
+        final_reconstruction,
+        get_garment_profile(normalized_input.profile_name).construction,
+        references_from_manifest(normalized_input),
+        measurements_mm=finished_measurements,
+        source_types_by_view=source_types_by_view,
+    )
+    pattern_document["view_provenance"] = {
+        view: {
+            "source_type": normalized_input.images[view]["source_type"],
+            "provenance": normalized_input.images[view].get("provenance"),
+        }
+        for view in ("front", "back")
+    }
+    pattern_document["landmark_quality"] = summary["landmark_quality"]
+    pattern_document["normalization_context"] = {
+        "normalized_image_units": "1px_per_mm",
+        "mannequin_world_units_per_mm": mannequin_frame.world_units_per_mm,
+        "normalization_report": "normalized-two-view-pipeline-report.json",
+        "authoritative_landmarks": "normalized-landmark-summary.json",
+        "synthetic_back_authority": (
+            "mirrored_front_second_pass" if synthetic_back else "measured_back_second_pass"
+        ),
+    }
+    pattern_output_dir = output / "pattern"
+    pattern_output_dir.mkdir(parents=True, exist_ok=True)
+    pattern_path = pattern_output_dir / "image-guided-pattern.json"
+    pattern_path.write_text(
+        json.dumps(pattern_document, indent=2) + "\\n", encoding="utf-8"
+    )
+    pattern_build_summary = {
+        "file": str(pattern_path.relative_to(output)),
+        "piece_count": len(pattern_document.get("pieces", [])),
+        "piece_names": sorted(
+            piece["name"] for piece in pattern_document.get("pieces", [])
+        ),
+        "seam_count": len(pattern_document.get("seams", [])),
+        "measurement_validation_status": pattern_document.get(
+            "measurement_validation", {}
+        ).get("status"),
+        "measurement_normalization_status": pattern_document.get(
+            "measurement_normalization", {}
+        ).get("status"),
+        "measurement_adjustment_count": len(
+            pattern_document.get("measurement_normalization", {}).get(
+                "adjustments", []
+            )
+        ),
+        "sewing_validation": pattern_document.get("sewing_validation"),
+        "requires_visual_review": pattern_document.get("requires_visual_review"),
+    }
     debug_files = {}
     for view in ("front", "back"):
         view_dirs = sorted(
@@ -616,11 +683,8 @@ def main():
                 if synthetic_back else None
             ),
         },
-        "pattern_build": {
-            "status": "deferred_to_single_normalized_two_panel_builder",
-            "builder": "scripts/build_normalized_two_panel_pattern.py",
-        },
-        "next_stage": "measurement_constrained_two_panel_pattern_then_standalone_3d",
+        "pattern_build": pattern_build_summary,
+        "next_stage": "standalone_3d_garment_assembly_from_four_piece_pattern",
     }
     (output / "normalized-two-view-pipeline-report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8")
