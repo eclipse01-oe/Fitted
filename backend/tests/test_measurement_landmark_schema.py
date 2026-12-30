@@ -12,7 +12,7 @@ def test_short_sleeve_shirt_measurement_schema_matches_profile_landmarks():
     assert errors == ()
 
 
-def test_schema_maps_flat_chest_shoulder_and_one_named_sleeve():
+def test_schema_maps_flat_chest_and_shoulder_but_defers_sleeve_length():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
 
     chest = schema.for_measurement("flat_chest_width", group="finished_garment")
@@ -22,8 +22,8 @@ def test_schema_maps_flat_chest_shoulder_and_one_named_sleeve():
     assert {mapping.view for mapping in chest} == {"front", "back"}
     assert {mapping.view for mapping in shoulders} == {"front", "back"}
     assert len(sleeves) == 1
-    assert sleeves[0].start.landmarks == ("shoulder_r",)
-    assert sleeves[0].end.landmarks == ("cuff_r",)
+    assert sleeves[0].status == "unsupported"
+    assert "cuff-centre" in sleeves[0].reason
 
 
 def test_body_length_uses_named_neckline_and_cv2_hem_projection():
