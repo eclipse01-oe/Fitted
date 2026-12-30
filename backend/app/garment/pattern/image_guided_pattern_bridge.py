@@ -1106,8 +1106,8 @@ class ImageGuidedPatternBridge:
                 "Flat chest width and body length establish each view's affine scale. "
                 "Shoulder width and sleeve length drive bounded local geometry normalization. "
                 "Each check retains the pre-adjustment observed value, normalized value and "
-                "remaining difference. Sleeve length currently uses a straight shoulder-to-cuff "
-                "centre chord because the input contract does not yet declare a measurement path. "
+                "remaining difference. Sleeve length uses the measurement_path declared in the "
+                "input; the current profile defines a straight shoulder-to-cuff centre chord. "
                 "Non-flat-lay comparisons and any adjusted geometry remain provisional."
             ),
         }
