@@ -218,6 +218,15 @@ def main():
     pipeline_report = json.loads((normalized_dir / "normalized-two-view-pipeline-report.json").read_text())
     profile = _measurement_profile(args.input.expanduser().resolve(), args.profile)
     pixels_per_mm = float(pipeline_report["canonical_frame"]["pixels_per_mm"])
+    frame_path = normalized_dir / "mannequin-frame-normalization.json"
+    if not frame_path.is_file():
+        raise FileNotFoundError(f"Missing authoritative mannequin frame: {frame_path}")
+    mannequin_frame = json.loads(frame_path.read_text(encoding="utf-8"))
+    if mannequin_frame.get("coordinate_frame") != "mannequin_world":
+        raise ValueError("Pattern construction requires the mannequin_world physical frame.")
+    world_units_per_mm = float(mannequin_frame["units"]["world_units_per_mm"])
+    if not math.isfinite(world_units_per_mm) or world_units_per_mm <= 0:
+        raise ValueError("Invalid mannequin physical-to-world scale.")
     shoulder_slope = float(profile["finished_garment_measurements"]["shoulder_slope"])
 
     pattern = build_two_panel_cut_on_sleeve_tshirt_pattern(profile)
@@ -254,6 +263,13 @@ def main():
         "validation": validation,
         "blender_assembly_status": "not_yet_run",
         "measurement_profile": profile,
+        "mannequin_frame": mannequin_frame,
+        "coordinate_contract": {
+            "pattern_unit": "cm",
+            "world_units_per_cm": world_units_per_mm * 10.0,
+            "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
+            "image_pixels_define_shape_only": True,
+        },
         "normalized_pipeline_report": str(
             (normalized_dir / "normalized-two-view-pipeline-report.json")
         ),
