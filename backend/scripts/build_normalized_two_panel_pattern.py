@@ -15,6 +15,10 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.garment.pattern.mens_xl_tshirt_pattern import load_mens_xl_measurement_profile
+from app.garment.pattern.measurement_image_normalization import (
+    build_measurement_warp,
+    transform_measurement_point,
+)
 from app.garment.pattern.two_panel_cut_on_sleeve import (
     build_two_panel_cut_on_sleeve_tshirt_pattern,
     validate_two_panel_pattern,
@@ -93,6 +97,7 @@ _REQUIRED = {
     "sleeve_l_outer_edge_mid", "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge",
     "armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner",
     "hem_center", "hem_r_corner", "side_seam_r_mid", "side_seam_r_upper",
+    "high_point_shoulder_center",
     "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner", "cuff_r",
     "sleeve_r_outer_edge_mid",
 }
@@ -227,7 +232,12 @@ def main():
     world_units_per_mm = float(mannequin_frame["units"]["world_units_per_mm"])
     if not math.isfinite(world_units_per_mm) or world_units_per_mm <= 0:
         raise ValueError("Invalid mannequin physical-to-world scale.")
-    shoulder_slope = float(profile["finished_garment_measurements"]["shoulder_slope"])
+    # The image coordinate origin is the measured high-point shoulder centre.
+    # Shoulder slope is retained as a garment shape feature from the image;
+    # it must not be added a second time from a profile estimate.
+    shoulder_slope = 0.0
+    measurement_warps = {}
+    measurement_normalization_reports = {}
 
     pattern = build_two_panel_cut_on_sleeve_tshirt_pattern(profile)
     validation = validate_two_panel_pattern(pattern)
@@ -269,6 +279,8 @@ def main():
             "world_units_per_cm": world_units_per_mm * 10.0,
             "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
             "image_pixels_define_shape_only": True,
+            "origin": "shoulder_midpoint_x_and_high_point_shoulder_center_y",
+            "pattern_y_axis": "positive_down_from_high_point_shoulder_center",
         },
         "normalized_pipeline_report": str(
             (normalized_dir / "normalized-two-view-pipeline-report.json")
@@ -299,18 +311,36 @@ def main():
             "left": {"name": left_junction, "candidate_distances_px": left_candidates},
             "right": {"name": right_junction, "candidate_distances_px": right_candidates},
         }
-        shoulder_left = assessments["shoulder_l"]["point"]
-        shoulder_right = assessments["shoulder_r"]["point"]
+        measurement_warps[view] = build_measurement_warp(
+            {name: item["point"] for name, item in assessments.items()},
+            shoulder_width_mm=float(profile["finished_garment_measurements"]["shoulder_width"]) * 10.0,
+            sleeve_length_mm=float(profile["finished_garment_measurements"]["sleeve_length"]) * 10.0,
+            pixels_per_mm=pixels_per_mm,
+        )
+        measurement_normalization_reports[view] = measurement_warps[view]["diagnostics"]
+        shoulder_left = transform_measurement_point(
+            assessments["shoulder_l"]["point"], measurement_warps[view]
+        )
+        shoulder_right = transform_measurement_point(
+            assessments["shoulder_r"]["point"], measurement_warps[view]
+        )
+        high_point = transform_measurement_point(
+            assessments["high_point_shoulder_center"]["point"], measurement_warps[view]
+        )
         origin = (
             (shoulder_left[0] + shoulder_right[0]) / 2.0,
-            (shoulder_left[1] + shoulder_right[1]) / 2.0,
+            high_point[1],
         )
+        normalized_landmark_points = {
+            name: transform_measurement_point(item["point"], measurement_warps[view])
+            for name, item in assessments.items()
+        }
         mapped = {
             name: normalized_pixel_to_pattern_cm(
-                item["point"], shoulder_origin_px=origin,
+                normalized_landmark_points[name], shoulder_origin_px=origin,
                 shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
                 horizontal_sign=-1.0 if view == "back" else 1.0)
-            for name, item in assessments.items()
+            for name in assessments
         }
         piece["landmarks"] = {
             panel_name: list(mapped[detected_name])
@@ -323,6 +353,7 @@ def main():
                 "status": item.get("status"),
                 "source": item.get("source"),
                 "image_point": list(item["point"]),
+                "measurement_normalized_image_point": list(normalized_landmark_points[name]),
                 "pattern_point_cm": list(mapped[name]),
             }
             for name, item in assessments.items()
@@ -349,7 +380,8 @@ def main():
             traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
                 normalized_pixel_to_pattern_cm(
-                    point, shoulder_origin_px=origin,
+                    transform_measurement_point(point, measurement_warps[view]),
+                    shoulder_origin_px=origin,
                     shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
                     horizontal_sign=-1.0 if view == "back" else 1.0)
                 for point in traced
@@ -375,6 +407,15 @@ def main():
             "selected_junctions": selected_junctions,
             "edges": piece_trace,
         }
+
+    document["measurement_geometry_normalization"] = {
+        "method": "two_axis_chest_body_calibration_plus_local_shoulder_and_sleeve_constraints",
+        "coordinate_space": "pattern_centimetres",
+        "views": measurement_normalization_reports,
+        "preserved_constraints": ["flat_chest_width", "body_length"],
+        "applied_constraints": ["shoulder_width", "sleeve_length"],
+        "image_landmarks_define_shape": True,
+    }
 
     sewing_checks = []
     for seam in document["seams"]:
