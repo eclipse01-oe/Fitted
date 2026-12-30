@@ -247,6 +247,11 @@ class PreprocessGarmentImage:
         required = ("collar_center_outer", "hem_center")
         missing = [name for name in required if name not in landmarks]
         if missing:
+            if view == "back":
+                # A real back remains usable even when its optional semantic
+                # anchors are unavailable; the constraint builder will report
+                # and skip that independent back-view measurement.
+                return dict(landmarks)
             raise GarmentInputError(
                 f"{view} body-length normalization requires landmarks {missing}."
             )
