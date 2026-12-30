@@ -158,10 +158,12 @@ def _rasterize_mesh(source_rgba, source_vertices, target_vertices, triangles):
             continue
         src_points = bary[:, valid].T @ src
         flat_indices = np.flatnonzero(valid)
-        mx = map_x[y0:y1, x0:x1].reshape(-1)
-        my = map_y[y0:y1, x0:x1].reshape(-1)
-        mx[flat_indices] = src_points[:, 0]
-        my[flat_indices] = src_points[:, 1]
+        local_y, local_x = np.unravel_index(flat_indices, (y1 - y0, x1 - x0))
+        # The rectangular ROI is usually non-contiguous in the full output
+        # array; writing through reshape() can silently modify a temporary copy.
+        # Index the destination arrays directly so every triangle map is stored.
+        map_x[y0 + local_y, x0 + local_x] = src_points[:, 0]
+        map_y[y0 + local_y, x0 + local_x] = src_points[:, 1]
 
     valid_map = map_x >= 0
     warped = cv2.remap(
