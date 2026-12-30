@@ -437,14 +437,33 @@ def main():
             presegmented_front=True,
             presegmented_back=True,
         )
-    final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(final_garment)
-
     back_image = cv2.imread(str(normalized_paths["back"]), cv2.IMREAD_UNCHANGED)
     back_width = int(back_image.shape[1])
+    back_hrnet_landmark_count = len(final_garment.panels["back"].mapped_landmarks)
+    back_hrnet_diagnostic_assessments = (
+        panel_assessments(
+            final_garment.panels["back"],
+            "garmentiq_second_pass_on_normalized_back_diagnostic",
+        )
+        if synthetic_back else None
+    )
     summary = write_final_landmark_summary(
         final_garment, normalized_input,
         output / "normalized-landmark-summary.json",
         synthetic_back=synthetic_back, back_width=back_width)
+
+    if synthetic_back:
+        # The synthetic back pixels are a mirrored front cutout. HRNet's back
+        # detections are retained as diagnostics only; the authoritative back
+        # geometry must be the mirrored second-pass front landmarks.
+        final_garment.panels["back"].mapped_landmarks = {
+            item["name"]: {
+                "x": float(item["point"][0]),
+                "y": float(item["point"][1]),
+            }
+            for item in summary["landmark_quality"]["back"]["assessments"]
+        }
+    final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(final_garment)
 
     # Build the authoritative four-piece pattern from the same normalized
     # second-pass GarmentIQ reconstruction. Bodices and sleeves are separate
@@ -566,8 +585,7 @@ def main():
 
     if synthetic_back:
         mirrored_expected = summary["landmark_quality"]["back"]["assessments"]
-        back_detected = panel_assessments(
-            final_garment.panels["back"], "garmentiq_second_pass_on_normalized_back_diagnostic")
+        back_detected = back_hrnet_diagnostic_assessments or []
         comparisons["back"] = {
             "comparison_status": "hrnet_diagnostic_against_mirrored_front_authoritative_landmarks",
             **compare_landmark_sets(mirrored_expected, back_detected),
@@ -649,7 +667,7 @@ def main():
                         "mirrored_front_second_pass" if synthetic_back else
                         "garmentiq_second_pass_on_normalized_back"
                     ),
-                    "hrnet_diagnostic_landmark_count": len(final_garment.panels["back"].mapped_landmarks),
+                    "hrnet_diagnostic_landmark_count": back_hrnet_landmark_count,
                     "provenance": normalized_input.images["back"]["source_type"],
                     "debug_files": debug_files["back"],
                 },
