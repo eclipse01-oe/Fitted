@@ -261,7 +261,7 @@ class PreprocessGarmentImage:
         neckline_y = float(landmarks["collar_l"][1])
         if not (0 <= hem_x < width):
             raise GarmentInputError(
-                f"{view} hem-centre landmark lies outside the segmented crop."
+                f"{view} outer-neckline landmark lies outside the segmented crop."
             )
 
         center_column = int(round(hem_x))
@@ -276,7 +276,7 @@ class PreprocessGarmentImage:
 
         if not candidates:
             raise GarmentInputError(
-                f"CV2 could not find the {view} bottom-hem boundary near hem_center."
+                f"CV2 could not find the {view} bottom-hem boundary below collar_l."
             )
 
         _, boundary_column, boundary_y = min(candidates, key=lambda item: item[0])
@@ -286,7 +286,7 @@ class PreprocessGarmentImage:
             )
         if height - boundary_y > max(8, int(height * 0.08)):
             raise GarmentInputError(
-                f"Detected {view} hem centre is too far above the crop bottom; "
+                f"Detected {view} bottom hem is too far above the crop bottom; "
                 "check the garment segmentation mask."
             )
 
