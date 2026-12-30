@@ -221,32 +221,25 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             required=False, weight=2.0,
             reason="Apply only when a real back image is supplied.",
         ),
-        # Sleeve length is a straight shoulder-to-cuff-centre chord.
-        # The cuff centre is derived from the two cuff-edge landmarks.
+        # GarmentIQ provides one named cuff endpoint for this profile.
+        # Use that direct right-sleeve chord; do not invent the missing left
+        # cuff landmarks or substitute the sleeve silhouette midpoint.
         MeasurementLandmarkMapping(
             "sleeve_length", "finished_garment", "front", "mapped",
-            "straight_line", _point("shoulder_l"),
-            _midpoint("cuff_l", "cuff_l_inner"),
+            "straight_line", _point("shoulder_r"), _point("cuff_r"),
             required=True, weight=1.5,
         ),
-        MeasurementLandmarkMapping(
-            "sleeve_length", "finished_garment", "front", "mapped",
-            "straight_line", _point("shoulder_r"),
-            _midpoint("cuff_r", "cuff_r_inner"),
-            required=True, weight=1.5,
-        ),
-        # Body length is measured from the outer neckline landmark to the
-        # centre of the detected bottom-hem silhouette. The preprocessor keeps
-        # hem_center's landmark X coordinate and replaces its Y coordinate with
-        # the CV2-derived bottom edge at that column.
+        # GarmentIQ's named outer neckline point is ID 2 (neck_left_outer).
+        # CV2 projects vertically from that X coordinate to the bottom mask
+        # boundary, producing body_length_hem independently for each real view.
         MeasurementLandmarkMapping(
             "body_length", "finished_garment", "front", "mapped",
-            "straight_line", _point("collar_center_outer"), _point("hem_center"),
+            "straight_line", _point("collar_l"), _point("body_length_hem"),
             required=True, weight=2.5, tolerance_mm=4.0,
         ),
         MeasurementLandmarkMapping(
             "body_length", "finished_garment", "back", "mapped",
-            "straight_line", _point("collar_center_outer"), _point("hem_center"),
+            "straight_line", _point("collar_l"), _point("body_length_hem"),
             required=False, weight=2.5, tolerance_mm=4.0,
             reason="Apply independently when a real back image is supplied.",
         ),
