@@ -448,35 +448,50 @@ def main():
                 "left_sleeve_underarm", "right_sleeve_underarm",
                 "left_side_seam", "right_side_seam",
             }:
-                # The armpit is an internal sewing junction, not necessarily
-                # a point on the garment's outer silhouette. Keep that HRNet
-                # anchor exact, then trace only the remaining contour anchors.
-                armpit_indices = [
-                    index for index, name in enumerate(names)
+                # Armpits and upper side-seam junctions are internal sewing
+                # anchors, not necessarily points on the outer silhouette.
+                # Preserve those HRNet points exactly and trace only the
+                # remaining anchors that genuinely lie on the garment outline.
+                internal_names = {
+                    name for name in names
                     if name.startswith("armpit_")
-                ]
-                if len(armpit_indices) != 1 or armpit_indices[0] not in {0, len(names) - 1}:
+                    or (
+                        edge["name"] in {"left_side_seam", "right_side_seam"}
+                        and name.startswith("side_seam_")
+                        and name.endswith("_upper")
+                    )
+                }
+                prefix_count = 0
+                while prefix_count < len(names) and names[prefix_count] in internal_names:
+                    prefix_count += 1
+                suffix_count = 0
+                while (
+                    suffix_count < len(names) - prefix_count
+                    and names[len(names) - 1 - suffix_count] in internal_names
+                ):
+                    suffix_count += 1
+                contour_end = len(names) - suffix_count
+                contour_names = names[prefix_count:contour_end]
+                contour_points = image_points[prefix_count:contour_end]
+                if len(contour_points) < 2:
                     raise ValueError(
-                        f"{view}.{edge['name']} must have exactly one armpit endpoint; "
-                        f"got {names}."
+                        f"{view}.{edge['name']} has fewer than two outer-contour anchors: {names}."
                     )
-                internal_at_start = armpit_indices[0] == 0
-                if internal_at_start:
-                    traced, details = trace_contour_path(
-                        mask, image_points[1:], names[1:]
-                    )
-                    traced = [tuple(image_points[0])] + traced
-                    internal_name = names[0]
-                else:
-                    traced, details = trace_contour_path(
-                        mask, image_points[:-1], names[:-1]
-                    )
-                    traced = traced + [tuple(image_points[-1])]
-                    internal_name = names[-1]
+                traced, details = trace_contour_path(
+                    mask, contour_points, contour_names
+                )
+                traced = (
+                    [tuple(point) for point in image_points[:prefix_count]]
+                    + traced
+                    + [tuple(point) for point in image_points[contour_end:]]
+                )
                 details.update({
                     "landmark_sequence": list(names),
-                    "method": "semantic_armpit_anchor_plus_outer_contour_trace",
-                    "internal_anchor": internal_name,
+                    "method": "internal_sewing_anchors_plus_outer_contour_trace",
+                    "internal_anchors": [
+                        *names[:prefix_count],
+                        *names[contour_end:],
+                    ],
                     "projected_to_outer_silhouette": False,
                 })
             else:
