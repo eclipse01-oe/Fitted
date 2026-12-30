@@ -81,6 +81,7 @@ class PreprocessGarmentImage:
         target_pixels_per_mm: float = 1.0,
         max_image_dimension: int = 6000,
         segmentation_session=None,
+        cloth_category: str = "upper",
     ) -> None:
         if target_pixels_per_mm <= 0:
             raise ValueError("target_pixels_per_mm must be greater than zero.")
@@ -90,7 +91,10 @@ class PreprocessGarmentImage:
         self.landmark_detector = landmark_detector
         self.target_pixels_per_mm = float(target_pixels_per_mm)
         self.max_image_dimension = int(max_image_dimension)
+        if cloth_category not in ("upper", "lower", "full"):
+            raise ValueError("cloth_category must be 'upper', 'lower' or 'full'.")
         self.segmentation_session = segmentation_session
+        self.cloth_category = cloth_category
 
     def process(
         self,
@@ -258,15 +262,21 @@ class PreprocessGarmentImage:
 
     def _segment_and_crop(self, rgb: np.ndarray) -> tuple[np.ndarray, tuple[int, int, int, int]]:
         try:
-            from rembg import remove
+            from rembg import new_session, remove
         except ImportError as exc:
             raise RuntimeError("Background removal requires the rembg[cpu] dependency.") from exc
 
-        source = Image.fromarray(rgb).convert("RGBA")
+        if self.segmentation_session is None:
+            # Reuse the clothing-specific U2Net session for both views.
+            self.segmentation_session = new_session("u2net_cloth_seg")
+
+        source = Image.fromarray(rgb).convert("RGB")
         mask_result = remove(
             source,
             only_mask=True,
+            post_process_mask=True,
             session=self.segmentation_session,
+            cloth_category=self.cloth_category,
         )
         if isinstance(mask_result, Image.Image):
             mask = np.asarray(mask_result.convert("L"))
@@ -318,7 +328,11 @@ class PreprocessGarmentImage:
                 continue
             if measurement_name not in measurements:
                 continue
-            distance_px = float(np.linalg.norm(np.subtract(local[end], local[start])))
+            delta = np.subtract(local[end], local[start])
+            # A declared physical axis is normalized from its corresponding
+            # image axis; diagonal distance would mix horizontal and vertical
+            # scale and silently skew the garment.
+            distance_px = abs(float(delta[0] if axis == "horizontal" else delta[1]))
             if distance_px <= 1e-6:
                 raise GarmentInputError(f"Scale reference {start}–{end} has zero pixel length.")
             physical_mm = measurements[measurement_name] * {"mm": 1.0, "cm": 10.0, "m": 1000.0}[unit]
