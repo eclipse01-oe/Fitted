@@ -6,65 +6,65 @@
   "seam_checks": [
     {
       "name": "left_shoulder",
-      "sample_count": 20,
+      "sample_count": 21,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_shoulder",
-      "sample_count": 19,
+      "sample_count": 20,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "left_shoulder_sleeve_top",
-      "sample_count": 37,
+      "sample_count": 38,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_shoulder_sleeve_top",
-      "sample_count": 39,
+      "sample_count": 40,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "left_sleeve_underarm",
-      "sample_count": 4,
-      "max_original_mapping_gap_mm": 0.0,
-      "max_post_weld_gap_mm": 0.0,
-      "status": "pass"
-    },
-    {
-      "name": "right_sleeve_underarm",
       "sample_count": 5,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
+      "name": "right_sleeve_underarm",
+      "sample_count": 6,
+      "max_original_mapping_gap_mm": 0.0,
+      "max_post_weld_gap_mm": 0.0,
+      "status": "pass"
+    },
+    {
       "name": "left_side_seam",
-      "sample_count": 53,
+      "sample_count": 54,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_side_seam",
-      "sample_count": 53,
+      "sample_count": 54,
       "max_original_mapping_gap_mm": 0.0,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     }
   ],
   "mesh": {
-    "vertex_count": 1400,
+    "vertex_count": 1396,
     "face_count": 2438,
-    "boundary_edge_count": 366,
+    "boundary_edge_count": 358,
     "overused_edge_count": 0,
     "overused_edge_details": [],
     "connected_face_components": 1,
