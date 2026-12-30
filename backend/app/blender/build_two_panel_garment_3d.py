@@ -313,6 +313,16 @@ def main():
     pattern_path = Path(args.pattern).resolve()
     out = Path(args.output_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
+
+    scene = bpy.context.scene
+    for existing_object in list(scene.objects):
+        bpy.data.objects.remove(existing_object, do_unlink=True)
+    render_collection = bpy.data.collections.new("FITTED_Render_Collection")
+    scene.collection.children.link(render_collection)
+    render_collection.hide_render = False
+    render_collection.hide_viewport = False
+    bpy.context.view_layer.update()
+
     document = json.loads(pattern_path.read_text(encoding="utf-8"))
     if document.get("piece_count") != 2 or len(document.get("pieces", [])) != 2:
         raise ValueError("Expected exactly two pattern panels.")
@@ -537,7 +547,7 @@ def main():
     bm.free()
     mesh.update()
     garment = bpy.data.objects.new("FITTED_TwoPanel_Garment", mesh)
-    bpy.context.scene.collection.objects.link(garment)
+    render_collection.objects.link(garment)
     force_render_visibility(garment)
     bpy.context.view_layer.update()
 
@@ -572,7 +582,7 @@ def main():
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "Medium High Contrast"
     scene.camera = bpy.data.objects.new("FITTED_Studio_Camera", bpy.data.cameras.new("FITTED_Studio_Camera"))
-    scene.collection.objects.link(scene.camera)
+    render_collection.objects.link(scene.camera)
     bpy.context.view_layer.update()
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = 1.35
@@ -595,7 +605,7 @@ def main():
         data = bpy.data.lights.new(name, "AREA")
         data.energy, data.shape, data.size = energy, "DISK", size
         obj = bpy.data.objects.new(name, data)
-        scene.collection.objects.link(obj)
+        render_collection.objects.link(obj)
         aim_object(obj, location, target)
         bpy.context.view_layer.update()
     area_light("Key_Light", (1.5, -2.0, 2.2), 450, 1.8)
@@ -603,9 +613,18 @@ def main():
     area_light("Rim_Light", (0.0, 1.8, 1.8), 500, 1.4)
 
     # Ground plane is only a studio shadow catcher, not a body/mannequin.
-    bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,-0.015))
-    ground = bpy.context.object
-    ground.name = "Studio_Ground"
+    ground_vertices = (
+        (-100.0, -100.0, -0.015),
+        (100.0, -100.0, -0.015),
+        (100.0, 100.0, -0.015),
+        (-100.0, 100.0, -0.015),
+    )
+    ground_mesh = bpy.data.meshes.new("FITTED_Studio_Ground_Mesh")
+    ground_mesh.from_pydata(ground_vertices, [], [(0, 1, 2, 3)])
+    ground_mesh.update()
+    ground = bpy.data.objects.new("FITTED_Studio_Ground", ground_mesh)
+    render_collection.objects.link(ground)
+    force_render_visibility(ground)
     ground_mat = bpy.data.materials.new("Studio_Ground_Material")
     ground_mat.diffuse_color = (0.035,0.04,0.05,1)
     ground.data.materials.append(ground_mat)
@@ -638,7 +657,7 @@ def main():
     marker_mesh.from_pydata(marker_vertices, [], marker_faces)
     marker_mesh.update()
     debug_cube = bpy.data.objects.new("FITTED_Debug_Camera_Marker", marker_mesh)
-    scene.collection.objects.link(debug_cube)
+    render_collection.objects.link(debug_cube)
     force_render_visibility(debug_cube)
     bpy.context.view_layer.update()
     debug_cube.data.materials.append(debug_mat)
