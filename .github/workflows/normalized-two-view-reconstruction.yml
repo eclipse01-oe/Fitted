@@ -177,8 +177,12 @@ jobs:
           ), json.dumps(sewing, indent=2)
           assert sewing["sewing_ready"] is False
           assert sewing["readiness_status"] == "not_verified"
-          assert pattern["measurement_validation"]["status"] in {"passed", "review_required"}
-          assert "seam_safety_guard" in pattern["measurement_normalization"]
+          measurement_validation = pattern["measurement_validation"]
+          assert measurement_validation["status"] in {"passed", "review_required"}
+          assert measurement_validation["normalized_diagnostic_mismatch_count"] == 0
+          measurement_normalization = pattern["measurement_normalization"]
+          assert measurement_normalization["seam_safety_guard"]["status"] == "passed"
+          assert measurement_normalization["skipped_constraints"] == []
           assert pattern["normalization_context"]["normalized_image_units"] == "1px_per_mm"
           pattern_build = report["pattern_build"]
           assert pattern_build["piece_count"] == 4
