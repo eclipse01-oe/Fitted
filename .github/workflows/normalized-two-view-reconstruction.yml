@@ -197,6 +197,11 @@ jobs:
           assert reverse["coordinate_round_trip"]["status"] == "pass"
           assert reverse["coordinate_round_trip"]["sample_count"] > 0
           assert reverse["coordinate_round_trip"]["maximum_error_cm"] < 1e-6
+          physical = report["physical_geometry_validation"]
+          assert physical["status"] == "pass"
+          for panel in physical["panels"].values():
+              assert panel["core_normalization_status"] == "pass"
+              assert panel["local_constraints_status"] == "pending_panel_specific_mapping"
           assert report["joined_seam_count"] == 8
           assert all(item["status"] == "pass" for item in report["seam_checks"])
           for view in ("front", "back", "three_quarter"):
