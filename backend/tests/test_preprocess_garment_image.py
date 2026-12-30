@@ -12,7 +12,12 @@ class FixedDetector:
         return {
             "armpit_l": (width * 0.2, height * 0.45),
             "armpit_r": (width * 0.8, height * 0.45),
-            "high_point_shoulder_center": (width * 0.5, height * 0.1),
+            "shoulder_l": (width * 0.28, height * 0.2),
+            "shoulder_r": (width * 0.72, height * 0.2),
+            "cuff_l": (width * 0.04, height * 0.38),
+            "cuff_l_inner": (width * 0.12, height * 0.38),
+            "cuff_r": (width * 0.88, height * 0.38),
+            "cuff_r_inner": (width * 0.96, height * 0.38),
             "hem_center": (width * 0.5, height * 0.9),
         }
 
@@ -29,6 +34,8 @@ def _input(front_path, back_path=None):
             "finished_garment": [
                 {"name": "flat_chest_width", "value": 60, "unit": "cm"},
                 {"name": "body_length", "value": 80, "unit": "cm"},
+                {"name": "shoulder_width", "value": 42, "unit": "cm"},
+                {"name": "sleeve_length", "value": 22, "unit": "cm"},
             ]
         },
         "scale_references": [
