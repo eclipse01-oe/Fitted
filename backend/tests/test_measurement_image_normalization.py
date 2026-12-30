@@ -76,10 +76,10 @@ class MeasurementImageNormalizationTests(unittest.TestCase):
         exact = dict(self.landmarks)
         exact["shoulder_l"] = (260.0, 100.0)
         exact["shoulder_r"] = (740.0, 100.0)
-        exact["cuff_l"] = (40.0, 240.0)
-        exact["cuff_l_inner"] = (80.0, 280.0)
-        exact["cuff_r"] = (920.0, 240.0)
-        exact["cuff_r_inner"] = (960.0, 280.0)
+        exact["cuff_l"] = (108.0, 256.0)
+        exact["cuff_l_inner"] = (148.0, 296.0)
+        exact["cuff_r"] = (852.0, 256.0)
+        exact["cuff_r_inner"] = (892.0, 296.0)
         # The chord is 220 mm for both sleeves.
         warp = build_measurement_warp(
             exact, shoulder_width_mm=480.0, sleeve_length_mm=220.0
