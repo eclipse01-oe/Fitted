@@ -281,7 +281,7 @@ def main():
     trace_report = {
         "schema_version": 2,
         "geometry_source": "normalized_segmentation_contours",
-        "underarm_junction_policy": "use named armpit landmark projected onto the shared silhouette contour",
+        "underarm_junction_policy": "use named armpit landmark as an internal sewing junction; trace only the remaining outer-contour anchors",
         "neckline_policy": "trace the inner neckline through its dedicated GarmentIQ inner-edge landmarks; never project it onto the outer silhouette",
     }
     template_edge_lengths = {
