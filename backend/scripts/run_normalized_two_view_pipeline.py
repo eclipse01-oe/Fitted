@@ -327,7 +327,6 @@ def main():
         profile.segmentation,
     )
     set_transparent_pixels_white(front_destination)
-    front_measurement_details["cutout"] = front_cutout_details
     normalization["front"] = {
         "calibration_status": front_estimate.status,
         "reference_count": front_estimate.reference_count,
@@ -335,6 +334,7 @@ def main():
         "vertical_reference_count": front_estimate.vertical_reference_count,
         "issues": list(front_estimate.issues), **front_details,
         "normalized_image": str(front_destination.relative_to(output)),
+        "cutout": front_cutout_details,
         "measurement_geometry_normalization": {
             "status": "global_measurement_calibration_applied",
             "dimensions": ["flat_chest_width", "body_length"],
@@ -346,9 +346,9 @@ def main():
 
     back_destination = output / "normalized-images" / "back-1px-per-mm.png"
     if synthetic_back:
-        # A synthetic back is not a second camera observation. Re-segment the
-        # normalized front and mirror the cutout so both faces share exactly
-        # the same physical pixel frame, scale, and silhouette.
+        # A synthetic back is not a second camera observation. Mirror the
+        # already segmented, physically normalized front cutout so both faces
+        # share exactly the same pixel frame, scale, mask, and silhouette.
         front_bgra = cv2.imread(str(front_destination), cv2.IMREAD_UNCHANGED)
         if front_bgra is None or front_bgra.ndim != 3 or front_bgra.shape[2] != 4:
             raise ValueError("Normalized front must be a BGRA cutout before synthetic mirroring.")
@@ -374,6 +374,10 @@ def main():
             "padding_px": args.padding_px,
             "derived_from_view": "front",
             "derived_transform": "horizontal_flip_of_measurement_normalized_front_cutout",
+            "cutout": {
+                "representation": "mirrored_BGRA_cutout_with_transformed_alpha",
+                "source_view": "front",
+            },
             "measurement_geometry_normalization": {
                 "status": "inherits_front_global_physical_frame",
                 "source_view": "front",
@@ -396,7 +400,6 @@ def main():
             profile.segmentation,
         )
         set_transparent_pixels_white(back_destination)
-        back_measurement_details["cutout"] = back_cutout_details
         normalization["back"] = {
             "calibration_status": back_estimate.status,
             "reference_count": back_estimate.reference_count,
@@ -404,6 +407,7 @@ def main():
             "vertical_reference_count": back_estimate.vertical_reference_count,
             "issues": list(back_estimate.issues), **back_details,
             "normalized_image": str(back_destination.relative_to(output)),
+            "cutout": back_cutout_details,
             "measurement_geometry_normalization": {
                 "status": "global_measurement_calibration_applied",
                 "dimensions": ["flat_chest_width", "body_length"],
