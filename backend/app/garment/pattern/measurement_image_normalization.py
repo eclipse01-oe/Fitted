@@ -9,7 +9,6 @@ import cv2
 import numpy as np
 
 Point = tuple[float, float]
-Anchor = tuple[Point, Point, float]
 
 
 def _point(value: Sequence[float], name: str) -> Point:
@@ -25,36 +24,32 @@ def _distance(a: Point, b: Point) -> float:
     return hypot(b[0] - a[0], b[1] - a[1])
 
 
-def _weight(distance: np.ndarray | float, radius: float):
-    if radius <= 1e-9:
-        return np.zeros_like(distance, dtype=np.float64)
-    ratio = np.clip(np.asarray(distance, dtype=np.float64) / radius, 0.0, 1.0)
-    return 1.0 - (3.0 * ratio * ratio - 2.0 * ratio * ratio * ratio)
+def _kernel(points: np.ndarray, anchors: np.ndarray, sigma: float) -> np.ndarray:
+    delta = points[:, None, :] - anchors[None, :, :]
+    distance_sq = np.sum(delta * delta, axis=2)
+    return np.exp(-0.5 * distance_sq / (sigma * sigma))
 
 
-def _apply_scalar(point: Point, anchors: Sequence[Anchor]) -> Point:
-    wx = wy = total = 0.0
-    for origin, displacement, radius in anchors:
-        weight = float(_weight(_distance(point, origin), radius))
-        wx += displacement[0] * weight
-        wy += displacement[1] * weight
-        total += weight
-    denominator = max(1.0, total)
-    return point[0] + wx / denominator, point[1] + wy / denominator
+def _displacement_scalar(point: Point, warp: Mapping) -> Point:
+    query = np.asarray([point], dtype=np.float64)
+    weights = _kernel(query, warp["anchor_points"], warp["sigma_px"])[0]
+    result = weights @ warp["coefficients"]
+    return float(result[0]), float(result[1])
 
 
-def _apply_arrays(x: np.ndarray, y: np.ndarray, anchors: Sequence[Anchor]):
+def _displacement_arrays(x: np.ndarray, y: np.ndarray, warp: Mapping):
     dx = np.zeros_like(x, dtype=np.float64)
     dy = np.zeros_like(y, dtype=np.float64)
-    total = np.zeros_like(x, dtype=np.float64)
-    for (anchor_x, anchor_y), (move_x, move_y), radius in anchors:
-        distance = np.hypot(x - anchor_x, y - anchor_y)
-        weight = _weight(distance, radius)
-        dx += move_x * weight
-        dy += move_y * weight
-        total += weight
-    denominator = np.maximum(1.0, total)
-    return x + dx / denominator, y + dy / denominator
+    sigma_sq = warp["sigma_px"] ** 2
+    for (anchor_x, anchor_y), (move_x, move_y) in zip(
+        warp["anchor_points"], warp["coefficients"]
+    ):
+        weight = np.exp(
+            -0.5 * ((x - anchor_x) ** 2 + (y - anchor_y) ** 2) / sigma_sq
+        )
+        dx += weight * move_x
+        dy += weight * move_y
+    return dx, dy
 
 
 def build_measurement_warp(
@@ -65,7 +60,15 @@ def build_measurement_warp(
     pixels_per_mm: float = 1.0,
     maximum_adjustment_ratio: float = 0.35,
 ) -> dict:
-    """Build a smooth local warp enforcing shoulder width and sleeve chords."""
+    """Build a smooth landmark warp enforcing shoulder width and sleeve chords.
+
+    The torso, neckline and hem landmarks remain fixed. Shoulder landmarks move
+    symmetrically about their midpoint. Each cuff centre is then placed at the
+    measured shoulder-to-cuff chord while preserving its observed direction.
+    Sleeve contour landmarks are stretched/compressed along that chord. A
+    Gaussian radial-basis field interpolates those displacements smoothly
+    through the image and exactly reproduces every landmark constraint.
+    """
     for name, value in (
         ("shoulder_width_mm", shoulder_width_mm),
         ("sleeve_length_mm", sleeve_length_mm),
@@ -91,7 +94,7 @@ def build_measurement_warp(
     observed_shoulder = _distance(left, right)
     if observed_shoulder <= 1e-6:
         raise ValueError("Detected shoulder landmarks are coincident.")
-    target_shoulder = shoulder_width_mm * pixels_per_mm
+    target_shoulder = float(shoulder_width_mm) * float(pixels_per_mm)
     shoulder_ratio = abs(target_shoulder - observed_shoulder) / observed_shoulder
     if shoulder_ratio > maximum_adjustment_ratio:
         raise ValueError(
@@ -103,99 +106,110 @@ def build_measurement_warp(
             (right[1] - left[1]) / observed_shoulder)
     center = ((left[0] + right[0]) / 2.0, (left[1] + right[1]) / 2.0)
     half_target = target_shoulder / 2.0
-    target_left = (center[0] - axis[0] * half_target,
-                   center[1] - axis[1] * half_target)
-    target_right = (center[0] + axis[0] * half_target,
-                    center[1] + axis[1] * half_target)
-
-    shoulder_anchors: list[Anchor] = []
-    shoulder_deltas = {
-        "l": (target_left[0] - left[0], target_left[1] - left[1]),
-        "r": (target_right[0] - right[0], target_right[1] - right[1]),
+    target_shoulders = {
+        "shoulder_l": (center[0] - axis[0] * half_target,
+                       center[1] - axis[1] * half_target),
+        "shoulder_r": (center[0] + axis[0] * half_target,
+                       center[1] + axis[1] * half_target),
     }
-    for side, shoulder_name, collar_name, armpit_name in (
-        ("l", "shoulder_l", "collar_l", "armpit_l"),
-        ("r", "shoulder_r", "collar_r", "armpit_r"),
-    ):
-        shoulder = points[shoulder_name]
-        radius = 0.9 * min(
-            _distance(shoulder, points[collar_name]),
-            _distance(shoulder, points[armpit_name]),
-        )
-        if radius <= 1e-6:
-            raise ValueError(f"Cannot establish a local shoulder support radius for side {side}.")
-        shoulder_anchors.append((shoulder, shoulder_deltas[side], radius))
+    exact_targets: dict[str, Point] = dict(points)
+    exact_targets.update(target_shoulders)
 
-    anchors: list[Anchor] = list(shoulder_anchors)
-    exact_targets = dict(points)
-    exact_targets["shoulder_l"] = target_left
-    exact_targets["shoulder_r"] = target_right
-    adjusted_names = {"shoulder_l", "shoulder_r"}
+    target_sleeve = float(sleeve_length_mm) * float(pixels_per_mm)
     sleeve_diagnostics = {}
-    target_sleeve = sleeve_length_mm * pixels_per_mm
+    adjusted_sleeve_names = set()
     for side in ("l", "r"):
         shoulder_name = f"shoulder_{side}"
         cuff_a_name, cuff_b_name = f"cuff_{side}", f"cuff_{side}_inner"
-        shoulder_after = _apply_scalar(points[shoulder_name], shoulder_anchors)
+        shoulder = points[shoulder_name]
+        shoulder_target = target_shoulders[shoulder_name]
         cuff_a, cuff_b = points[cuff_a_name], points[cuff_b_name]
         cuff_center = ((cuff_a[0] + cuff_b[0]) / 2.0,
                        (cuff_a[1] + cuff_b[1]) / 2.0)
-        cuff_after = _apply_scalar(cuff_center, shoulder_anchors)
-        observed = _distance(shoulder_after, cuff_after)
-        if observed <= 1e-6:
+        vector = (cuff_center[0] - shoulder[0], cuff_center[1] - shoulder[1])
+        observed_chord = hypot(*vector)
+        if observed_chord <= 1e-6:
             raise ValueError(f"Detected {side}-sleeve shoulder and cuff centre are coincident.")
-        ratio = abs(target_sleeve - observed) / observed
-        if ratio > maximum_adjustment_ratio:
+        adjustment_ratio = abs(target_sleeve - observed_chord) / observed_chord
+        if adjustment_ratio > maximum_adjustment_ratio:
             raise ValueError(
-                f"{side}-sleeve length correction {ratio:.1%} exceeds the "
+                f"{side}-sleeve length correction {adjustment_ratio:.1%} exceeds the "
                 f"{maximum_adjustment_ratio:.0%} automatic limit."
             )
-        vector = (cuff_after[0] - shoulder_after[0],
-                  cuff_after[1] - shoulder_after[1])
-        delta = (vector[0] * (target_sleeve / observed - 1.0),
-                 vector[1] * (target_sleeve / observed - 1.0))
-        radius = max(1.0, observed * 0.55)
-        sleeve_names = (
-            cuff_a_name, cuff_b_name,
+
+        unit = (vector[0] / observed_chord, vector[1] / observed_chord)
+        target_cuff_center = (
+            shoulder_target[0] + unit[0] * target_sleeve,
+            shoulder_target[1] + unit[1] * target_sleeve,
+        )
+        cuff_translation = (
+            target_cuff_center[0] - cuff_center[0],
+            target_cuff_center[1] - cuff_center[1],
+        )
+        exact_targets[cuff_a_name] = (
+            cuff_a[0] + cuff_translation[0], cuff_a[1] + cuff_translation[1]
+        )
+        exact_targets[cuff_b_name] = (
+            cuff_b[0] + cuff_translation[0], cuff_b[1] + cuff_translation[1]
+        )
+        adjusted_sleeve_names.update((cuff_a_name, cuff_b_name))
+
+        factor = target_sleeve / observed_chord
+        for name in (
             f"sleeve_{side}_outer_edge_mid",
             f"sleeve_{side}_inner_edge",
-        )
-        anchors.append((cuff_center, delta, radius))
-        for name in sleeve_names:
+        ):
             point = points[name]
-            if name in (cuff_a_name, cuff_b_name):
-                t = 1.0
-            else:
-                relative = (point[0] - shoulder_after[0], point[1] - shoulder_after[1])
-                t = max(0.0, min(1.0,
-                    (relative[0] * vector[0] + relative[1] * vector[1]) / (observed * observed)))
-            shoulder_adjusted = _apply_scalar(point, shoulder_anchors)
-            target_point = (
-                shoulder_adjusted[0] + delta[0] * t,
-                shoulder_adjusted[1] + delta[1] * t,
+            relative = (point[0] - shoulder[0], point[1] - shoulder[1])
+            along = relative[0] * unit[0] + relative[1] * unit[1]
+            exact_targets[name] = (
+                shoulder_target[0] + relative[0] + unit[0] * along * (factor - 1.0),
+                shoulder_target[1] + relative[1] + unit[1] * along * (factor - 1.0),
             )
-            exact_targets[name] = target_point
-            adjusted_names.add(name)
-            anchors.append((point, (target_point[0] - point[0], target_point[1] - point[1]), radius))
+            adjusted_sleeve_names.add(name)
+
         sleeve_diagnostics[side] = {
-            "observed_chord_px": observed,
+            "observed_chord_px": observed_chord,
             "target_chord_px": target_sleeve,
-            "observed_chord_mm": observed / pixels_per_mm,
+            "observed_chord_mm": observed_chord / pixels_per_mm,
             "normalized_chord_mm": target_sleeve / pixels_per_mm,
-            "relative_adjustment": ratio,
-            "cuff_center_displacement_px": list(delta),
+            "relative_adjustment": adjustment_ratio,
+            "cuff_center_displacement_px": list(cuff_translation),
         }
 
-    # Explicit zero-displacement anchors keep the torso and neckline fixed
-    # while the smooth field deforms only the shoulder/sleeve neighbourhood.
-    fixed_radius = max(24.0, 0.45 * max(observed_shoulder, target_sleeve))
-    for name, point in points.items():
-        if name not in adjusted_names:
-            anchors.append((point, (0.0, 0.0), fixed_radius))
+    # Build a Gaussian RBF displacement field through every detected landmark.
+    # Duplicate source coordinates are merged only when their targets agree.
+    unique_sources: list[Point] = []
+    unique_displacements: list[Point] = []
+    for name, source in points.items():
+        target = exact_targets[name]
+        displacement = (target[0] - source[0], target[1] - source[1])
+        duplicate = next(
+            (i for i, existing in enumerate(unique_sources)
+             if _distance(source, existing) <= 1e-6),
+            None,
+        )
+        if duplicate is not None:
+            existing = unique_displacements[duplicate]
+            if _distance(displacement, existing) > 1e-4:
+                raise ValueError(
+                    f"Conflicting measurement constraints at coincident landmark {name!r}."
+                )
+            continue
+        unique_sources.append(source)
+        unique_displacements.append(displacement)
+
+    anchor_points = np.asarray(unique_sources, dtype=np.float64)
+    displacements = np.asarray(unique_displacements, dtype=np.float64)
+    span = max(observed_shoulder, target_sleeve, 1.0)
+    sigma = max(24.0, span * 0.45)
+    system = _kernel(anchor_points, anchor_points, sigma)
+    system += np.eye(len(anchor_points), dtype=np.float64) * 1e-8
+    coefficients = np.linalg.solve(system, displacements)
 
     diagnostics = {
         "status": "applied",
-        "method": "smooth_local_measurement_displacement_field",
+        "method": "gaussian_rbf_landmark_constrained_warp",
         "coordinate_space": "normalized_image_pixels",
         "pixels_per_mm": pixels_per_mm,
         "shoulder_width": {
@@ -204,15 +218,21 @@ def build_measurement_warp(
             "observed_mm": observed_shoulder / pixels_per_mm,
             "normalized_mm": target_shoulder / pixels_per_mm,
             "relative_adjustment": shoulder_ratio,
-            "left_displacement_px": list(shoulder_deltas["l"]),
-            "right_displacement_px": list(shoulder_deltas["r"]),
         },
         "sleeves": sleeve_diagnostics,
         "preserved_dimensions": ["flat_chest_width", "body_length"],
+        "preserved_landmarks": [
+            name for name in points
+            if name not in target_shoulders and name not in adjusted_sleeve_names
+        ],
         "maximum_adjustment_ratio": maximum_adjustment_ratio,
+        "rbf_anchor_count": len(anchor_points),
+        "rbf_sigma_px": sigma,
     }
     return {
-        "anchors": anchors,
+        "anchor_points": anchor_points,
+        "coefficients": coefficients,
+        "sigma_px": sigma,
         "exact_targets": [
             (tuple(points[name]), tuple(target))
             for name, target in exact_targets.items()
@@ -222,11 +242,13 @@ def build_measurement_warp(
 
 
 def transform_measurement_point(point: Sequence[float], warp: Mapping) -> Point:
+    """Map a point through the same smooth measurement warp as the image."""
     source = _point(point, "point")
-    for anchor, target in warp.get("exact_targets", ()):
+    for anchor, target in warp["exact_targets"]:
         if _distance(source, anchor) <= 1e-6:
             return float(target[0]), float(target[1])
-    return _apply_scalar(source, warp["anchors"])
+    dx, dy = _displacement_scalar(source, warp)
+    return source[0] + dx, source[1] + dy
 
 
 def warp_image_to_measurements(image_path: str | Path, warp: Mapping) -> dict:
@@ -242,10 +264,11 @@ def warp_image_to_measurements(image_path: str | Path, warp: Mapping) -> dict:
     )
     source_x = target_x.astype(np.float64)
     source_y = target_y.astype(np.float64)
-    for _ in range(6):
-        mapped_x, mapped_y = _apply_arrays(source_x, source_y, warp["anchors"])
-        source_x = target_x - (mapped_x - source_x)
-        source_y = target_y - (mapped_y - source_y)
+    # Invert the forward deformation with fixed-point iterations.
+    for _ in range(8):
+        dx, dy = _displacement_arrays(source_x, source_y, warp)
+        source_x = target_x - dx
+        source_y = target_y - dy
     if image.ndim == 2:
         border = 255
     elif image.shape[2] == 4:
@@ -264,7 +287,12 @@ def warp_image_to_measurements(image_path: str | Path, warp: Mapping) -> dict:
         "width_px": width,
         "height_px": height,
         **warp["diagnostics"],
+        "warp_iterations": 8,
     }
 
 
-__all__ = ["build_measurement_warp", "transform_measurement_point", "warp_image_to_measurements"]
+__all__ = [
+    "build_measurement_warp",
+    "transform_measurement_point",
+    "warp_image_to_measurements",
+]
