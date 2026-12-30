@@ -294,7 +294,7 @@ class PreprocessGarmentImage:
         anchored = dict(landmarks)
         # Preserve the detector's horizontal hem-centre position and replace
         # only its vertical coordinate with the segmented silhouette boundary.
-        anchored["hem_center"] = (hem_x, float(boundary_y))
+        anchored["hem_center"] = (float(boundary_column), float(boundary_y))
         return anchored
 
     @staticmethod
