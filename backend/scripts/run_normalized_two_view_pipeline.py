@@ -23,6 +23,7 @@ from app.garment.landmark.landmark_service import GarmentLandmarkService
 from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibrator, ViewScaleReference
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
+from app.garment.pattern.mannequin_frame_normalization import build_mannequin_frame_normalization
 from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.garment_utils.garment_img_preprocessing import process_garment_img
 
@@ -61,6 +62,8 @@ def parse_args():
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--pixels-per-mm", type=float, default=1.0)
     parser.add_argument("--padding-px", type=int, default=32)
+    parser.add_argument("--mannequin-height-mm", type=float, default=1600.0)
+    parser.add_argument("--mannequin-height-world", type=float, default=1.6)
     return parser.parse_args()
 
 
@@ -234,6 +237,16 @@ def main():
         shutil.rmtree(output)
     output.mkdir(parents=True, exist_ok=True)
     normalized_input = normalize_garment_manifest(args.input.expanduser().resolve())
+    mannequin_frame = build_mannequin_frame_normalization(
+        {"measurements": normalized_input.measurements},
+        mannequin_height_mm=args.mannequin_height_mm,
+        mannequin_height_world=args.mannequin_height_world,
+    )
+    mannequin_frame_path = output / "mannequin-frame-normalization.json"
+    mannequin_frame_path.write_text(
+        json.dumps(mannequin_frame.as_dict(), indent=2) + "\\n",
+        encoding="utf-8",
+    )
     source_paths = {view: Path(normalized_input.images[view]["path"]).resolve()
                     for view in ("front", "back")}
     for view, path in source_paths.items():
@@ -435,6 +448,14 @@ def main():
             "units": "mm", "pixels_per_mm": args.pixels_per_mm,
             "padding_px": args.padding_px,
             "calibration_method": "measurement-based per-view affine calibration; synthetic back inherits front frame",
+        },
+        "mannequin_frame_normalization": {
+            "file": "mannequin-frame-normalization.json",
+            "coordinate_frame": "mannequin_world",
+            "mannequin_height_mm": mannequin_frame.mannequin_height_mm,
+            "mannequin_height_world": mannequin_frame.mannequin_height_world,
+            "world_units_per_mm": mannequin_frame.world_units_per_mm,
+            "policy": "Finished-garment measurements define each part's physical constraints; mannequin height defines the common world scale.",
         },
         "bootstrap": {
             "purpose": "calibration_only",
