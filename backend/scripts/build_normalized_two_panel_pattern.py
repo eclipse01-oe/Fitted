@@ -310,19 +310,6 @@ def main():
             "left": {"name": left_junction, "candidate_distances_px": left_candidates},
             "right": {"name": right_junction, "candidate_distances_px": right_candidates},
         }
-        measurement_warps[view] = build_measurement_warp(
-            {name: item["point"] for name, item in assessments.items()},
-            shoulder_width_mm=float(profile["finished_garment_measurements"]["shoulder_width"]) * 10.0,
-            sleeve_length_mm=float(profile["finished_garment_measurements"]["sleeve_length"]) * 10.0,
-            pixels_per_mm=pixels_per_mm,
-        )
-        measurement_normalization_reports[view] = measurement_warps[view]["diagnostics"]
-        shoulder_left = transform_measurement_point(
-            assessments["shoulder_l"]["point"], measurement_warps[view]
-        )
-        shoulder_right = transform_measurement_point(
-            assessments["shoulder_r"]["point"], measurement_warps[view]
-        )
         collar_left = assessments["collar_l"]["point"]
         collar_right = assessments["collar_r"]["point"]
         # Match ImageGuidedGarmentReconstructor's HPS construction: midpoint
@@ -331,14 +318,71 @@ def main():
             (collar_left[0] + collar_right[0]) / 2.0,
             (collar_left[1] + collar_right[1]) / 2.0,
         )
-        high_point = transform_measurement_point(high_point_raw, measurement_warps[view])
-        origin = (
-            (shoulder_left[0] + shoulder_right[0]) / 2.0,
-            high_point[1],
-        )
-        normalized_landmark_points = {
-            name: transform_measurement_point(item["point"], measurement_warps[view])
+        chest_left = assessments["armpit_l"]["point"]
+        chest_right = assessments["armpit_r"]["point"]
+        hem_center = assessments["hem_center"]["point"]
+        observed_chest_px = abs(chest_right[0] - chest_left[0])
+        observed_body_px = abs(hem_center[1] - high_point_raw[1])
+        if observed_chest_px <= 1e-6 or observed_body_px <= 1e-6:
+            raise ValueError(f"{view} has invalid chest/body calibration anchors.")
+        finished = profile["finished_garment_measurements"]
+        target_chest_px = float(finished["chest_flat_width"]) * 10.0 * pixels_per_mm
+        body_measurement_name = "front_body_length" if view == "front" else "back_body_length"
+        target_body_px = float(finished[body_measurement_name]) * 10.0 * pixels_per_mm
+        scale_x = target_chest_px / observed_chest_px
+        scale_y = target_body_px / observed_body_px
+        for axis_name, scale_value in (("chest", scale_x), ("body", scale_y)):
+            if abs(scale_value - 1.0) > 0.10:
+                raise ValueError(
+                    f"{view} final GarmentIQ {axis_name} refinement {scale_value:.4f} "
+                    "exceeds the 10% detection-drift limit."
+                )
+
+        def global_measurement_refinement(point):
+            return (
+                high_point_raw[0] + (float(point[0]) - high_point_raw[0]) * scale_x,
+                high_point_raw[1] + (float(point[1]) - high_point_raw[1]) * scale_y,
+            )
+
+        globally_normalized_landmarks = {
+            name: global_measurement_refinement(item["point"])
             for name, item in assessments.items()
+        }
+        measurement_warps[view] = build_measurement_warp(
+            globally_normalized_landmarks,
+            shoulder_width_mm=float(finished["shoulder_width"]) * 10.0,
+            sleeve_length_mm=float(finished["sleeve_length"]) * 10.0,
+            pixels_per_mm=pixels_per_mm,
+        )
+        shoulder_left = transform_measurement_point(
+            globally_normalized_landmarks["shoulder_l"], measurement_warps[view]
+        )
+        shoulder_right = transform_measurement_point(
+            globally_normalized_landmarks["shoulder_r"], measurement_warps[view]
+        )
+        high_point = transform_measurement_point(
+            global_measurement_refinement(high_point_raw), measurement_warps[view]
+        )
+        origin = (high_point[0], high_point[1])
+        normalized_landmark_points = {
+            name: transform_measurement_point(
+                globally_normalized_landmarks[name], measurement_warps[view]
+            )
+            for name in assessments
+        }
+        measurement_normalization_reports[view] = {
+            **measurement_warps[view]["diagnostics"],
+            "global_detection_refinement": {
+                "observed_chest_width_px": observed_chest_px,
+                "target_chest_width_px": target_chest_px,
+                "chest_scale": scale_x,
+                "normalized_chest_width_mm": target_chest_px / pixels_per_mm,
+                "observed_body_length_px": observed_body_px,
+                "target_body_length_px": target_body_px,
+                "body_scale": scale_y,
+                "normalized_body_length_mm": target_body_px / pixels_per_mm,
+                "maximum_detection_refinement_ratio": 0.10,
+            },
         }
         mapped = {
             name: normalized_pixel_to_pattern_cm(
@@ -385,7 +429,9 @@ def main():
             traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
                 normalized_pixel_to_pattern_cm(
-                    transform_measurement_point(point, measurement_warps[view]),
+                    transform_measurement_point(
+                        global_measurement_refinement(point), measurement_warps[view]
+                    ),
                     shoulder_origin_px=origin,
                     shoulder_slope_cm=shoulder_slope, pixels_per_mm=pixels_per_mm,
                     horizontal_sign=-1.0 if view == "back" else 1.0)
