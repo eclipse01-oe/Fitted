@@ -21,7 +21,12 @@ if str(BACKEND) not in sys.path:
 from app.garment.main import CreateGarment
 from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.landmark.landmark_service import GarmentLandmarkService
-from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibrator, ViewScaleReference
+from app.garment.pattern.coordinate_calibration import (
+    CoordinateCalibrationReport,
+    FrontBackCoordinateCalibrator,
+    ViewScaleEstimate,
+    ViewScaleReference,
+)
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.image_guided_pattern_bridge import ImageGuidedPatternBridge
@@ -622,12 +627,36 @@ def main():
         view: normalized_input.images[view]["source_type"]
         for view in ("front", "back")
     }
+    pattern_coordinate_calibration = CoordinateCalibrationReport(
+        views={
+            view: ViewScaleEstimate(
+                view=view,
+                status="measurement_normalized",
+                pixels_per_mm=1.0,
+                reference_count=0,
+                relative_spread=None,
+                reference_scales_px_per_mm=(),
+                issues=(
+                    "Identity transform: finished-garment measurements and mannequin "
+                    "height fixed this image frame to 1px/mm before HRNet detection.",
+                ),
+                pixel_to_mm_matrix=((1.0, 0.0), (0.0, 1.0)),
+                horizontal_pixels_per_mm=1.0,
+                vertical_pixels_per_mm=1.0,
+                horizontal_reference_count=0,
+                vertical_reference_count=0,
+            )
+            for view in ("front", "back")
+        },
+        consistency_tolerance=0.05,
+    )
     pattern_document = ImageGuidedPatternBridge().build_document(
         final_reconstruction,
         get_garment_profile(normalized_input.profile_name).construction,
         references_from_manifest(normalized_input),
         measurements_mm=finished_measurements,
         source_types_by_view=source_types_by_view,
+        coordinate_calibration=pattern_coordinate_calibration,
     )
     pattern_document["view_provenance"] = {
         view: {
