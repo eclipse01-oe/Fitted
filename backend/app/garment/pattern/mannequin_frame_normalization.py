@@ -72,8 +72,21 @@ def _measurement_map(manifest: Mapping[str, Any]) -> dict[str, float]:
     # Finished garment dimensions take precedence. Body measurements are not
     # substituted for finished-garment dimensions.
     entries = groups.get("finished_garment", [])
+    if isinstance(entries, Mapping):
+        # NormalizedGarmentInput stores {name: {value_mm: ...}}.
+        for name, item in entries.items():
+            if not isinstance(item, Mapping):
+                continue
+            value = item.get("value_mm")
+            if value is None:
+                continue
+            numeric = float(value)
+            if not isfinite(numeric) or numeric <= 0:
+                raise ValueError(f"Finished-garment measurement {name!r} must be positive and finite.")
+            result[str(name)] = numeric
+        return result
     if not isinstance(entries, list):
-        raise ValueError("measurements.finished_garment must be a list.")
+        raise ValueError("measurements.finished_garment must be a list or normalized mapping.")
 
     for item in entries:
         if not isinstance(item, Mapping):
@@ -135,7 +148,7 @@ def build_mannequin_frame_normalization(
             "shoulder_half_width": measurements["shoulder_width"] / 2.0,
         }),
         ("back_bodice", {
-            "chest_width": measurements["flat_chest_width"] / 2.0,
+            "chest_width": measurements["flat_chest_width"],
             "body_length": measurements["body_length"],
             "shoulder_half_width": measurements["shoulder_width"] / 2.0,
         }),
