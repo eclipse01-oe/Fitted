@@ -48,14 +48,14 @@ def _input(front_path, back_path=None):
     }
 
 
-def test_cv2_hem_boundary_replaces_only_hem_landmark_y():
+def test_cv2_derives_body_length_endpoint_below_outer_neckline():
     rgba = np.zeros((120, 100, 4), dtype=np.uint8)
     rgba[10:110, 20:81, 3] = 255
     landmarks = {
         "collar_l": (50.0, 18.0),
     }
 
-    anchored = PreprocessGarmentImage._anchor_hem_to_silhouette(
+    anchored = PreprocessGarmentImage._anchor_body_length_hem(
         rgba, landmarks, view="front"
     )
 
