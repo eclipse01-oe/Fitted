@@ -286,13 +286,12 @@ class PatternPanelGeometryReconstructor:
         *,
         calibration: CoordinateCalibrationReport | None,
     ) -> dict[str, GarmentViewReconstruction]:
-        """Construct synthetic back armholes from the front's sewing geometry.
+        """Construct synthetic back armholes from mirrored front evidence.
 
-        The six-landmark rigid registration is used only to express the front
-        armhole in back-image coordinates. No scaling or shearing is applied.
-        The back bodice edge and its sleeve-cap mate subsequently share this
-        single constrained trace. This is an explicit synthetic construction,
-        not a second HRNet observation.
+        When the normalized back is an exact horizontal flip, prefer the
+        already mirrored back-view feature path. The rigid six-landmark
+        registration remains a fallback for older callers that provide only
+        front-view paths.
         """
         front = views["front"]
         back = views["back"]
@@ -315,6 +314,26 @@ class PatternPanelGeometryReconstructor:
                     ),
                 ))
 
+            back_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
+            back_path = back_paths.get(back_name)
+            back_landmarks = back.geometry_landmarks
+            if back_path is not None:
+                constrained_points = _fit_path_endpoints(
+                    back_path.points,
+                    (
+                        back_landmarks[f"shoulder_{side}"],
+                        back_landmarks[f"armpit_{side}"],
+                    ),
+                )
+                back_paths[back_name] = ObservedFeaturePath(
+                    name=back_name,
+                    points=constrained_points,
+                    source=back_path.source,
+                    confidence=back_path.confidence,
+                    assumption=back_path.assumption,
+                )
+                continue
+
             back_to_front, _ = cls._fit_back_to_front(
                 side,
                 front,
@@ -322,15 +341,7 @@ class PatternPanelGeometryReconstructor:
                 calibration=calibration,
             )
             front_to_back = _invert_row_affine_transform(back_to_front)
-            constrained_points = _transform_path(
-                front_path.points,
-                front_to_back,
-            )
-            # Rigid six-anchor registration is a best fit and can leave a
-            # residual at the armhole junctions. A synthetic back has no
-            # independent evidence to preserve that residual, so smoothly
-            # close the curve onto its declared shoulder/armpit anchors.
-            back_landmarks = back.geometry_landmarks
+            constrained_points = _transform_path(front_path.points, front_to_back)
             constrained_points = _fit_path_endpoints(
                 constrained_points,
                 (
@@ -338,7 +349,6 @@ class PatternPanelGeometryReconstructor:
                     back_landmarks[f"armpit_{side}"],
                 ),
             )
-            back_name = f"back_{'left' if side == 'l' else 'right'}_armhole"
             back_paths[back_name] = ObservedFeaturePath(
                 name=back_name,
                 points=constrained_points,
