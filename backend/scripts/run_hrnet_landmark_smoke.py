@@ -81,7 +81,11 @@ def main() -> None:
             for name, point in landmarks.items()
         },
         "raw_garmentiq_scores": detector.last_confidences,
-        "mapping_status": "candidate; verify front/back left-right orientation visually",
+        "raw_model_coordinate_count": int(len(detector.last_raw_coordinates)),
+        "raw_model_scores": detector.last_raw_confidences.reshape(-1).tolist(),
+        "unmapped_model_keypoint_ids": list(detector.last_unmapped_keypoint_ids),
+        "fitted_mapping_status": detector.last_mapping_status,
+        "mapping_warning": "FITTED side correspondence remains candidate; verify front/back left-right orientation visually.",
         "overlay": overlay_path.name,
     }
     metadata_path.write_text(
