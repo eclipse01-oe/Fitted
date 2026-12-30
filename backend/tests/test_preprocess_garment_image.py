@@ -10,6 +10,7 @@ class FixedDetector:
     def __call__(self, image_rgb, *, view, profile_name):
         height, width = image_rgb.shape[:2]
         return {
+            "collar_center_outer": (width * 0.5, height * 0.12),
             "armpit_l": (width * 0.2, height * 0.45),
             "armpit_r": (width * 0.8, height * 0.45),
             "shoulder_l": (width * 0.28, height * 0.2),
