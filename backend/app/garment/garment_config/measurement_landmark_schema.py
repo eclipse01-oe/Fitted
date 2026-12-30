@@ -187,9 +187,6 @@ def _point(name: str) -> MeasurementAnchor:
     return MeasurementAnchor("landmark", (name,))
 
 
-def _midpoint(left: str, right: str) -> MeasurementAnchor:
-    return MeasurementAnchor("midpoint", (left, right))
-
 
 SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
     profile_name="short_sleeve_shirt",
@@ -221,13 +218,16 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             required=False, weight=2.0,
             reason="Apply only when a real back image is supplied.",
         ),
-        # GarmentIQ provides one named cuff endpoint for this profile.
-        # Use that direct right-sleeve chord; do not invent the missing left
-        # cuff landmarks or substitute the sleeve silhouette midpoint.
+        # GarmentIQ names only the right outer cuff corner. FITTED's
+        # sleeve_length is measured to the cuff centre, so the named corner
+        # cannot be substituted. Keep this measurement visible but do not use
+        # it until the opposite cuff endpoint is derived from the silhouette.
         MeasurementLandmarkMapping(
-            "sleeve_length", "finished_garment", "front", "mapped",
-            "straight_line", _point("shoulder_r"), _point("cuff_r"),
-            required=True, weight=1.5,
+            "sleeve_length", "finished_garment", None, "unsupported",
+            reason=(
+                "Only the outer right cuff corner is named by HRNet; "
+                "the cuff-centre endpoint must be derived from the silhouette."
+            ),
         ),
         # GarmentIQ's named outer neckline point is ID 2 (neck_left_outer).
         # CV2 projects vertically from that X coordinate to the bottom mask
