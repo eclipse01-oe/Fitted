@@ -8,11 +8,13 @@ from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
 
 
-def test_maps_one_based_garmentiq_ids_to_fitted_names_for_selected_view():
+def test_maps_only_named_one_based_garmentiq_ids_to_fitted_names():
     profile = get_garment_profile("short_sleeve_shirt")
     mappings = tuple(
         item for item in profile.landmark_mappings
-        if item.view == "front" and item.fitted_name is not None
+        if item.view == "front"
+        and item.fitted_name is not None
+        and item.garmentiq_name is not None
     )
     coordinates = np.zeros((1, 25, 2), dtype=np.float32)
     for keypoint_id in range(1, 26):
@@ -24,35 +26,36 @@ def test_maps_one_based_garmentiq_ids_to_fitted_names_for_selected_view():
         image_shape=(100, 100),
     )
 
-    assert landmarks["collar_center_outer"] == (2.0, 3.0)
-    assert landmarks["collar_l"] == (4.0, 6.0)
-    assert landmarks["shoulder_l"] == (14.0, 21.0)
-    assert landmarks["armpit_l"] == (24.0, 36.0)
-    assert landmarks["shoulder_r"] == (50.0, 75.0)
+    assert landmarks == {
+        "collar_l": (4.0, 6.0),
+        "shoulder_l": (14.0, 21.0),
+        "armpit_l": (24.0, 36.0),
+        "armpit_r": (40.0, 60.0),
+        "cuff_r": (46.0, 69.0),
+        "shoulder_r": (50.0, 75.0),
+    }
+    assert "collar_center_outer" not in landmarks
+    assert "hem_center" not in landmarks
 
 
-def test_skips_low_confidence_and_out_of_image_points():
+def test_preserves_raw_hrnet_scores_above_one_without_probability_filtering():
     profile = get_garment_profile("short_sleeve_shirt")
     mappings = tuple(
         item for item in profile.landmark_mappings
-        if item.view == "front" and item.fitted_name is not None
+        if item.view == "front"
+        and item.fitted_name is not None
+        and item.garmentiq_name is not None
     )
-    coordinates = np.full((25, 2), 20.0, dtype=np.float32)
-    confidence = np.ones((25, 1), dtype=np.float32)
-    confidence[0, 0] = 0.1
-    coordinates[1] = (150.0, 20.0)
+    confidence = np.ones((1, 25, 1), dtype=np.float32)
+    confidence[0, 22, 0] = 1.0076
 
-    landmarks = GarmentIQLandmarkDetector._map_coordinates(
-        coordinates,
+    scores = GarmentIQLandmarkDetector._map_confidences(
+        confidence,
         mappings,
-        image_shape=(100, 100),
-        confidences=confidence,
-        minimum_confidence=0.5,
+        coordinate_count=25,
     )
 
-    assert "collar_center_outer" not in landmarks
-    assert "collar_l" not in landmarks
-    assert "shoulder_l" in landmarks
+    assert scores["cuff_r"] == pytest.approx(1.0076)
 
 
 def test_rejects_unexpected_hrnet_batch_size():
