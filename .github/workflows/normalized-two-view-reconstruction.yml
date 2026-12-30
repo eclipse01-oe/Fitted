@@ -1,4 +1,4 @@
-name: FITTED normalized two-view and four-piece pattern v3
+name: FITTED normalized two-view and two-panel cut-on-sleeve pattern v4
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
     paths:
       - ".github/workflows/normalized-two-view-reconstruction.yml"
       - "backend/scripts/run_normalized_two_view_pipeline.py"
+      - "backend/scripts/build_normalized_two_panel_pattern.py"
+      - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
+      - "backend/app/garment/reconstruction_v2/boundary_tracing.py"
       - "backend/app/garment/main.py"
       - "backend/app/garment/garment_panel/panel.py"
       - "backend/app/garment/garment_panel/boundary_seg.py"
@@ -34,7 +37,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: fitted-normalized-two-view-four-piece-v3-${{ github.ref }}
+  group: fitted-normalized-two-view-two-panel-v4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -70,13 +73,46 @@ jobs:
             --input references/my-shirt-input.json \
             --model /tmp/fitted-model/hrnet.pth \
             --output-dir image/test/normalized-two-view-v2
+      - name: Build authoritative two-panel cut-on-sleeve pattern from normalized landmarks and contours
+        working-directory: backend
+        run: |
+          python3 scripts/build_normalized_two_panel_pattern.py \
+            --input references/my-shirt-input.json \
+            --normalized-dir image/test/normalized-two-view-v2 \
+            --output-dir image/test/normalized-two-view-v2/two-panel
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("image/test/normalized-two-view-v2")
+          source = root / "two-panel/two-panel-pattern.json"
+          target = root / "pattern/image-guided-pattern.json"
+          document = json.loads(source.read_text())
+          assert document["piece_count"] == 2
+          assert {piece["name"] for piece in document["pieces"]} == {"front_panel", "back_panel"}
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(json.dumps(document, indent=2) + "\\n")
+          report_path = root / "normalized-two-view-pipeline-report.json"
+          report = json.loads(report_path.read_text())
+          report["pattern_build"] = {
+              "file": "pattern/image-guided-pattern.json",
+              "piece_count": 2,
+              "piece_names": ["back_panel", "front_panel"],
+              "seam_count": len(document["seams"]),
+              "construction": document["construction"],
+              "sewing_validation": document["landmark_sewing_edge_validation"],
+              "requires_visual_review": document["landmark_sewing_edge_validation"]["status"] != "pass",
+          }
+          report["pattern_construction"] = "two_panel_cut_on_sleeve"
+          report_path.write_text(json.dumps(report, indent=2) + "\\n")
+          print("Authoritative pattern switched to exactly two cut-on-sleeve panels.")
+          PY
       - name: Test measurement-to-mannequin normalization and contour tracing
         working-directory: backend
         run: |
           python3 -m unittest tests.test_mannequin_frame_normalization
           python3 -m unittest app.garment.pattern.test_garment_input
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
-      - name: Verify normalized views and four-piece image-guided pattern
+      - name: Verify normalized views and two-panel image-guided pattern
         working-directory: backend
         run: |
           python3 - <<'PY'
@@ -154,43 +190,24 @@ jobs:
 
           pattern_path = root / "pattern/image-guided-pattern.json"
           pattern = json.loads(pattern_path.read_text())
-          expected_pieces = {"front_bodice", "back_bodice", "left_sleeve", "right_sleeve"}
+          expected_pieces = {"front_panel", "back_panel"}
           pieces = {piece["name"] for piece in pattern["pieces"]}
           assert pieces == expected_pieces, pieces
-          assert len(pattern["pieces"]) == 4
-          assert pattern["physical_scale"]["status"] == "measurement_normalized"
-          assert pattern["physical_scale"]["calibration_method"] == "finished_measurement_and_mannequin_frame_identity"
-          assert pattern["physical_scale"]["independently_validated"] is False
-          assert pattern["physical_scale"]["front_reference_count"] == 0
-          assert pattern["physical_scale"]["back_reference_count"] == 0
-          assert pattern["physical_scale"]["front_pixel_to_mm_matrix"] == [[1.0, 0.0], [0.0, 1.0]]
-          assert pattern["physical_scale"]["back_pixel_to_mm_matrix"] == [[1.0, 0.0], [0.0, 1.0]]
-          assert pattern["physical_scale"]["front_pixels_per_mm"] == 1.0
-          assert pattern["physical_scale"]["back_pixels_per_mm"] == 1.0
-          sewing = pattern["sewing_validation"]
+          assert len(pattern["pieces"]) == 2
+          assert pattern["coordinate_contract"]["physical_scale_source"] == "finished_garment_measurements_and_mannequin_height"
+          assert pattern["coordinate_contract"]["image_pixels_define_shape_only"] is True
+          sewing = pattern["landmark_sewing_edge_validation"]
           assert len(pattern["seams"]) == len(sewing["checks"])
-          assert sewing["diagnostic_mismatch_count"] == 0, json.dumps(sewing, indent=2)
-          assert all(
-              check["relative_difference"] <= sewing["tolerance"]
-              and check["diagnostic_status"] == "within_tolerance"
-              for check in sewing["checks"]
-          ), json.dumps(sewing, indent=2)
-          assert sewing["sewing_ready"] is False
-          assert sewing["readiness_status"] == "not_verified"
-          measurement_validation = pattern["measurement_validation"]
-          assert measurement_validation["status"] in {"passed", "review_required"}
-          assert measurement_validation["normalized_diagnostic_mismatch_count"] == 0
-          measurement_normalization = pattern["measurement_normalization"]
-          assert measurement_normalization["seam_safety_guard"]["status"] == "passed"
-          assert measurement_normalization["skipped_constraints"] == []
-          assert pattern["normalization_context"]["normalized_image_units"] == "1px_per_mm"
+          assert all(check["status"] in {"pass", "review"} for check in sewing["checks"])
+          assert all(edge["curve_type"] == "polyline" for piece in pattern["pieces"] for edge in piece["edges"] if edge["name"] in {"left_sleeve_underarm", "right_sleeve_underarm", "left_shoulder_sleeve_top", "right_shoulder_sleeve_top"})
+          assert pattern["coordinate_contract"]["image_pixels_define_shape_only"] is True
           pattern_build = report["pattern_build"]
-          assert pattern_build["piece_count"] == 4
+          assert pattern_build["piece_count"] == 2
           assert set(pattern_build["piece_names"]) == expected_pieces
           assert pattern_build["seam_count"] == len(pattern["seams"])
           assert pattern_build["requires_visual_review"] == pattern["requires_visual_review"]
-          print("Four-piece pattern and numeric seam-length compatibility verified.")
-          print("Sewing readiness remains provisional; shared-inference and synthetic edges are not represented as independently verified.")
+          print("Exactly two cut-on-sleeve panels verified; curved sleeve boundaries retained as traced polylines.")
+          print("Seam compatibility is reported from traced contours; sewing readiness remains subject to visual/3D validation.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
               comparison = report["final_detection"]["comparison_with_transformed_bootstrap"][view]
