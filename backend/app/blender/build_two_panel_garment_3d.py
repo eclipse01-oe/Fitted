@@ -143,11 +143,16 @@ def make_mapper(profile, pattern_document):
     upper_radius = float(finished["upper_sleeve_circumference"]) / (2 * math.pi) * scale
     cuff_radius = float(finished["sleeve_opening_circumference"]) / (2 * math.pi) * scale
 
+    def point_xy(point):
+        if isinstance(point, dict):
+            return (float(point["x"]), float(point["y"]))
+        return (float(point[0]), float(point[1]))
+
     def path_from_edge(edge):
         return (
-            [tuple(map(float, edge["start"]))]
-            + [tuple(map(float, point)) for point in edge.get("control_points", [])]
-            + [tuple(map(float, edge["end"]))]
+            [point_xy(edge["start"])]
+            + [point_xy(point) for point in edge.get("control_points", [])]
+            + [point_xy(edge["end"])]
         )
 
     def mean_x(path):
