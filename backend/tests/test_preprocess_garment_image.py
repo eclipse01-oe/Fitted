@@ -52,6 +52,23 @@ def _input(front_path, back_path=None):
     }
 
 
+def test_cv2_hem_boundary_replaces_only_hem_landmark_y():
+    rgba = np.zeros((120, 100, 4), dtype=np.uint8)
+    rgba[10:110, 20:81, 3] = 255
+    landmarks = {
+        "collar_center_outer": (50.0, 18.0),
+        "hem_center": (50.0, 80.0),
+    }
+
+    anchored = PreprocessGarmentImage._anchor_hem_to_silhouette(
+        rgba, landmarks, view="front"
+    )
+
+    assert anchored["hem_center"] == (50.0, 109.0)
+    assert anchored["collar_center_outer"] == (50.0, 18.0)
+    assert landmarks["hem_center"] == (50.0, 80.0)
+
+
 def test_input_validation_requires_front():
     processor = PreprocessGarmentImage(FixedDetector())
     try:
