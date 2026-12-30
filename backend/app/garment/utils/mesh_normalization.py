@@ -13,6 +13,7 @@ from typing import Mapping, Sequence
 import cv2
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.sparse import lil_matrix
 from scipy.spatial import Delaunay, QhullError
 
 from app.garment.utils.measurement_constraints import MeasurementConstraint
@@ -214,6 +215,26 @@ def normalize_garment_mesh(
         raise MeshNormalizationError("Initial mesh contains degenerate triangles.")
 
     # Each residual uses only its local mesh edge or measurement path.
+    # Sparse dependency pattern: every edge residual touches two vertices,
+    # each anchor residual touches one vertex, and each measurement residual
+    # touches only the vertices on its own landmark path.
+    residual_count = len(edges) + 2 * len(source) + len(constraint_ids)
+    jac_sparsity = lil_matrix((residual_count, 2 * len(source)), dtype=np.int8)
+    row = 0
+    for a, b in edges:
+        jac_sparsity[row, 2 * int(a):2 * int(a) + 2] = 1
+        jac_sparsity[row, 2 * int(b):2 * int(b) + 2] = 1
+        row += 1
+    for vertex in range(len(source)):
+        jac_sparsity[row, 2 * vertex] = 1
+        row += 1
+        jac_sparsity[row, 2 * vertex + 1] = 1
+        row += 1
+    for _, ids in constraint_ids:
+        for vertex in set(ids):
+            jac_sparsity[row, 2 * vertex:2 * vertex + 2] = 1
+        row += 1
+
     def residual(vector):
         points = vector.reshape(-1, 2)
         edge_lengths = np.linalg.norm(points[edge_i] - points[edge_j], axis=1)
@@ -229,7 +250,8 @@ def normalize_garment_mesh(
         return np.concatenate((edge_res, anchor_res, np.asarray(measurement_res)))
 
     solution = least_squares(
-        residual, initial.ravel(), method="trf", max_nfev=max_nfev,
+        residual, initial.ravel(), method="trf", jac_sparsity=jac_sparsity,
+        tr_solver="lsmr", max_nfev=max_nfev,
         ftol=1e-7, xtol=1e-7, gtol=1e-7,
     )
     target = solution.x.reshape(-1, 2)
