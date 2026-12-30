@@ -50,7 +50,7 @@ def _input(front_path, back_path=None):
 
 def test_cv2_derives_body_length_endpoint_below_outer_neckline():
     rgba = np.zeros((120, 100, 4), dtype=np.uint8)
-    rgba[10:110, 20:81, 3] = 255
+    rgba[10:112, 20:81, 3] = 255
     landmarks = {
         "collar_l": (50.0, 18.0),
     }
@@ -59,7 +59,7 @@ def test_cv2_derives_body_length_endpoint_below_outer_neckline():
         rgba, landmarks, view="front"
     )
 
-    assert anchored["body_length_hem"] == (50.0, 109.0)
+    assert anchored["body_length_hem"] == (50.0, 111.0)
     assert anchored["collar_l"] == (50.0, 18.0)
     assert "body_length_hem" not in landmarks
 
