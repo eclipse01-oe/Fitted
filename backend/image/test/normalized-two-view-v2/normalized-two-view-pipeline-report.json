@@ -9,6 +9,14 @@
     "padding_px": 32,
     "calibration_method": "measurement-based per-view affine calibration; synthetic back inherits front frame"
   },
+  "mannequin_frame_normalization": {
+    "file": "mannequin-frame-normalization.json",
+    "coordinate_frame": "mannequin_world",
+    "mannequin_height_mm": 1600.0,
+    "mannequin_height_world": 1.6,
+    "world_units_per_mm": 0.001,
+    "policy": "Finished-garment measurements define each part's physical constraints; mannequin height defines the common world scale."
+  },
   "bootstrap": {
     "purpose": "calibration_only",
     "landmarks_used_for_pattern_or_sewing": false,

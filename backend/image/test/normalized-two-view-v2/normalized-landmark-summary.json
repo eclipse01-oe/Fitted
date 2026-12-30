@@ -38,7 +38,7 @@
             673.6458333333333,
             183.14583333333326
           ],
-          "confidence": 0.9583989381790161,
+          "confidence": 0.9583990573883057,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -49,7 +49,7 @@
             534.2708333333333,
             155.27083333333326
           ],
-          "confidence": 0.9188093543052673,
+          "confidence": 0.9188095331192017,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -60,7 +60,7 @@
             580.7291666666666,
             238.89583333333326
           ],
-          "confidence": 0.9389808773994446,
+          "confidence": 0.9389806985855103,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -71,7 +71,7 @@
             673.6458333333333,
             266.77083333333326
           ],
-          "confidence": 0.89803147315979,
+          "confidence": 0.8980315327644348,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -82,7 +82,7 @@
             775.8541666666666,
             238.89583333333326
           ],
-          "confidence": 0.920070230960846,
+          "confidence": 0.9200705289840698,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -93,7 +93,7 @@
             822.3125,
             173.85416666666663
           ],
-          "confidence": 0.8957997560501099,
+          "confidence": 0.8957998752593994,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -104,7 +104,7 @@
             385.60416666666663,
             192.4375
           ],
-          "confidence": 0.8589959144592285,
+          "confidence": 0.858995795249939,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -115,7 +115,7 @@
             274.10416666666663,
             266.77083333333326
           ],
-          "confidence": 0.9034739136695862,
+          "confidence": 0.9034737944602966,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -137,7 +137,7 @@
             348.4375,
             461.89583333333326
           ],
-          "confidence": 0.8291077613830566,
+          "confidence": 0.8291076421737671,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -148,7 +148,7 @@
             367.0208333333333,
             434.02083333333326
           ],
-          "confidence": 0.8247823715209961,
+          "confidence": 0.8247821927070618,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -159,7 +159,7 @@
             385.60416666666663,
             387.5625
           ],
-          "confidence": 0.6136680245399475,
+          "confidence": 0.6136678457260132,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -170,7 +170,7 @@
             376.3125,
             452.60416666666663
           ],
-          "confidence": 0.7008121013641357,
+          "confidence": 0.7008122205734253,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -181,7 +181,7 @@
             376.3125,
             629.1458333333333
           ],
-          "confidence": 0.8618164658546448,
+          "confidence": 0.8618162870407104,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -214,7 +214,7 @@
             998.8541666666666,
             889.3125
           ],
-          "confidence": 0.9777931571006775,
+          "confidence": 0.9777929782867432,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -225,7 +225,7 @@
             989.5624999999999,
             657.0208333333333
           ],
-          "confidence": 0.7841229438781738,
+          "confidence": 0.7841227650642395,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -236,7 +236,7 @@
             970.9791666666666,
             443.3125
           ],
-          "confidence": 0.6452065110206604,
+          "confidence": 0.6452065706253052,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -258,7 +258,7 @@
             989.5624999999999,
             461.89583333333326
           ],
-          "confidence": 0.8039484024047852,
+          "confidence": 0.8039483428001404,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -269,7 +269,7 @@
             1017.4374999999999,
             499.0625
           ],
-          "confidence": 0.9371916055679321,
+          "confidence": 0.9371917247772217,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -280,7 +280,7 @@
             1203.2708333333333,
             396.85416666666663
           ],
-          "confidence": 0.9396184086799622,
+          "confidence": 0.9396182894706726,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -291,7 +291,7 @@
             1073.1875,
             294.64583333333326
           ],
-          "confidence": 0.8419037461280823,
+          "confidence": 0.8419036269187927,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         },
@@ -302,7 +302,7 @@
             961.6874999999999,
             211.02083333333326
           ],
-          "confidence": 0.8573219180107117,
+          "confidence": 0.8573218584060669,
           "status": "ok",
           "source": "garmentiq_second_pass_on_normalized_front"
         }
@@ -321,7 +321,7 @@
             663.3541666666667,
             183.14583333333326
           ],
-          "confidence": 0.9583989381790161,
+          "confidence": 0.9583990573883057,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_center_outer",
@@ -334,7 +334,7 @@
             802.7291666666667,
             155.27083333333326
           ],
-          "confidence": 0.9188093543052673,
+          "confidence": 0.9188095331192017,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_l",
@@ -347,7 +347,7 @@
             756.2708333333334,
             238.89583333333326
           ],
-          "confidence": 0.9389808773994446,
+          "confidence": 0.9389806985855103,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_inner_edge_anchor_1",
@@ -360,7 +360,7 @@
             663.3541666666667,
             266.77083333333326
           ],
-          "confidence": 0.89803147315979,
+          "confidence": 0.8980315327644348,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_center_inner",
@@ -373,7 +373,7 @@
             561.1458333333334,
             238.89583333333326
           ],
-          "confidence": 0.920070230960846,
+          "confidence": 0.9200705289840698,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_inner_edge_anchor_2",
@@ -386,7 +386,7 @@
             514.6875,
             173.85416666666663
           ],
-          "confidence": 0.8957997560501099,
+          "confidence": 0.8957998752593994,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "collar_r",
@@ -399,7 +399,7 @@
             951.3958333333334,
             192.4375
           ],
-          "confidence": 0.8589959144592285,
+          "confidence": 0.858995795249939,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "shoulder_l",
@@ -412,7 +412,7 @@
             1062.8958333333335,
             266.77083333333326
           ],
-          "confidence": 0.9034739136695862,
+          "confidence": 0.9034737944602966,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "sleeve_l_outer_edge_mid",
@@ -438,7 +438,7 @@
             988.5625,
             461.89583333333326
           ],
-          "confidence": 0.8291077613830566,
+          "confidence": 0.8291076421737671,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "cuff_l_inner",
@@ -451,7 +451,7 @@
             969.9791666666667,
             434.02083333333326
           ],
-          "confidence": 0.8247823715209961,
+          "confidence": 0.8247821927070618,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "sleeve_l_inner_edge",
@@ -464,7 +464,7 @@
             951.3958333333334,
             387.5625
           ],
-          "confidence": 0.6136680245399475,
+          "confidence": 0.6136678457260132,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "armpit_l",
@@ -477,7 +477,7 @@
             960.6875,
             452.60416666666663
           ],
-          "confidence": 0.7008121013641357,
+          "confidence": 0.7008122205734253,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "side_seam_l_upper",
@@ -490,7 +490,7 @@
             960.6875,
             629.1458333333333
           ],
-          "confidence": 0.8618164658546448,
+          "confidence": 0.8618162870407104,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "side_seam_l_mid",
@@ -529,7 +529,7 @@
             338.14583333333337,
             889.3125
           ],
-          "confidence": 0.9777931571006775,
+          "confidence": 0.9777929782867432,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "hem_r_corner",
@@ -542,7 +542,7 @@
             347.4375000000001,
             657.0208333333333
           ],
-          "confidence": 0.7841229438781738,
+          "confidence": 0.7841227650642395,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "side_seam_r_mid",
@@ -555,7 +555,7 @@
             366.02083333333337,
             443.3125
           ],
-          "confidence": 0.6452065110206604,
+          "confidence": 0.6452065706253052,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "side_seam_r_upper",
@@ -581,7 +581,7 @@
             347.4375000000001,
             461.89583333333326
           ],
-          "confidence": 0.8039484024047852,
+          "confidence": 0.8039483428001404,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "sleeve_r_inner_edge",
@@ -594,7 +594,7 @@
             319.5625000000001,
             499.0625
           ],
-          "confidence": 0.9371916055679321,
+          "confidence": 0.9371917247772217,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "cuff_r_inner",
@@ -607,7 +607,7 @@
             133.72916666666674,
             396.85416666666663
           ],
-          "confidence": 0.9396184086799622,
+          "confidence": 0.9396182894706726,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "cuff_r",
@@ -620,7 +620,7 @@
             263.8125,
             294.64583333333326
           ],
-          "confidence": 0.8419037461280823,
+          "confidence": 0.8419036269187927,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "sleeve_r_outer_edge_mid",
@@ -633,7 +633,7 @@
             375.3125000000001,
             211.02083333333326
           ],
-          "confidence": 0.8573219180107117,
+          "confidence": 0.8573218584060669,
           "status": "ok",
           "source": "mirrored_front_second_pass_garmentiq_detection",
           "derived_from_landmark": "shoulder_r",
@@ -653,7 +653,7 @@
           655.0625,
           183.14583333333326
         ],
-        "confidence": 0.9455992579460144,
+        "confidence": 0.9455991983413696,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -664,7 +664,7 @@
           515.6875,
           173.85416666666663
         ],
-        "confidence": 0.9013209342956543,
+        "confidence": 0.9013208746910095,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -675,7 +675,7 @@
           562.1458333333333,
           238.89583333333326
         ],
-        "confidence": 0.921996533870697,
+        "confidence": 0.9219962358474731,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -686,7 +686,7 @@
           655.0625,
           266.77083333333326
         ],
-        "confidence": 0.8817663788795471,
+        "confidence": 0.8817664384841919,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -697,7 +697,7 @@
           757.2708333333333,
           229.60416666666663
         ],
-        "confidence": 0.9207233190536499,
+        "confidence": 0.920723021030426,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -708,7 +708,7 @@
           794.4375,
           155.27083333333326
         ],
-        "confidence": 0.9149561524391174,
+        "confidence": 0.9149562120437622,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -730,7 +730,7 @@
           246.22916666666666,
           313.22916666666663
         ],
-        "confidence": 0.8772953152656555,
+        "confidence": 0.8772951364517212,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -752,7 +752,7 @@
           320.5625,
           499.0625
         ],
-        "confidence": 0.882186233997345,
+        "confidence": 0.8821864724159241,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -763,7 +763,7 @@
           339.1458333333333,
           461.89583333333326
         ],
-        "confidence": 0.8355513215065002,
+        "confidence": 0.8355514407157898,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -774,7 +774,7 @@
           367.0208333333333,
           378.27083333333326
         ],
-        "confidence": 0.6156162619590759,
+        "confidence": 0.6156164407730103,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -785,7 +785,7 @@
           357.72916666666663,
           461.89583333333326
         ],
-        "confidence": 0.6650851368904114,
+        "confidence": 0.6650850772857666,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -796,7 +796,7 @@
           348.4375,
           647.7291666666665
         ],
-        "confidence": 0.8074473142623901,
+        "confidence": 0.8074471354484558,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -807,7 +807,7 @@
           339.1458333333333,
           889.3125
         ],
-        "confidence": 0.95783931016922,
+        "confidence": 0.9578391313552856,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -818,7 +818,7 @@
           655.0625,
           880.0208333333333
         ],
-        "confidence": 0.9017370343208313,
+        "confidence": 0.9017369747161865,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -851,7 +851,7 @@
           961.6874999999999,
           434.02083333333326
         ],
-        "confidence": 0.6879472732543945,
+        "confidence": 0.6879470944404602,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -862,7 +862,7 @@
           952.3958333333333,
           368.97916666666663
         ],
-        "confidence": 0.6122507452964783,
+        "confidence": 0.612250566482544,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -873,7 +873,7 @@
           961.6874999999999,
           424.72916666666663
         ],
-        "confidence": 0.7123997807502747,
+        "confidence": 0.7123997211456299,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -884,7 +884,7 @@
           980.2708333333333,
           461.89583333333326
         ],
-        "confidence": 0.9060878753662109,
+        "confidence": 0.9060877561569214,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -906,7 +906,7 @@
           1054.6041666666665,
           257.47916666666663
         ],
-        "confidence": 0.910119891166687,
+        "confidence": 0.9101197123527527,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       },
@@ -917,7 +917,7 @@
           943.1041666666666,
           192.4375
         ],
-        "confidence": 0.8788881301879883,
+        "confidence": 0.8788881897926331,
         "status": "ok",
         "source": "garmentiq_second_pass_on_normalized_back_diagnostic"
       }
