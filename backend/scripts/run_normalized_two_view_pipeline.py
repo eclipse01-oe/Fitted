@@ -24,8 +24,6 @@ from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibr
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.mannequin_frame_normalization import build_mannequin_frame_normalization
-from app.garment.garment_config.garment_profiles import get_garment_profile
-from app.garment.garment_utils.garment_img_preprocessing import process_garment_img
 
 _REQUIRED = {
     "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
@@ -103,11 +101,21 @@ def warp_to_physical_frame(source, pixel_to_mm, destination, pixels_per_mm, padd
     }
 
 
-def warp_cutout_to_physical_frame(source, affine, destination, details, segmentation):
-    """Segment the original photograph, then warp RGB and alpha together."""
-    cutout = process_garment_img(
-        source, max_width=None, segmentation=segmentation
-    )
+def warp_cutout_to_physical_frame(source, source_mask, affine, destination, details):
+    """Reuse the bootstrap silhouette mask and warp RGB and alpha together."""
+    image = cv2.imread(str(source), cv2.IMREAD_COLOR)
+    if image is None:
+        raise ValueError(f"Cannot decode source photograph for cutout: {source}")
+    mask = np.asarray(source_mask)
+    if mask.ndim == 3:
+        mask = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY)
+    if mask.shape != image.shape[:2]:
+        raise ValueError(
+            f"Bootstrap mask shape {mask.shape} does not match source image {image.shape[:2]}."
+        )
+    alpha = np.where(mask > 0, 255, 0).astype(np.uint8)
+    cutout = cv2.cvtColor(image, cv2.COLOR_BGR2BGRA)
+    cutout[:, :, 3] = alpha
     size = (
         int(details["normalized_width_px"]),
         int(details["normalized_height_px"]),
@@ -126,7 +134,8 @@ def warp_cutout_to_physical_frame(source, affine, destination, details, segmenta
         raise OSError(f"Could not write normalized garment cutout: {destination}")
     return {
         "representation": "BGRA_cutout_with_transformed_alpha",
-        "source_segmentation": "original_photo_before_physical_warp",
+        "source_segmentation": "bootstrap_boundary_mask_reused_before_physical_warp",
+        "mask_pixel_count": int(np.count_nonzero(normalized[:, :, 3] >= 127)),
         "normalized_width_px": size[0],
         "normalized_height_px": size[1],
     }
@@ -295,7 +304,6 @@ def main():
         if not path.is_file():
             raise FileNotFoundError(f"Resolved {view} source image missing: {path}")
     synthetic_back = normalized_input.images["back"]["source_type"] == "synthetic_estimated"
-    profile = get_garment_profile(normalized_input.profile_name)
 
     service = GarmentLandmarkService(args.model.expanduser().resolve(), device=args.device)
 
@@ -323,8 +331,8 @@ def main():
         args.pixels_per_mm, args.padding_px)
     affine_by_view["front"], normalized_paths["front"] = front_affine, front_destination
     front_cutout_details = warp_cutout_to_physical_frame(
-        source_paths["front"], front_affine, front_destination, front_details,
-        profile.segmentation,
+        source_paths["front"], bootstrap_garment.panels["front"].boundary.mask,
+        front_affine, front_destination, front_details,
     )
     set_transparent_pixels_white(front_destination)
     normalization["front"] = {
@@ -396,8 +404,8 @@ def main():
             args.pixels_per_mm, args.padding_px)
         affine_by_view["back"], normalized_paths["back"] = back_affine, back_destination
         back_cutout_details = warp_cutout_to_physical_frame(
-            source_paths["back"], back_affine, back_destination, back_details,
-            profile.segmentation,
+            source_paths["back"], bootstrap_garment.panels["back"].boundary.mask,
+            back_affine, back_destination, back_details,
         )
         set_transparent_pixels_white(back_destination)
         normalization["back"] = {
