@@ -264,29 +264,13 @@ def make_mapper(profile, pattern_document):
 
             cuff = orient_path(cuff, top[-1])
             underarm = orient_path(underarm, cuff[-1])
-            underarm_axis = list(reversed(underarm))
             polygon = top + cuff[1:] + underarm[1:] + [top[0]]
             if len(polygon) >= 4:
-                root = (
-                    (top[0][0] + underarm_axis[0][0]) * 0.5,
-                    (top[0][1] + underarm_axis[0][1]) * 0.5,
-                )
-                cuff_center = (
-                    (top[-1][0] + underarm_axis[-1][0]) * 0.5,
-                    (top[-1][1] + underarm_axis[-1][1]) * 0.5,
-                )
-                axis = (cuff_center[0] - root[0], cuff_center[1] - root[1])
-                axis_length_sq = axis[0] * axis[0] + axis[1] * axis[1]
                 sleeve_regions.append({
                     "side": side,
                     "polygon": polygon,
                     "upper": top,
                     "underarm": underarm,
-                    "underarm_axis": underarm_axis,
-                    "cuff": cuff,
-                    "root": root,
-                    "axis": axis,
-                    "axis_length_sq": max(axis_length_sq, 1e-9),
                 })
 
         left_side = side_seam_paths.get(-1)
@@ -300,97 +284,33 @@ def make_mapper(profile, pattern_document):
         }
         landmark_counts[face] = len(piece.get("detected_landmarks", {}))
 
-    def axis_projection(point, region):
-        root = region["root"]
-        axis = region["axis"]
-        return (
-            (point[0] - root[0]) * axis[0]
-            + (point[1] - root[1]) * axis[1]
-        ) / region["axis_length_sq"]
-
-    def point_at_axis_t(path, target_t, region):
-        projections = [axis_projection(point, region) for point in path]
-        if target_t <= projections[0]:
-            return path[0]
-        if target_t >= projections[-1]:
-            return path[-1]
-        for index in range(len(path) - 1):
-            t0, t1 = projections[index], projections[index + 1]
-            if min(t0, t1) - 1e-8 <= target_t <= max(t0, t1) + 1e-8:
-                amount = (target_t - t0) / (t1 - t0) if abs(t1 - t0) > 1e-9 else 0.0
-                a, b = path[index], path[index + 1]
-                return (
-                    a[0] + (b[0] - a[0]) * amount,
-                    a[1] + (b[1] - a[1]) * amount,
-                )
-        nearest = min(range(len(path)), key=lambda index: abs(projections[index] - target_t))
-        return path[nearest]
-
-    def torso_position(point, face, on_seam):
-        x, y = point
-        geometry = geometry_by_face[face]
+    def map_point(point, face, on_seam=False):
+        x, y = float(point[0]), float(point[1])
         if on_seam:
             depth = 0.0
         else:
-            d_left = distance_to_polyline(point, geometry["left_side"])
-            d_right = distance_to_polyline(point, geometry["right_side"])
-            across_torso = d_left / max(d_left + d_right, 1e-9)
-            depth = body_depth * math.sin(
-                math.pi * max(0.0, min(1.0, across_torso))
+            geometry = geometry_by_face[face]
+            sleeve = next(
+                (region for region in geometry["sleeves"] if point_in_polygon((x, y), region["polygon"])),
+                None,
             )
-        sign_y = -1.0 if face == "front" else 1.0
-        return (x * scale, sign_y * depth, body_height - y * scale)
+            if sleeve is not None:
+                d_upper = distance_to_polyline((x, y), sleeve["upper"])
+                d_under = distance_to_polyline((x, y), sleeve["underarm"])
+                across = d_upper / max(d_upper + d_under, 1e-9)
+                along = polyline_fraction((x, y), sleeve["upper"])
+                radius = upper_radius + (cuff_radius - upper_radius) * along
+                depth = radius * math.sin(math.pi * max(0.0, min(1.0, across)))
+            else:
+                d_left = distance_to_polyline((x, y), geometry["left_side"])
+                d_right = distance_to_polyline((x, y), geometry["right_side"])
+                across_torso = d_left / max(d_left + d_right, 1e-9)
+                depth = body_depth * math.sin(
+                    math.pi * max(0.0, min(1.0, across_torso))
+                )
 
-    def map_point(point, face, on_seam=False):
-        x, y = float(point[0]), float(point[1])
-        geometry = geometry_by_face[face]
-        selected_sleeve = None
-        selected_across = 0.0
-
-        for region in geometry["sleeves"]:
-            d_upper = distance_to_polyline((x, y), region["upper"])
-            d_under = distance_to_polyline((x, y), region["underarm"])
-            d_cuff = distance_to_polyline((x, y), region["cuff"])
-            if point_in_polygon((x, y), region["polygon"]) or min(d_upper, d_under, d_cuff) < 1e-6:
-                selected_sleeve = region
-                selected_across = d_upper / max(d_upper + d_under, 1e-9)
-                break
-
-        if selected_sleeve is None:
-            return torso_position((x, y), face, on_seam)
-
-        region = selected_sleeve
-        across = max(0.0, min(1.0, selected_across))
-        along = max(0.0, min(1.0, axis_projection((x, y), region)))
-        top_point = point_at_axis_t(region["upper"], along, region)
-        under_point = point_at_axis_t(region["underarm_axis"], along, region)
-        center_x = (top_point[0] + under_point[0]) * 0.5
-        center_y = (top_point[1] + under_point[1]) * 0.5
-
-        cross_x = top_point[0] - under_point[0]
-        cross_y = top_point[1] - under_point[1]
-        cross_length = max(math.hypot(cross_x, cross_y), 1e-9)
-        normal_x = cross_x / cross_length
-        normal_z = -cross_y / cross_length
-
-        radius = upper_radius + (cuff_radius - upper_radius) * along
-        angle = math.pi * across
-        radial_offset = radius * math.cos(angle)
-        sign_y = -1.0 if face == "front" else 1.0
-        tube_position = (
-            center_x * scale + normal_x * radial_offset,
-            sign_y * radius * math.sin(angle),
-            body_height - center_y * scale + normal_z * radial_offset,
-        )
-
-        # Blend the sleeve tube into the torso at the shoulder/underarm root.
-        blend_t = max(0.0, min(1.0, along / 0.28))
-        blend = blend_t * blend_t * (3.0 - 2.0 * blend_t)
-        torso = torso_position((x, y), face, on_seam)
-        return tuple(
-            torso[index] * (1.0 - blend) + tube_position[index] * blend
-            for index in range(3)
-        )
+        sign = -1.0 if face == "front" else 1.0
+        return (x * scale, sign * depth, body_height - y * scale)
 
     return map_point, {
         "body_height_m": body_height,
