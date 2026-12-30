@@ -62,13 +62,13 @@
     }
   ],
   "mesh": {
-    "vertex_count": 1396,
-    "face_count": 2438,
+    "vertex_count": 4644,
+    "face_count": 8934,
     "boundary_edge_count": 358,
     "overused_edge_count": 0,
     "overused_edge_details": [],
     "connected_face_components": 1,
-    "interior_edge_splits": 812
+    "interior_edge_splits": 4060
   },
   "mapping": {
     "body_height_m": 0.72,
