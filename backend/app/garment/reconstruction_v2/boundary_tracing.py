@@ -96,6 +96,7 @@ def trace_contour_path(
     *,
     simplify_epsilon_px: float = 1.0,
     maximum_anchor_projection_px: float = 30.0,
+    internal_at_start: bool = False,
 ) -> tuple[list[tuple[float, float]], dict]:
     """Trace the actual mask contour through ordered semantic landmark anchors.
 
@@ -152,10 +153,14 @@ def trace_contour_path(
 
     best_direction = None
     best_direction_score = float("inf")
+    best_direction_alignment = -float("inf")
     best_segments = None
+    first_to_second = best_projections[1][2] - best_projections[0][2]
+    first_to_second_length = float(np.linalg.norm(first_to_second))
     for direction in (1, -1):
         segments = []
         scores = []
+        first_alignment = 0.0
         for index, (start_name, end_name) in enumerate(zip(anchor_names, anchor_names[1:])):
             start_projection = best_projections[index]
             end_projection = best_projections[index + 1]
@@ -173,6 +178,13 @@ def trace_contour_path(
             # the small length term rejects the long way around a closed mask.
             score = float(distances.mean()) + 0.005 * length
             scores.append(score)
+            if index == 0 and len(points) > 1 and first_to_second_length > 1e-9:
+                first_step = points[1] - points[0]
+                first_step_length = float(np.linalg.norm(first_step))
+                if first_step_length > 1e-9:
+                    first_alignment = float(
+                        np.dot(first_step / first_step_length, first_to_second / first_to_second_length)
+                    )
             segments.append({
                 "start_landmark": start_name,
                 "end_landmark": end_name,
@@ -181,8 +193,19 @@ def trace_contour_path(
                 "mean_distance_to_landmark_chord_px": float(distances.mean()),
             })
         direction_score = sum(scores) / max(1, len(scores))
-        if direction_score < best_direction_score:
+        if internal_at_start:
+            is_better = (
+                first_alignment > best_direction_alignment + 1e-9
+                or (
+                    abs(first_alignment - best_direction_alignment) <= 1e-9
+                    and direction_score < best_direction_score
+                )
+            )
+        else:
+            is_better = direction_score < best_direction_score
+        if is_better:
             best_direction_score = direction_score
+            best_direction_alignment = first_alignment
             best_direction = direction
             best_segments = segments
 
@@ -208,6 +231,8 @@ def trace_contour_path(
         "contour_index": best_contour_index,
         "contour_count": len(contours),
         "traversal_direction": best_direction,
+        "internal_at_start": internal_at_start,
+        "initial_direction_alignment": best_direction_alignment if internal_at_start else None,
         "raw_point_count": len(raw),
         "simplified_point_count": len(result),
         "trace_length_px": _polyline_length(raw),
