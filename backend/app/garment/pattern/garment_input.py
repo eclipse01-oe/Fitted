@@ -422,6 +422,12 @@ _SYNTHETIC_BACK_TEMPLATE_LANDMARKS = {
 }
 
 
+SUPPORTED_SYNTHETIC_BACK_TEMPLATES = {
+    "plain_short_sleeve_crew_neck_v1",
+    "horizontal_flip_of_normalized_front_cutout",
+}
+
+
 def _synthetic_back_template_landmarks(
     template_name: str,
     *,
@@ -429,7 +435,7 @@ def _synthetic_back_template_landmarks(
     shared_measurements: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, tuple[float, float]]:
     """Create a synthetic back view constrained by shared and back-only dimensions."""
-    if template_name != "plain_short_sleeve_crew_neck_v1":
+    if template_name not in SUPPORTED_SYNTHETIC_BACK_TEMPLATES:
         raise ValueError(f"Unsupported synthetic back-view template: {template_name}")
 
     landmarks = dict(_SYNTHETIC_BACK_TEMPLATE_LANDMARKS)
@@ -1278,8 +1284,8 @@ def normalize_garment_manifest(
         )
     if images["back"]["source_type"] == "synthetic_estimated":
         warnings.append(
-            "The back input is a synthetic procedural estimate, not a photograph of the physical garment. "
-            "Back-view geometry requires visual review and must not be treated as observed evidence."
+            "The back input is a synthetic horizontal flip of the front cutout, not a photograph of the physical garment. "
+            "Back-view geometry remains estimated and must not be treated as an independent observation."
         )
     single_reference_axes = [
         (view, axis)
