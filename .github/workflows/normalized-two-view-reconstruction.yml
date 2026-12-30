@@ -29,7 +29,7 @@ permissions:
 
 concurrency:
   group: fitted-normalized-two-view-v2-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   normalize-and-redetect:
