@@ -388,6 +388,7 @@ def main():
             boundary_xy, panel_xyz, faces, map_point, face
         )
         panel_data[name] = {
+            "name": name,
             "xy": boundary_xy, "xyz": panel_xyz,
             "faces": faces, "edge_indices": edge_indices, "face": face,
             "interior_edge_splits": interior_edge_splits,
@@ -446,19 +447,60 @@ def main():
     for item in seam_reports:
         item["max_post_weld_gap_mm"] = 0.0
 
-    # Merge coincident vertices across panels into one continuous garment mesh.
-    vertices, faces, vertex_lookup = [], [], {}
+    # Keep panel vertices distinct except where the sewing schema explicitly
+    # pairs them. Coordinate-based global deduplication would also merge open
+    # neckline/cuff vertices and unrelated interior points.
+    vertices, faces = [], []
+    panel_offsets = {}
     panel_vertex_counts = {}
     for name, panel in panel_data.items():
-        remap = []
-        for xyz in panel["xyz"]:
-            key = tuple(round(float(c), 7) for c in xyz)
-            if key not in vertex_lookup:
-                vertex_lookup[key] = len(vertices)
-                vertices.append(tuple(float(c) for c in xyz))
-            remap.append(vertex_lookup[key])
-        panel_vertex_counts[name] = len(remap)
-        faces.extend(tuple(remap[i] for i in tri) for tri in panel["faces"])
+        panel_offsets[name] = len(vertices)
+        panel_vertex_counts[name] = len(panel["xyz"])
+        vertices.extend(tuple(float(value) for value in xyz) for xyz in panel["xyz"])
+        offset = panel_offsets[name]
+        faces.extend(tuple(offset + index for index in tri) for tri in panel["faces"])
+
+    parent = list(range(len(vertices)))
+
+    def find_root(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    def union_vertices(left, right):
+        left_root = find_root(left)
+        right_root = find_root(right)
+        if left_root != right_root:
+            parent[right_root] = left_root
+
+    for _seam_name, panel_a, panel_b, indices_a, indices_b in seam_pairs:
+        offset_a = panel_offsets[panel_a["name"]]
+        offset_b = panel_offsets[panel_b["name"]]
+        for index_a, index_b in zip(indices_a, indices_b):
+            union_vertices(offset_a + index_a, offset_b + index_b)
+
+    compact_indices = {}
+    compact_vertices = []
+    for index, xyz in enumerate(vertices):
+        root_index = find_root(index)
+        if root_index not in compact_indices:
+            compact_indices[root_index] = len(compact_vertices)
+            compact_vertices.append(vertices[root_index])
+
+    welded_faces = []
+    seen_faces = set()
+    for tri in faces:
+        mapped = tuple(compact_indices[find_root(index)] for index in tri)
+        if len(set(mapped)) != 3:
+            raise ValueError(f"Explicit seam welding collapsed a face: {tri} -> {mapped}")
+        face_key = tuple(sorted(mapped))
+        if face_key in seen_faces:
+            raise ValueError(f"Explicit seam welding created a duplicate face: {mapped}")
+        seen_faces.add(face_key)
+        welded_faces.append(mapped)
+
+    vertices, faces = compact_vertices, welded_faces
     if not vertices or not faces:
         raise ValueError("Generated garment mesh is empty.")
     mesh = bpy.data.meshes.new("FITTED_TwoPanel_Garment_Mesh")
