@@ -9,6 +9,7 @@ on:
       - "backend/tests/test_mesh_normalization.py"
       - "backend/tests/test_preprocess_garment_image.py"
       - "backend/tests/test_garmentiq_landmark_detector.py"
+      - "backend/tests/test_measurement_landmark_schema.py"
       - ".github/workflows/garment-preprocessor-tests.yml"
   workflow_dispatch:
 
@@ -34,4 +35,5 @@ jobs:
             tests/test_measurement_constraints.py \
             tests/test_mesh_normalization.py \
             tests/test_preprocess_garment_image.py \
-            tests/test_garmentiq_landmark_detector.py
+            tests/test_garmentiq_landmark_detector.py \
+            tests/test_measurement_landmark_schema.py
