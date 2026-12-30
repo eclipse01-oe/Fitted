@@ -329,7 +329,8 @@ def make_mapper(profile, pattern_document):
         "coordinate_frame": "mannequin_world",
         "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
         "body_depth_world": body_depth,
-        "upper_sleeve_radius_m": upper_radius,
+        "physical_part_constraints": frame.get("parts", []),
+        "upper_sleeve_radius_world": upper_radius,
         "cuff_radius_m": cuff_radius,
         "mapping": "landmark-bounded torso and sleeve cross-section depth fields",
         "landmark_anchor_counts": landmark_counts,
@@ -924,6 +925,12 @@ def main():
             "This is a geometric reconstruction preview, not a validated physical drape or manufacturing pattern.",
         ],
         "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths, "camera_debug": str(out / "camera-debug.png"), "camera_debug_workbench": str(out / "camera-debug-workbench.png")},
+        "reverse_projection": {
+            "status": "rendered",
+            "coordinate_frame": "mannequin_world",
+            "views": render_paths,
+            "comparison_to_input_silhouettes": "not_yet_quantified",
+        },
     }
     report_path = out / "two-panel-garment-3d-report.json"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
