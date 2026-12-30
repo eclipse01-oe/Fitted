@@ -32,7 +32,7 @@ document.getElementById('back').onclick=()=>{if(i>0){i--;load()}};
 document.getElementById('next').onclick=()=>{try{done[tasks[i].seam_name]=accept();i++;load()}catch(e){status.textContent=e.message}};
 document.getElementById('download').onclick=()=>{try{done[tasks[i].seam_name]=accept();const annotations={};for(const t of tasks){if(!done[t.seam_name])throw Error('Complete every curve first.');annotations[t.seam_name]={view:t.view,start_landmark:t.start_landmark,end_landmark:t.end_landmark,points:done[t.seam_name]}}const payload={schema_version:1,profile_name:D.profile_name,source_images:D.source_images,annotations},blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='armhole_annotations.json';a.click();URL.revokeObjectURL(url);status.textContent='Downloaded armhole_annotations.json.'}catch(e){status.textContent=e.message}};
 Promise.all(Object.entries(D.images).map(([v,src])=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>{imgs[v]=im;ok()};im.onerror=no;im.src=src}))).then(load).catch(()=>status.textContent='Could not load normalized images.');
-</script></body></html>""".replace("__PAYLOAD__", "")
+</script></body></html>"""
 
 def data_url(path: Path) -> str:
     if not path.is_file(): raise FileNotFoundError(path)
