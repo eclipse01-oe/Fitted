@@ -97,7 +97,6 @@ _REQUIRED = {
     "sleeve_l_outer_edge_mid", "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge",
     "armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner",
     "hem_center", "hem_r_corner", "side_seam_r_mid", "side_seam_r_upper",
-    "high_point_shoulder_center",
     "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner", "cuff_r",
     "sleeve_r_outer_edge_mid",
 }
@@ -324,9 +323,15 @@ def main():
         shoulder_right = transform_measurement_point(
             assessments["shoulder_r"]["point"], measurement_warps[view]
         )
-        high_point = transform_measurement_point(
-            assessments["high_point_shoulder_center"]["point"], measurement_warps[view]
+        collar_left = assessments["collar_l"]["point"]
+        collar_right = assessments["collar_r"]["point"]
+        # Match ImageGuidedGarmentReconstructor's HPS construction: midpoint
+        # of the two GarmentIQ neck/shoulder junctions, not a new detection.
+        high_point_raw = (
+            (collar_left[0] + collar_right[0]) / 2.0,
+            (collar_left[1] + collar_right[1]) / 2.0,
         )
+        high_point = transform_measurement_point(high_point_raw, measurement_warps[view])
         origin = (
             (shoulder_left[0] + shoulder_right[0]) / 2.0,
             high_point[1],
