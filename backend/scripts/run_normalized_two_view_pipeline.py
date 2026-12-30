@@ -501,7 +501,7 @@ def main():
             )
         ),
         "sewing_validation": pattern_document.get("sewing_validation"),
-        "pipeline_readiness": pattern_document.get("pipeline_readiness"),
+        "requires_visual_review": pattern_document.get("requires_visual_review"),
     }
 
     debug_files = {}
