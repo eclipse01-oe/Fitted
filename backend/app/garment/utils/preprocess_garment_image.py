@@ -118,6 +118,9 @@ class PreprocessGarmentImage:
         front_original = self._detect_original(front_rgb, "front", profile_name)
         front_rgba, front_crop = self._segment_and_crop(front_rgb)
         front_points = self._crop_landmarks(front_original, front_crop)
+        front_points = self._anchor_hem_to_silhouette(
+            front_rgba, front_points, view="front"
+        )
 
         back_spec = data["images"].get("back")
         back_path = back_spec.get("path") if isinstance(back_spec, Mapping) else None
@@ -130,6 +133,9 @@ class PreprocessGarmentImage:
             back_original = self._detect_original(back_rgb, "back", profile_name)
             back_rgba, back_crop = self._segment_and_crop(back_rgb)
             back_points = self._crop_landmarks(back_original, back_crop)
+            back_points = self._anchor_hem_to_silhouette(
+                back_rgba, back_points, view="back"
+            )
 
         landmarks_by_view = {"front": front_points}
         if back_points is not None:
@@ -228,6 +234,63 @@ class PreprocessGarmentImage:
             )
         except MeshNormalizationError as exc:
             raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
+
+    @staticmethod
+    def _anchor_hem_to_silhouette(rgba, landmarks, *, view):
+        """Use the detected hem-centre X and CV2 mask bottom edge for body length.
+
+        The neckline remains a semantic detector landmark. For the hem, the
+        detector supplies the approximate centre X while the segmented alpha
+        mask supplies the actual garment boundary Y. This avoids requiring a
+        separate high-point-shoulder landmark or trusting a noisy hem keypoint.
+        """
+        required = ("collar_center_outer", "hem_center")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            raise GarmentInputError(
+                f"{view} body-length normalization requires landmarks {missing}."
+            )
+
+        alpha = rgba[:, :, 3]
+        height, width = alpha.shape
+        hem_x = float(landmarks["hem_center"][0])
+        neckline_y = float(landmarks["collar_center_outer"][1])
+        if not (0 <= hem_x < width):
+            raise GarmentInputError(
+                f"{view} hem-centre landmark lies outside the segmented crop."
+            )
+
+        center_column = int(round(hem_x))
+        search_radius = max(2, int(round(width * 0.015)))
+        first = max(0, center_column - search_radius)
+        last = min(width - 1, center_column + search_radius)
+        candidates = []
+        for column in range(first, last + 1):
+            foreground_rows = np.flatnonzero(alpha[:, column] > 0)
+            if foreground_rows.size:
+                candidates.append((abs(column - hem_x), column, int(foreground_rows[-1])))
+
+        if not candidates:
+            raise GarmentInputError(
+                f"CV2 could not find the {view} bottom-hem boundary near hem_center."
+            )
+
+        _, boundary_column, boundary_y = min(candidates, key=lambda item: item[0])
+        if boundary_y <= neckline_y:
+            raise GarmentInputError(
+                f"Detected {view} bottom hem is not below the outer neckline landmark."
+            )
+        if height - boundary_y > max(8, int(height * 0.08)):
+            raise GarmentInputError(
+                f"Detected {view} hem centre is too far above the crop bottom; "
+                "check the garment segmentation mask."
+            )
+
+        anchored = dict(landmarks)
+        # Preserve the detector's horizontal hem-centre position and replace
+        # only its vertical coordinate with the segmented silhouette boundary.
+        anchored["hem_center"] = (hem_x, float(boundary_y))
+        return anchored
 
     @staticmethod
     def _crop_landmarks(landmarks, crop_box):
