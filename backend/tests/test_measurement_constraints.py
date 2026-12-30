@@ -79,6 +79,28 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert any("synthetic view" in item for item in report.ignored)
 
 
+def test_real_back_gets_its_own_neckline_to_hem_constraint():
+    schema = get_measurement_landmark_schema("short_sleeve_shirt")
+    front = _front_landmarks()
+    back = {
+        name: (point[0] + 5.0, point[1] + 10.0)
+        for name, point in front.items()
+    }
+    report = build_measurement_constraints(
+        measurement_data=_measurements(),
+        schema=schema,
+        landmarks_by_view={"front": front, "back": back},
+    )
+
+    body_lengths = [
+        item for item in report.constraints
+        if item.measurement_name == "body_length"
+    ]
+    assert {item.view for item in body_lengths} == {"front", "back"}
+    assert all(item.target_mm == 720.0 for item in body_lengths)
+    assert body_lengths[0].start != body_lengths[1].start
+
+
 def test_body_and_finished_garment_values_with_same_name_do_not_overwrite():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
     report = build_measurement_constraints(
