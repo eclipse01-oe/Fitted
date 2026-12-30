@@ -5,11 +5,10 @@ import numpy as np
 from app.garment.pattern.measurement_geometry_constraints import (
     build_measurement_warp,
     transform_measurement_point,
-    warp_image_to_measurements,
 )
 
 
-class MeasurementImageNormalizationTests(unittest.TestCase):
+class MeasurementGeometryConstraintsTests(unittest.TestCase):
     def setUp(self):
         self.landmarks = {
             "shoulder_l": (220.0, 100.0),
