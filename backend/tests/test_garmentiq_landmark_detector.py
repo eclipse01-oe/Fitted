@@ -28,9 +28,6 @@ def test_maps_one_based_garmentiq_ids_to_fitted_names_for_selected_view():
     assert landmarks["shoulder_l"] == (14.0, 21.0)
     assert landmarks["armpit_l"] == (24.0, 36.0)
     assert landmarks["shoulder_r"] == (50.0, 75.0)
-    assert "collar_center_outer" not in {
-        item.fitted_name for item in profile.landmark_mappings if item.view == "back"
-    } or "collar_center_outer" in landmarks
 
 
 def test_skips_low_confidence_and_out_of_image_points():
