@@ -19,9 +19,7 @@ on:
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
       - "backend/app/garment/pattern/mannequin_frame_normalization.py"
-      - "backend/app/garment/pattern/measurement_geometry_constraints.py"
       - "backend/tests/test_mannequin_frame_normalization.py"
-      - "backend/tests/test_measurement_geometry_constraints.py"
       - "backend/app/garment/pattern/garment_input.py"
   workflow_dispatch:
 
@@ -69,7 +67,6 @@ jobs:
         working-directory: backend
         run: |
           python3 -m unittest tests.test_mannequin_frame_normalization
-          python3 -m unittest tests.test_measurement_geometry_constraints
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
       - name: Build landmark-defined two-panel pattern
         working-directory: backend
@@ -140,13 +137,17 @@ jobs:
           trace_path = root / "pattern/boundary-trace-report.json"
           pattern = json.loads(pattern_path.read_text())
           trace = json.loads(trace_path.read_text())
-          assert pattern["measurement_geometry_normalization"]["method"] == "two_axis_chest_body_calibration_plus_local_shoulder_and_sleeve_constraints"
+          assert pattern["measurement_geometry_normalization"]["method"] == "two_axis_chest_body_calibration"
+          assert pattern["measurement_geometry_normalization"]["applied_constraints"] == ["flat_chest_width", "body_length"]
+          assert pattern["measurement_geometry_normalization"]["deferred_constraints"] == ["shoulder_width", "sleeve_length"]
           for view, details in pattern["measurement_geometry_normalization"]["views"].items():
               assert abs(details["global_detection_refinement"]["normalized_chest_width_mm"] - 590.0) < 1e-6, view
               assert abs(details["global_detection_refinement"]["normalized_body_length_mm"] - 720.0) < 1e-6, view
-              assert abs(details["shoulder_width"]["normalized_mm"] - 480.0) < 1e-6, view
-              assert abs(details["sleeves"]["l"]["normalized_chord_mm"] - 220.0) < 1e-6, view
-              assert abs(details["sleeves"]["r"]["normalized_chord_mm"] - 220.0) < 1e-6, view
+              local = details["local_measurement_constraints"]
+              assert local["status"] == "pending_panel_specific_mapping", view
+              assert abs(local["shoulder_width"]["target_mm"] - 480.0) < 1e-6, view
+              assert abs(local["left_sleeve_chord"]["target_mm"] - 220.0) < 1e-6, view
+              assert abs(local["right_sleeve_chord"]["target_mm"] - 220.0) < 1e-6, view
           sewing = pattern["landmark_sewing_edge_validation"]
           assert pattern["piece_count"] == 2
           assert len(pattern["seams"]) == 8
