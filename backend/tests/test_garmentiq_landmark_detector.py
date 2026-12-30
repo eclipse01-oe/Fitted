@@ -1,4 +1,5 @@
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
+import sys
 
 import numpy as np
 import pytest
@@ -78,3 +79,61 @@ def test_rejects_mapping_ids_outside_hrnet_output():
             (mapping,),
             image_shape=(100, 100),
         )
+
+
+def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch):
+    calls = {"loads": 0, "detections": 0}
+    model_path = tmp_path / "hrnet.pth"
+    model_path.write_bytes(b"test checkpoint")
+
+    def load_model(**kwargs):
+        calls["loads"] += 1
+        assert kwargs["model_path"] == str(model_path)
+        assert kwargs["device"] == "cpu"
+        return object()
+
+    def detect(**kwargs):
+        calls["detections"] += 1
+        assert kwargs["class_name"] == "short sleeve top"
+        assert kwargs["resize_dim"] == [288, 384]
+        assert kwargs["device"] == "cpu"
+        points = np.zeros((1, 25, 2), dtype=np.float32)
+        points[0, 6] = (45.0, 30.0)
+        points[0, 11] = (40.0, 65.0)
+        return points, np.ones((1, 25, 1), dtype=np.float32), {}
+
+    giq = ModuleType("garmentiq")
+    giq.__path__ = []
+    landmark = ModuleType("garmentiq.landmark")
+    landmark.__path__ = []
+    detection = ModuleType("garmentiq.landmark.detection")
+    detection.__path__ = []
+    detection.load_model = load_model
+    landmark.detection = detection
+    landmark.detect = detect
+    giq.landmark = landmark
+
+    classes_module = ModuleType("garmentiq.garment_classes")
+    classes_module.garment_classes = {"short sleeve top": {}}
+    model_definition = ModuleType("garmentiq.landmark.detection.model_definition")
+    model_definition.PoseHighResolutionNet = lambda: object()
+
+    monkeypatch.setitem(sys.modules, "garmentiq", giq)
+    monkeypatch.setitem(sys.modules, "garmentiq.landmark", landmark)
+    monkeypatch.setitem(sys.modules, "garmentiq.landmark.detection", detection)
+    monkeypatch.setitem(sys.modules, "garmentiq.garment_classes", classes_module)
+    monkeypatch.setitem(
+        sys.modules,
+        "garmentiq.landmark.detection.model_definition",
+        model_definition,
+    )
+
+    detector = GarmentIQLandmarkDetector(model_path)
+    image = np.zeros((100, 100, 3), dtype=np.uint8)
+    first = detector(image, view="front", profile_name="short_sleeve_shirt")
+    second = detector(image, view="front", profile_name="short_sleeve_shirt")
+
+    assert first["shoulder_l"] == (45.0, 30.0)
+    assert first["armpit_l"] == (40.0, 65.0)
+    assert second == first
+    assert calls == {"loads": 1, "detections": 2}
