@@ -347,9 +347,10 @@ def force_render_visibility(obj):
             setattr(obj, attribute, True)
 
 
-def split_internal_edges(xy, xyz, faces, map_point, face):
-    """Split internal diagonals with panel-local midpoints, preserving triangle winding."""
-    boundary_count = len(xy)
+def split_internal_edges(xy, xyz, faces, map_point, face, boundary_count=None):
+    """Refine internal diagonals with panel-local midpoints, preserving boundary edges."""
+    if boundary_count is None:
+        boundary_count = len(xy)
     perimeter_edges = {
         tuple(sorted((index, (index + 1) % boundary_count)))
         for index in range(boundary_count)
@@ -518,9 +519,16 @@ def main():
             )
             for idx, p in enumerate(boundary_xy)
         ]
-        faces, interior_edge_splits = split_internal_edges(
-            boundary_xy, panel_xyz, faces, map_point, face
+        original_boundary_count = len(boundary_xy)
+        faces, first_refinement_splits = split_internal_edges(
+            boundary_xy, panel_xyz, faces, map_point, face,
+            boundary_count=original_boundary_count,
         )
+        faces, second_refinement_splits = split_internal_edges(
+            boundary_xy, panel_xyz, faces, map_point, face,
+            boundary_count=original_boundary_count,
+        )
+        interior_edge_splits = first_refinement_splits + second_refinement_splits
         panel_data[name] = {
             "name": name,
             "xy": boundary_xy, "xyz": panel_xyz,
@@ -664,11 +672,8 @@ def main():
     garment.data.materials.append(material)
     for polygon in garment.data.polygons:
         polygon.use_smooth = True
-    subdivision = garment.modifiers.new("Surface_Refinement", "SUBSURF")
-    subdivision.subdivision_type = "CATMULL_CLARK"
-    subdivision.subdivision_type = "SIMPLE"
-    subdivision.levels = 1
-    subdivision.render_levels = 1
+    # The analytic surface is explicitly refined above. Avoid a second
+    # subdivision pass that distorts the sewing boundaries.
     solidify = garment.modifiers.new("Fabric_Thickness", "SOLIDIFY")
     solidify.thickness = 0.0012
     solidify.offset = 0.0
