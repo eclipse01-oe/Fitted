@@ -330,9 +330,9 @@ def _trace_armhole_feature_paths(final_garment, normalized_paths, synthetic_back
             candidate = trace_dark_ridge_path(
                 image_rgb,
                 mask,
-                feature_name,
-                start,
-                end,
+                name=feature_name,
+                start=start,
+                end=end,
                 band_px=48,
                 sample_count=160,
                 ridge_offset_px=3.0,
