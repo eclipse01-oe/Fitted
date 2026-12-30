@@ -138,6 +138,8 @@ jobs:
           trace = json.loads(trace_path.read_text())
           assert pattern["measurement_geometry_normalization"]["method"] == "two_axis_chest_body_calibration_plus_local_shoulder_and_sleeve_constraints"
           for view, details in pattern["measurement_geometry_normalization"]["views"].items():
+              assert abs(details["global_detection_refinement"]["normalized_chest_width_mm"] - 590.0) < 1e-6, view
+              assert abs(details["global_detection_refinement"]["normalized_body_length_mm"] - 720.0) < 1e-6, view
               assert abs(details["shoulder_width"]["normalized_mm"] - 480.0) < 1e-6, view
               assert abs(details["sleeves"]["l"]["normalized_chord_mm"] - 220.0) < 1e-6, view
               assert abs(details["sleeves"]["r"]["normalized_chord_mm"] - 220.0) < 1e-6, view
