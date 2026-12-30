@@ -15,7 +15,9 @@ on:
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
       - "backend/app/garment/pattern/mannequin_frame_normalization.py"
+      - "backend/app/garment/pattern/measurement_image_normalization.py"
       - "backend/tests/test_mannequin_frame_normalization.py"
+      - "backend/tests/test_measurement_image_normalization.py"
       - "backend/app/garment/pattern/garment_input.py"
   workflow_dispatch:
 
@@ -63,6 +65,7 @@ jobs:
         working-directory: backend
         run: |
           python3 -m unittest tests.test_mannequin_frame_normalization
+          python3 -m unittest tests.test_measurement_image_normalization
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
       - name: Build landmark-defined two-panel pattern
         working-directory: backend
@@ -95,6 +98,13 @@ jobs:
           assert abs(parts["back_bodice"]["dimensions_mannequin"]["chest_width"] - 0.59) < 1e-9
           assert abs(parts["front_bodice"]["dimensions_mannequin"]["body_length"] - 0.72) < 1e-9
           assert abs(parts["left_sleeve"]["dimensions_mannequin"]["shoulder_to_cuff_chord"] - 0.22) < 1e-9
+          front_norm = report["bootstrap"]["calibration_by_view"]["front"]["measurement_geometry_normalization"]
+          assert front_norm["status"] == "applied"
+          assert abs(front_norm["shoulder_width"]["normalized_mm"] - 480.0) < 1e-6
+          assert abs(front_norm["sleeves"]["l"]["normalized_chord_mm"] - 220.0) < 1e-6
+          assert abs(front_norm["sleeves"]["r"]["normalized_chord_mm"] - 220.0) < 1e-6
+          back_norm = report["bootstrap"]["calibration_by_view"]["back"]["measurement_geometry_normalization"]
+          assert back_norm["status"] == "inherited_from_front_mirror"
           assert set(report["normalized_images"]) == {"front", "back"}
           assert set(report["final_detection"]["views"]) == {"front", "back"}
           for view in ("front", "back"):
@@ -126,6 +136,11 @@ jobs:
           trace_path = root / "pattern/boundary-trace-report.json"
           pattern = json.loads(pattern_path.read_text())
           trace = json.loads(trace_path.read_text())
+          assert pattern["measurement_geometry_normalization"]["method"] == "two_axis_chest_body_calibration_plus_local_shoulder_and_sleeve_constraints"
+          for view, details in pattern["measurement_geometry_normalization"]["views"].items():
+              assert abs(details["shoulder_width"]["normalized_mm"] - 480.0) < 1e-6, view
+              assert abs(details["sleeves"]["l"]["normalized_chord_mm"] - 220.0) < 1e-6, view
+              assert abs(details["sleeves"]["r"]["normalized_chord_mm"] - 220.0) < 1e-6, view
           sewing = pattern["landmark_sewing_edge_validation"]
           assert pattern["piece_count"] == 2
           assert len(pattern["seams"]) == 8
