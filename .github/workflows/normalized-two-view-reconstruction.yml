@@ -83,6 +83,7 @@ jobs:
           import json
           from pathlib import Path
           import cv2
+          import numpy as np
           root = Path("image/test/normalized-two-view-v2")
           report = json.loads((root / "normalized-two-view-pipeline-report.json").read_text())
           summary = json.loads((root / "normalized-landmark-summary.json").read_text())
@@ -107,6 +108,12 @@ jobs:
           back_norm = report["bootstrap"]["calibration_by_view"]["back"]["measurement_geometry_normalization"]
           assert back_norm["status"] == "inherits_front_global_physical_frame"
           assert set(report["normalized_images"]) == {"front", "back"}
+          front_pixels = cv2.imread(str(root / report["normalized_images"]["front"]), cv2.IMREAD_UNCHANGED)
+          back_pixels = cv2.imread(str(root / report["normalized_images"]["back"]), cv2.IMREAD_UNCHANGED)
+          assert front_pixels is not None and back_pixels is not None
+          assert front_pixels.shape == back_pixels.shape
+          if report["final_detection"]["views"]["back"]["provenance"] == "synthetic_estimated":
+              assert np.array_equal(back_pixels, cv2.flip(front_pixels, 1))
           assert set(report["final_detection"]["views"]) == {"front", "back"}
           for view in ("front", "back"):
               image = root / report["normalized_images"][view]
