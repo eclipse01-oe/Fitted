@@ -369,7 +369,7 @@ def _trace_armhole_feature_paths(final_garment, normalized_paths, synthetic_back
                 ObservedFeaturePath(
                     name=feature_name,
                     points=tuple((float(x), float(y)) for x, y in candidate.points),
-                    source="normalized_image_dark_ridge_trace",
+                    source="image_trace",
                     confidence=float(candidate.confidence),
                     assumption=None,
                 )
@@ -402,9 +402,9 @@ def _trace_armhole_feature_paths(final_garment, normalized_paths, synthetic_back
                 ObservedFeaturePath(
                     name=feature_name,
                     points=mirrored_points,
-                    source="exact_horizontal_flip_of_front_feature_trace",
+                    source="image_trace",
                     confidence=float(candidate.confidence),
-                    assumption="synthetic_back_is_exact_horizontal_flip_of_normalized_front",
+                    assumption="exact_horizontal_flip_of_front_feature_trace",
                 )
             )
             diagnostics["views"]["back"][feature_name] = {
