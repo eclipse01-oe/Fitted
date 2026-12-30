@@ -77,7 +77,7 @@ class PreprocessGarmentImage:
 
     def __init__(
         self,
-        landmark_detector: LandmarkDetector,
+        landmark_detector: LandmarkDetector | None = None,
         *,
         target_pixels_per_mm: float = 1.0,
         max_image_dimension: int = 6000,
@@ -440,7 +440,15 @@ def preprocess_garment_image(
     cloth_category: str = "upper",
     segmentation_session=None,
 ) -> PreprocessedGarment:
-    """Run the full measurement-driven image preparation stage."""
+    """Run the full measurement-driven image preparation stage.
+
+    When no detector is injected, use the GarmentIQ HRNet adapter. Its
+    checkpoint is loaded lazily from FITTED_HRNET_MODEL or the default path.
+    """
+    if landmark_detector is None:
+        from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
+
+        landmark_detector = GarmentIQLandmarkDetector()
     processor = PreprocessGarmentImage(
         landmark_detector,
         target_pixels_per_mm=target_pixels_per_mm,
