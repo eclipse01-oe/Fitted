@@ -935,8 +935,80 @@ def main():
             neighbours = face_adjacency[current] & unseen
             unseen.difference_update(neighbours)
             stack.extend(neighbours)
+    frame_parts = {item["part"]: item for item in document["mannequin_frame"]["parts"]}
+    target_chest_m = frame_parts["front_bodice"]["dimensions_mannequin"]["chest_width"]
+    target_body_front_m = frame_parts["front_bodice"]["dimensions_mannequin"]["body_length"]
+    target_body_back_m = frame_parts["back_bodice"]["dimensions_mannequin"]["body_length"]
+    target_shoulder_m = 2.0 * frame_parts["front_bodice"]["dimensions_mannequin"]["shoulder_half_width"]
+    target_sleeve_m = frame_parts["left_sleeve"]["dimensions_mannequin"]["shoulder_to_cuff_chord"]
+
+    def measured_world_point(piece, face, landmark_name):
+        record = piece["detected_landmarks"][landmark_name]
+        return map_point(record["pattern_point_cm"], face, on_seam=True)
+
+    def planar_distance(a, b):
+        return math.hypot(a[0] - b[0], a[2] - b[2])
+
+    physical_geometry_validation = {"status": "pass", "panels": {}}
+    for piece in document["pieces"]:
+        face = "front" if piece["name"] == "front_panel" else "back"
+        hps_left = piece["detected_landmarks"]["collar_l"]["pattern_point_cm"]
+        hps_right = piece["detected_landmarks"]["collar_r"]["pattern_point_cm"]
+        hps_cm = (
+            (hps_left[0] + hps_right[0]) / 2.0,
+            (hps_left[1] + hps_right[1]) / 2.0,
+        )
+        hps_world = map_point(hps_cm, face, on_seam=True)
+        hem_world = measured_world_point(piece, face, "hem_center")
+        chest_left_world = measured_world_point(piece, face, "armpit_l")
+        chest_right_world = measured_world_point(piece, face, "armpit_r")
+        shoulder_left_world = measured_world_point(piece, face, "shoulder_l")
+        shoulder_right_world = measured_world_point(piece, face, "shoulder_r")
+
+        def cuff_center_world(side):
+            cuff_a = measured_world_point(piece, face, f"cuff_{side}")
+            cuff_b = measured_world_point(piece, face, f"cuff_{side}_inner")
+            return (
+                (cuff_a[0] + cuff_b[0]) / 2.0,
+                (cuff_a[1] + cuff_b[1]) / 2.0,
+                (cuff_a[2] + cuff_b[2]) / 2.0,
+            )
+
+        actual = {
+            "chest_width_m": planar_distance(chest_left_world, chest_right_world),
+            "body_length_m": planar_distance(hps_world, hem_world),
+            "shoulder_width_m": planar_distance(shoulder_left_world, shoulder_right_world),
+            "left_sleeve_chord_m": planar_distance(shoulder_left_world, cuff_center_world("l")),
+            "right_sleeve_chord_m": planar_distance(shoulder_right_world, cuff_center_world("r")),
+        }
+        targets = {
+            "chest_width_m": target_chest_m,
+            "body_length_m": target_body_front_m if face == "front" else target_body_back_m,
+            "shoulder_width_m": target_shoulder_m,
+            "left_sleeve_chord_m": target_sleeve_m,
+            "right_sleeve_chord_m": target_sleeve_m,
+        }
+        residuals = {
+            name: (actual[name] - targets[name]) / targets[name]
+            for name in actual
+        }
+        core_pass = (
+            abs(residuals["chest_width_m"]) <= 0.01
+            and abs(residuals["body_length_m"]) <= 0.01
+        )
+        if not core_pass:
+            physical_geometry_validation["status"] = "fail"
+        physical_geometry_validation["panels"][piece["name"]] = {
+            "actual_world_dimensions": actual,
+            "target_world_dimensions": targets,
+            "relative_residuals": residuals,
+            "core_normalization_status": "pass" if core_pass else "fail",
+            "local_constraints_status": "pending_panel_specific_mapping",
+        }
+
     report = {
         "status": "generated",
+        "physical_geometry_validation": physical_geometry_validation,
         "construction": document["construction"],
         "panel_count": 2,
         "joined_seam_count": len(seam_reports),
