@@ -91,7 +91,7 @@ jobs:
           assert {piece["name"] for piece in document["pieces"]} == {"front_panel", "back_panel"}
           document["requires_visual_review"] = document["landmark_sewing_edge_validation"]["status"] != "pass"
           target.parent.mkdir(parents=True, exist_ok=True)
-          target.write_text(json.dumps(document, indent=2) + "\\n")
+          target.write_text(json.dumps(document, indent=2) + "\n")
           report_path = root / "normalized-two-view-pipeline-report.json"
           report = json.loads(report_path.read_text())
           report["pattern_build"] = {
@@ -104,7 +104,7 @@ jobs:
               "requires_visual_review": document["landmark_sewing_edge_validation"]["status"] != "pass",
           }
           report["pattern_construction"] = "two_panel_cut_on_sleeve"
-          report_path.write_text(json.dumps(report, indent=2) + "\\n")
+          report_path.write_text(json.dumps(report, indent=2) + "\n")
           print("Authoritative pattern switched to exactly two cut-on-sleeve panels.")
           PY
       - name: Test measurement-to-mannequin normalization and contour tracing
