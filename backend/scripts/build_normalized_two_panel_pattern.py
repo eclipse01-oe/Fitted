@@ -799,6 +799,7 @@ def main():
         "applied_constraints": ["flat_chest_width", "body_length", "shoulder_width", "sleeve_length"],
         "deferred_constraints": [],
         "local_geometry_reports": local_reports,
+        "views": measurement_normalization_reports,
         "image_landmarks_define_shape": True,
     }
 
