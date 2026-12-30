@@ -28,9 +28,9 @@ _EDGE_PATHS = {
     "left_shoulder_sleeve_top": ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l"),
     "left_cuff_opening": ("cuff_l_inner", "cuff_l"),
     "left_sleeve_underarm": ("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
-    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "armpit_l"),
+    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper", "armpit_l"),
     "hem": ("hem_r_corner", "hem_center", "hem_l_corner"),
-    "right_side_seam": ("armpit_r", "side_seam_r_mid", "hem_r_corner"),
+    "right_side_seam": ("armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"),
     "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
     "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
     "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
@@ -444,6 +444,33 @@ def main():
                     "method": "inner_neckline_landmark_polyline",
                     "projected_to_outer_silhouette": False,
                 }
+            elif edge["name"] in {
+                "left_sleeve_underarm", "right_sleeve_underarm",
+                "left_side_seam", "right_side_seam",
+            }:
+                # The armpit is an internal sewing junction, not necessarily
+                # a point on the garment's outer silhouette. Keep that HRNet
+                # anchor exact, then trace only the remaining contour anchors.
+                internal_at_start = edge["name"] in {
+                    "right_sleeve_underarm", "right_side_seam"
+                }
+                if internal_at_start:
+                    traced, details = trace_contour_path(
+                        mask, image_points[1:], names[1:]
+                    )
+                    traced = [tuple(image_points[0])] + traced
+                    internal_name = names[0]
+                else:
+                    traced, details = trace_contour_path(
+                        mask, image_points[:-1], names[:-1]
+                    )
+                    traced = traced + [tuple(image_points[-1])]
+                    internal_name = names[-1]
+                details.update({
+                    "method": "semantic_armpit_anchor_plus_outer_contour_trace",
+                    "internal_anchor": internal_name,
+                    "projected_to_outer_silhouette": False,
+                })
             else:
                 traced, details = trace_contour_path(mask, image_points, names)
             pattern_points = [
