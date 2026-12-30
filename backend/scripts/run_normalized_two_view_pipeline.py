@@ -24,6 +24,11 @@ from app.garment.pattern.coordinate_calibration import FrontBackCoordinateCalibr
 from app.garment.pattern.garment_input import normalize_garment_manifest
 from app.garment.pattern.image_guided_reconstruction import ImageGuidedGarmentReconstructor
 from app.garment.pattern.mannequin_frame_normalization import build_mannequin_frame_normalization
+from app.garment.pattern.measurement_image_normalization import (
+    build_measurement_warp,
+    transform_measurement_point,
+    warp_image_to_measurements,
+)
 from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.garment_utils.garment_img_preprocessing import process_garment_img
 
@@ -268,6 +273,10 @@ def main():
         bootstrap, references_from_manifest(normalized_input))
 
     affine_by_view, normalization, normalized_paths = {}, {}, {}
+    measurement_warps = {}
+    finished_measurements = normalized_input.measurements["finished_garment"]
+    shoulder_width_mm = float(finished_measurements["shoulder_width"]["value_mm"])
+    sleeve_length_mm = float(finished_measurements["sleeve_length"]["value_mm"])
     front_estimate = calibration.views["front"]
     if front_estimate.pixel_to_mm_matrix is None:
         raise RuntimeError("Cannot normalize front: " + "; ".join(front_estimate.issues))
@@ -276,6 +285,19 @@ def main():
         source_paths["front"], front_estimate.pixel_to_mm_matrix, front_destination,
         args.pixels_per_mm, args.padding_px)
     affine_by_view["front"], normalized_paths["front"] = front_affine, front_destination
+    front_bootstrap_points = {
+        name: transform_point(point, front_affine)
+        for name, point in bootstrap.views["front"].geometry_landmarks.items()
+    }
+    measurement_warps["front"] = build_measurement_warp(
+        front_bootstrap_points,
+        shoulder_width_mm=shoulder_width_mm,
+        sleeve_length_mm=sleeve_length_mm,
+        pixels_per_mm=args.pixels_per_mm,
+    )
+    front_measurement_details = warp_image_to_measurements(
+        front_destination, measurement_warps["front"]
+    )
     normalization["front"] = {
         "calibration_status": front_estimate.status,
         "reference_count": front_estimate.reference_count,
@@ -283,6 +305,7 @@ def main():
         "vertical_reference_count": front_estimate.vertical_reference_count,
         "issues": list(front_estimate.issues), **front_details,
         "normalized_image": str(front_destination.relative_to(output)),
+        "measurement_geometry_normalization": front_measurement_details,
     }
 
     back_destination = output / "normalized-images" / "back-1px-per-mm.png"
@@ -324,6 +347,19 @@ def main():
             source_paths["back"], back_estimate.pixel_to_mm_matrix, back_destination,
             args.pixels_per_mm, args.padding_px)
         affine_by_view["back"], normalized_paths["back"] = back_affine, back_destination
+        back_bootstrap_points = {
+            name: transform_point(point, back_affine)
+            for name, point in bootstrap.views["back"].geometry_landmarks.items()
+        }
+        measurement_warps["back"] = build_measurement_warp(
+            back_bootstrap_points,
+            shoulder_width_mm=shoulder_width_mm,
+            sleeve_length_mm=sleeve_length_mm,
+            pixels_per_mm=args.pixels_per_mm,
+        )
+        back_measurement_details = warp_image_to_measurements(
+            back_destination, measurement_warps["back"]
+        )
         normalization["back"] = {
             "calibration_status": back_estimate.status,
             "reference_count": back_estimate.reference_count,
@@ -331,6 +367,7 @@ def main():
             "vertical_reference_count": back_estimate.vertical_reference_count,
             "issues": list(back_estimate.issues), **back_details,
             "normalized_image": str(back_destination.relative_to(output)),
+            "measurement_geometry_normalization": back_measurement_details,
         }
 
     # Pass 2: GarmentIQ runs on both normalized images. For a synthetic back,
@@ -394,7 +431,9 @@ def main():
     front_after = final_reconstruction.views["front"].geometry_landmarks
     front_rows = []
     for name in sorted(set(front_before) & set(front_after)):
-        expected = transform_point(front_before[name], front_affine)
+        expected = transform_measurement_point(
+            transform_point(front_before[name], front_affine), measurement_warps["front"]
+        )
         detected = front_after[name]
         front_rows.append({
             "landmark": name, "bootstrap_mapped_to_normalized_px": list(expected),
@@ -423,7 +462,10 @@ def main():
         back_after = final_reconstruction.views["back"].geometry_landmarks
         back_rows = []
         for name in sorted(set(back_before) & set(back_after)):
-            expected = transform_point(back_before[name], affine_by_view["back"])
+            expected = transform_measurement_point(
+                transform_point(back_before[name], affine_by_view["back"]),
+                measurement_warps["back"],
+            )
             detected = back_after[name]
             back_rows.append({
                 "landmark": name, "bootstrap_mapped_to_normalized_px": list(expected),
@@ -447,7 +489,13 @@ def main():
         "canonical_frame": {
             "units": "mm", "pixels_per_mm": args.pixels_per_mm,
             "padding_px": args.padding_px,
-            "calibration_method": "measurement-based per-view affine calibration; synthetic back inherits front frame",
+            "calibration_method": "two-axis chest/body measurement calibration followed by local shoulder-width and sleeve-chord normalization; synthetic back inherits the corrected front frame",
+            "measurement_constraints": {
+                "flat_chest_width_mm": float(finished_measurements["flat_chest_width"]["value_mm"]),
+                "body_length_mm": float(finished_measurements["body_length"]["value_mm"]),
+                "shoulder_width_mm": shoulder_width_mm,
+                "sleeve_length_mm": sleeve_length_mm,
+            },
         },
         "mannequin_frame_normalization": {
             "file": "mannequin-frame-normalization.json",
@@ -460,6 +508,7 @@ def main():
         "bootstrap": {
             "purpose": "calibration_only",
             "landmarks_used_for_pattern_or_sewing": False,
+            "landmarks_used_for_measurement_constrained_warp_only": True,
             "calibration_by_view": normalization,
             "unused_synthetic_back_bootstrap_calibration": (
                 {"status": calibration.views["back"].status,
