@@ -383,3 +383,22 @@ class PreprocessGarmentImage:
                 f"Image dimensions exceed the {self.max_image_dimension}px safety limit."
             )
         return image
+
+def preprocess_garment_image(
+    input_data: str | Path | Mapping,
+    *,
+    landmark_detector: LandmarkDetector,
+    input_root: str | Path | None = None,
+    target_pixels_per_mm: float = 1.0,
+    cloth_category: str = "upper",
+    segmentation_session=None,
+) -> PreprocessedGarment:
+    """Convenience entry point for the complete garment preprocessing stage."""
+
+    processor = PreprocessGarmentImage(
+        landmark_detector,
+        target_pixels_per_mm=target_pixels_per_mm,
+        cloth_category=cloth_category,
+        segmentation_session=segmentation_session,
+    )
+    return processor.process(input_data, input_root=input_root)
