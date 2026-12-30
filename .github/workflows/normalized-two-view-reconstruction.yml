@@ -1,4 +1,4 @@
-name: FITTED normalized two-view reconstruction v2
+name: FITTED normalized two-view and four-piece pattern v3
 
 on:
   push:
@@ -9,15 +9,20 @@ on:
       - "backend/app/garment/main.py"
       - "backend/app/garment/garment_panel/panel.py"
       - "backend/app/garment/garment_panel/boundary_seg.py"
-      - "backend/scripts/build_normalized_two_panel_pattern.py"
-      - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/app/garment/reconstruction_v2/**"
-      - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
       - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - "backend/app/garment/landmark/**"
       - "backend/app/garment/pattern/coordinate_calibration.py"
+      - "backend/app/garment/pattern/image_guided_pattern_bridge.py"
+      - "backend/app/garment/pattern/panel_geometry_reconstruction.py"
+      - "backend/app/garment/pattern/image_guided_reconstruction.py"
+      - "backend/app/garment/pattern/measurement_geometry_normalization.py"
+      - "backend/app/garment/pattern/pattern_types.py"
+      - "backend/app/garment/pattern/reconstruction_types.py"
+      - "backend/app/garment/garment_config/garment_profiles.py"
+      - "backend/app/garment/garment_config/garment_types.py"
       - "backend/app/garment/pattern/mannequin_frame_normalization.py"
       - "backend/tests/test_mannequin_frame_normalization.py"
       - "backend/app/garment/pattern/garment_input.py"
@@ -70,15 +75,7 @@ jobs:
           python3 -m unittest tests.test_mannequin_frame_normalization
           python3 -m unittest app.garment.pattern.test_garment_input
           python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
-      - name: Build landmark-defined two-panel pattern
-        working-directory: backend
-        run: |
-          python3 -m unittest app.garment.reconstruction_v2.test_boundary_tracing
-          python3 scripts/build_normalized_two_panel_pattern.py \
-            --input references/my-shirt-input.json \
-            --normalized-dir image/test/normalized-two-view-v2 \
-            --output-dir image/test/normalized-two-view-v2/pattern
-      - name: Verify normalized images and authoritative second-pass detections
+      - name: Verify normalized views and four-piece image-guided pattern
         working-directory: backend
         run: |
           python3 - <<'PY'
@@ -142,99 +139,28 @@ jobs:
                       x,y=front[source]["point"]
                       mx,my=mirrored[target]["point"]
                       assert abs(mx-(front_img.shape[1]-1-x)) < 0.01 and abs(my-y) < 0.01
-          pattern_path = root / "pattern/two-panel-pattern.json"
-          trace_path = root / "pattern/boundary-trace-report.json"
+          pattern_path = root / "pattern/image-guided-pattern.json"
           pattern = json.loads(pattern_path.read_text())
-          trace = json.loads(trace_path.read_text())
-          assert pattern["measurement_geometry_normalization"]["method"] == "two_axis_chest_body_calibration"
-          assert pattern["measurement_geometry_normalization"]["applied_constraints"] == ["flat_chest_width", "body_length"]
-          assert pattern["measurement_geometry_normalization"]["deferred_constraints"] == ["shoulder_width", "sleeve_length"]
-          for view, details in pattern["measurement_geometry_normalization"]["views"].items():
-              assert abs(details["global_detection_refinement"]["normalized_chest_width_mm"] - 590.0) < 1e-6, view
-              assert abs(details["global_detection_refinement"]["normalized_body_length_mm"] - 720.0) < 1e-6, view
-              local = details["local_measurement_constraints"]
-              assert local["status"] == "pending_panel_specific_mapping", view
-              assert abs(local["shoulder_width"]["target_mm"] - 480.0) < 1e-6, view
-              assert abs(local["left_sleeve_chord"]["target_mm"] - 220.0) < 1e-6, view
-              assert abs(local["right_sleeve_chord"]["target_mm"] - 220.0) < 1e-6, view
-          sewing = pattern["landmark_sewing_edge_validation"]
-          assert pattern["piece_count"] == 2
-          assert len(pattern["seams"]) == 8
-          assert sewing["status"] == "pass", json.dumps(sewing["checks"], indent=2)
-          assert len(sewing["checks"]) == 8
-          assert all(item["status"] == "pass" for item in sewing["checks"])
-          assert trace["underarm_junction_policy"].startswith("use named armpit landmark")
-          assert trace["neckline_policy"].startswith("trace the inner neckline")
-          for panel_name in ("front_panel", "back_panel"):
-              panel_trace = trace[panel_name]["edges"]
-              neckline = panel_trace["neckline"]
-              assert neckline["method"] == "inner_neckline_landmark_polyline"
-              assert "collar_center_inner" in neckline["landmark_sequence"]
-              for edge_name in ("left_sleeve_underarm", "right_sleeve_underarm"):
-                  sequence = panel_trace[edge_name]["landmark_sequence"]
-                  assert any(name.startswith("armpit_") for name in sequence), (panel_name, edge_name, sequence)
-                  assert any(name.endswith("cuff_l_inner") or name.endswith("cuff_r_inner") for name in sequence), (panel_name, edge_name, sequence)
-          assert sewing["edge_length_adjustments"] == []
-          assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
-          for piece in pattern["pieces"]:
-              assert len(piece["boundary_trace"]) == len(piece["edges"])
-              assert all(edge["curve_type"] == "polyline" for edge in piece["edges"])
-          for piece_name in ("front_panel", "back_panel"):
-              panel_trace = trace[piece_name]["edges"]
-              for edge_name in ("left_sleeve_underarm", "right_sleeve_underarm", "left_side_seam", "right_side_seam"):
-                  details = panel_trace[edge_name]
-                  assert details["method"] == "internal_sewing_anchors_plus_outer_contour_trace"
-                  assert any(name.startswith("armpit_") for name in details["internal_anchors"])
-              for edge_name, details in panel_trace.items():
-                  if "max_anchor_projection_distance_px" in details:
-                      assert details["max_anchor_projection_distance_px"] <= 30.0, (piece_name, edge_name, details.get("anchor_projections", []))
-          print("Normalized two-panel contour boundaries and all eight sewing pairs verified.")
+          expected_pieces = {"front_bodice", "back_bodice", "left_sleeve", "right_sleeve"}
+          pieces = {piece["name"] for piece in pattern["pieces"]}
+          assert pieces == expected_pieces, pieces
+          assert len(pattern["pieces"]) == 4
+          assert pattern["coordinate_calibration"]["has_transform"] is True
+          assert pattern["sewing_validation"]["all_seams_compatible"] is True, json.dumps(pattern["sewing_validation"], indent=2)
+          assert len(pattern["seams"]) == len(pattern["sewing_validation"]["checks"])
+          assert pattern["measurement_validation"]["status"] in {"passed", "review_required"}
+          assert "seam_safety_guard" in pattern["measurement_normalization"]
+          assert pattern["normalization_context"]["normalized_image_units"] == "1px_per_mm"
+          pattern_build = report["pattern_build"]
+          assert pattern_build["piece_count"] == 4
+          assert set(pattern_build["piece_names"]) == expected_pieces
+          assert pattern_build["seam_count"] == len(pattern["seams"])
+          assert pattern_build["requires_visual_review"] == pattern["requires_visual_review"]
+          print("Four-piece pattern, measurement normalization, and seam-length compatibility verified.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
               comparison = report["final_detection"]["comparison_with_transformed_bootstrap"][view]
               print(f"{view}: {details['landmark_count']} authoritative landmarks; HRNet diagnostics={details.get('hrnet_diagnostic_landmark_count', details['landmark_count'])}; median shift={comparison.get('median_detection_shift_px', comparison.get('median_difference_px')):.2f}px")
-          PY
-      - name: Install Blender for standalone 3D reconstruction
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0 libglib2.0-0
-          blender --version
-      - name: Reconstruct standalone 3D garment in the mannequin physical frame
-        working-directory: backend
-        run: |
-          blender --background --python-exit-code 1 --python app/blender/build_two_panel_garment_3d.py -- \
-            --pattern image/test/normalized-two-view-v2/pattern/two-panel-pattern.json \
-            --output-dir image/test/normalized-two-view-v2/3d
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          root = Path("image/test/normalized-two-view-v2/3d")
-          report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
-          assert report["status"] == "generated"
-          assert report["mesh"]["connected_face_components"] == 1
-          assert report["mesh"]["overused_edge_count"] == 0
-          mapping = report["mapping"]
-          assert mapping["coordinate_frame"] == "mannequin_world"
-          assert abs(mapping["world_units_per_mm"] - 0.001) < 1e-12
-          assert abs(mapping["world_units_per_cm"] - 0.01) < 1e-12
-          reverse = report["reverse_projection"]
-          assert reverse["status"] == "rendered_and_coordinate_round_trip_verified"
-          assert reverse["coordinate_round_trip"]["status"] == "pass"
-          assert reverse["coordinate_round_trip"]["sample_count"] > 0
-          assert reverse["coordinate_round_trip"]["maximum_error_cm"] < 1e-6
-          physical = report["physical_geometry_validation"]
-          assert physical["status"] == "pass"
-          for panel in physical["panels"].values():
-              assert panel["core_normalization_status"] == "pass"
-              assert panel["local_constraints_status"] == "pending_panel_specific_mapping"
-          assert report["joined_seam_count"] == 8
-          assert all(item["status"] == "pass" for item in report["seam_checks"])
-          for view in ("front", "back", "three_quarter"):
-              image = root / f"two-panel-garment-{view}.png"
-              assert image.is_file() and image.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-          assert (root / "two-panel-garment.obj").stat().st_size > 0
-          assert (root / "two-panel-garment.blend").stat().st_size > 0
-          print("Standalone 3D garment generated in mannequin_world coordinates; eight seams and three projected views verified.")
           PY
       - name: Upload normalized images, masks, overlays, and calibration report
         if: always()
