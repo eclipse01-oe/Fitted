@@ -451,9 +451,16 @@ def main():
                 # The armpit is an internal sewing junction, not necessarily
                 # a point on the garment's outer silhouette. Keep that HRNet
                 # anchor exact, then trace only the remaining contour anchors.
-                internal_at_start = edge["name"] in {
-                    "left_sleeve_underarm", "right_side_seam"
-                }
+                armpit_indices = [
+                    index for index, name in enumerate(names)
+                    if name.startswith("armpit_")
+                ]
+                if len(armpit_indices) != 1 or armpit_indices[0] not in {0, len(names) - 1}:
+                    raise ValueError(
+                        f"{view}.{edge['name']} must have exactly one armpit endpoint; "
+                        f"got {names}."
+                    )
+                internal_at_start = armpit_indices[0] == 0
                 if internal_at_start:
                     traced, details = trace_contour_path(
                         mask, image_points[1:], names[1:]
