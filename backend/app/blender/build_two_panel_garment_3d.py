@@ -322,12 +322,31 @@ def make_mapper(profile, pattern_document):
         sign = -1.0 if face == "front" else 1.0
         return (x * scale, sign * depth, body_height - y * scale)
 
-    return map_point, {
+    def inverse_map_point(world_point, face):
+        """Invert the exact physical transform used by map_point."""
+        world_x, world_depth, world_z = (float(value) for value in world_point)
+        sign = -1.0 if face == "front" else 1.0
+        return (
+            world_x / scale,
+            (body_height - world_z) / scale,
+            sign * world_depth,
+        )
+
+    return map_point, inverse_map_point, {
         "body_height_world": body_height,
         "world_units_per_mm": world_units_per_mm,
         "world_units_per_cm": scale,
         "coordinate_frame": "mannequin_world",
         "physical_scale_source": "finished_garment_measurements_and_mannequin_height",
+        "bidirectional_transform": {
+            "forward": "pattern_centimetres_to_mannequin_world",
+            "inverse": "mannequin_world_to_pattern_centimetres",
+            "world_units_per_cm": scale,
+            "cm_per_world_unit": 1.0 / scale,
+            "world_origin": [0.0, 0.0, body_height],
+            "pattern_x_axis": "world_positive_x",
+            "pattern_y_axis": "world_negative_z",
+        },
         "body_depth_world": body_depth,
         "physical_part_constraints": frame.get("parts", []),
         "upper_sleeve_radius_world": upper_radius,
@@ -447,7 +466,27 @@ def main():
         profile_path = Path(__file__).resolve().parents[1] / "garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
         profile = json.loads(profile_path.read_text(encoding="utf-8"))
         profile_source = str(profile_path)
-    map_point, mapping_info = make_mapper(profile, document)
+    map_point, inverse_map_point, mapping_info = make_mapper(profile, document)
+    reverse_projection_errors = []
+    reverse_projection_samples = 0
+    for piece in document["pieces"]:
+        face = "front" if piece["name"] == "front_panel" else "back"
+        for edge in piece["edges"]:
+            for point in edge_points(edge, 13):
+                world_point = map_point(point, face, on_seam=True)
+                restored = inverse_map_point(world_point, face)
+                error_cm = math.hypot(
+                    float(point[0]) - restored[0],
+                    float(point[1]) - restored[1],
+                )
+                reverse_projection_errors.append(error_cm)
+                reverse_projection_samples += 1
+    maximum_round_trip_error_cm = max(reverse_projection_errors, default=0.0)
+    if maximum_round_trip_error_cm > 1e-6:
+        raise ValueError(
+            "Forward/reverse physical coordinate transform failed: "
+            f"maximum round-trip error {maximum_round_trip_error_cm:.9g} cm."
+        )
     seam_validation = document.get("landmark_sewing_edge_validation", {})
     if seam_validation.get("status") != "pass":
         failed = [
@@ -926,9 +965,16 @@ def main():
         ],
         "outputs": {"obj": str(obj_path), "blend": str(blend_path), "renders": render_paths, "camera_debug": str(out / "camera-debug.png"), "camera_debug_workbench": str(out / "camera-debug-workbench.png")},
         "reverse_projection": {
-            "status": "rendered",
+            "status": "rendered_and_coordinate_round_trip_verified",
             "coordinate_frame": "mannequin_world",
             "views": render_paths,
+            "coordinate_round_trip": {
+                "status": "pass",
+                "sample_count": reverse_projection_samples,
+                "maximum_error_cm": maximum_round_trip_error_cm,
+                "forward_transform": "pattern_centimetres_to_mannequin_world",
+                "inverse_transform": "mannequin_world_to_pattern_centimetres",
+            },
             "comparison_to_input_silhouettes": "not_yet_quantified",
         },
     }
