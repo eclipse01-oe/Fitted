@@ -125,108 +125,201 @@ def edge_length(edge):
 
 
 def make_mapper(profile, pattern_document):
-    """Map panel coordinates using named GarmentIQ anchors, not height bands.
+    """Map 2D panels to smooth torso and sleeve cross-sections.
 
-    X/Z retain the calibrated 2D panel coordinates. Depth is interpolated from
-    semantic 3D anchor constraints (shoulders, armholes, sleeve landmarks,
-    side seams and hem) using inverse-distance weighting.
+    Region boundaries come from the GarmentIQ-derived sewing contours. The
+    front/back surfaces meet at declared seams and curve away from one another
+    through the interior; no height-band switching or landmark-IDW field is used.
     """
     finished = profile["finished_garment_measurements"]
     scale = 0.01
     front_length = float(finished["front_body_length"])
     back_length = float(finished["back_body_length"])
     body_height = max(front_length, back_length) * scale
-    body_depth = max(0.055, float(finished["chest_circumference"]) / (2 * math.pi) * scale * 0.72)
+    body_depth = max(
+        0.055,
+        float(finished["chest_circumference"]) / (2 * math.pi) * scale * 0.72,
+    )
     upper_radius = float(finished["upper_sleeve_circumference"]) / (2 * math.pi) * scale
     cuff_radius = float(finished["sleeve_opening_circumference"]) / (2 * math.pi) * scale
 
-    depth_by_name = {
-        "collar_center_outer": 0.0,
-        "collar_l": 0.0,
-        "collar_r": 0.0,
-        "shoulder_l": 0.0,
-        "shoulder_r": 0.0,
-        "armpit_l": 0.0,
-        "armpit_r": 0.0,
-        "side_seam_l_upper": 0.0,
-        "side_seam_l_mid": 0.0,
-        "side_seam_r_upper": 0.0,
-        "side_seam_r_mid": 0.0,
-        "hem_l_corner": 0.0,
-        "hem_r_corner": 0.0,
-        "hem_center": body_depth * 0.85,
-        "sleeve_l_outer_edge_mid": 0.0,
-        "sleeve_r_outer_edge_mid": 0.0,
-        "cuff_l": 0.0,
-        "cuff_l_inner": 0.0,
-        "cuff_r": 0.0,
-        "cuff_r_inner": 0.0,
-        "sleeve_l_inner_edge": 0.0,
-        "sleeve_r_inner_edge": 0.0,
-    }
+    def path_from_edge(edge):
+        return (
+            [tuple(map(float, edge["start"]))]
+            + [tuple(map(float, point)) for point in edge.get("control_points", [])]
+            + [tuple(map(float, edge["end"]))]
+        )
 
-    anchors_by_face = {}
+    def mean_x(path):
+        return sum(point[0] for point in path) / max(1, len(path))
+
+    def point_distance(a, b):
+        return math.hypot(a[0] - b[0], a[1] - b[1])
+
+    def orient_path(path, start_point):
+        if point_distance(path[-1], start_point) < point_distance(path[0], start_point):
+            return list(reversed(path))
+        return list(path)
+
+    def distance_to_polyline(point, path):
+        best = float("inf")
+        for a, b in zip(path, path[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length_sq = dx * dx + dy * dy
+            if length_sq <= 1e-12:
+                candidate = a
+            else:
+                t = max(
+                    0.0,
+                    min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_sq),
+                )
+                candidate = (a[0] + t * dx, a[1] + t * dy)
+            best = min(best, point_distance(point, candidate))
+        return best
+
+    def polyline_fraction(point, path):
+        lengths = [
+            point_distance(a, b) for a, b in zip(path, path[1:])
+        ]
+        total = sum(lengths)
+        if total <= 1e-9:
+            return 0.0
+        best_distance = float("inf")
+        best_along = 0.0
+        along = 0.0
+        for (a, b), segment_length in zip(zip(path, path[1:]), lengths):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length_sq = dx * dx + dy * dy
+            if length_sq <= 1e-12:
+                t = 0.0
+                candidate = a
+            else:
+                t = max(
+                    0.0,
+                    min(1.0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_sq),
+                )
+                candidate = (a[0] + t * dx, a[1] + t * dy)
+            distance = point_distance(point, candidate)
+            if distance < best_distance:
+                best_distance = distance
+                best_along = along + t * segment_length
+            along += segment_length
+        return max(0.0, min(1.0, best_along / total))
+
+    def point_in_polygon(point, polygon):
+        x, y = point
+        inside = False
+        j = len(polygon) - 1
+        for i in range(len(polygon)):
+            xi, yi = polygon[i]
+            xj, yj = polygon[j]
+            crosses = (yi > y) != (yj > y)
+            if crosses:
+                intersection_x = (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi
+                if x < intersection_x:
+                    inside = not inside
+            j = i
+        return inside
+
+    geometry_by_face = {}
+    landmark_counts = {}
     for piece in pattern_document["pieces"]:
         face = "front" if piece["name"] == "front_panel" else "back"
-        sign = -1.0 if face == "front" else 1.0
-        anchors = []
-        for name, item in piece.get("detected_landmarks", {}).items():
-            point = item.get("pattern_point_cm")
-            if point is None or name not in depth_by_name:
+        edge_paths = [(edge, path_from_edge(edge)) for edge in piece["edges"]]
+        top_paths = {}
+        cuff_paths = {}
+        underarm_paths = {}
+        side_seam_paths = {}
+
+        for edge, path in edge_paths:
+            name = edge["name"]
+            if "shoulder_sleeve_top" in name:
+                top_paths[-1 if mean_x(path) < 0 else 1] = path
+            elif "cuff_opening" in name:
+                cuff_paths[-1 if mean_x(path) < 0 else 1] = path
+            elif "sleeve_underarm" in name:
+                underarm_paths[-1 if mean_x(path) < 0 else 1] = path
+            elif "side_seam" in name:
+                side_seam_paths[-1 if mean_x(path) < 0 else 1] = path
+
+        sleeve_regions = []
+        for side in (-1, 1):
+            top = top_paths.get(side)
+            cuff = cuff_paths.get(side)
+            underarm = underarm_paths.get(side)
+            if not top or not cuff or not underarm:
                 continue
-            anchors.append((float(point[0]), float(point[1]), sign * depth_by_name[name]))
-        # Interior-only shape constraints add volume without changing detected
-        # boundary landmarks or using height to identify sewing edges.
-        points = piece["detected_landmarks"]
-        left_cuff = points["cuff_l"]["pattern_point_cm"]
-        left_inner = points["cuff_l_inner"]["pattern_point_cm"]
-        right_cuff = points["cuff_r"]["pattern_point_cm"]
-        right_inner = points["cuff_r_inner"]["pattern_point_cm"]
-        anchors.extend([
-            ((left_cuff[0] + left_inner[0]) * 0.5,
-             (left_cuff[1] + left_inner[1]) * 0.5, sign * cuff_radius),
-            ((right_cuff[0] + right_inner[0]) * 0.5,
-             (right_cuff[1] + right_inner[1]) * 0.5, sign * cuff_radius),
-            (0.0,
-             (points["shoulder_l"]["pattern_point_cm"][1] + points["hem_center"]["pattern_point_cm"][1]) * 0.5,
-             sign * body_depth),
-        ])
-        if len(anchors) < 8:
-            raise ValueError(f"{face} panel has only {len(anchors)} usable named 3D landmark anchors.")
-        anchors_by_face[face] = anchors
+
+            # The shoulder is the sleeve-top endpoint nearest the garment
+            # centreline; the cuff is the outer endpoint.
+            if abs(top[0][0]) > abs(top[-1][0]):
+                top = list(reversed(top))
+            else:
+                top = list(top)
+
+            cuff = orient_path(cuff, top[-1])
+            underarm = orient_path(underarm, cuff[-1])
+            polygon = top + cuff[1:] + underarm[1:] + [top[0]]
+            if len(polygon) >= 4:
+                sleeve_regions.append({
+                    "side": side,
+                    "polygon": polygon,
+                    "upper": top,
+                    "underarm": underarm,
+                })
+
+        left_side = side_seam_paths.get(-1)
+        right_side = side_seam_paths.get(1)
+        if not left_side or not right_side:
+            raise ValueError(f"{face} panel is missing landmark-derived side seam contours.")
+        geometry_by_face[face] = {
+            "sleeves": sleeve_regions,
+            "left_side": left_side,
+            "right_side": right_side,
+        }
+        landmark_counts[face] = len(piece.get("detected_landmarks", {}))
 
     def map_point(point, face, on_seam=False):
         x, y = float(point[0]), float(point[1])
-        # Exact anchor locations remain exact; other boundary points receive a
-        # smooth depth estimate from nearby semantic landmarks.
-        weighted_depth = 0.0
-        total_weight = 0.0
-        nearest_distance = float("inf")
-        nearest_depth = 0.0
-        for ax, ay, depth in anchors_by_face[face]:
-            d2 = (x - ax) ** 2 + (y - ay) ** 2
-            if d2 < nearest_distance:
-                nearest_distance, nearest_depth = d2, depth
-            if d2 < 1e-12:
-                weighted_depth, total_weight = depth, 1.0
-                break
-            weight = 1.0 / (d2 ** 1.5)
-            weighted_depth += depth * weight
-            total_weight += weight
-        depth = nearest_depth if total_weight == 1.0 and nearest_distance < 1e-12 else weighted_depth / max(total_weight, 1e-12)
         if on_seam:
             depth = 0.0
-        return (x * scale, depth, body_height - y * scale)
+        else:
+            geometry = geometry_by_face[face]
+            sleeve = next(
+                (region for region in geometry["sleeves"] if point_in_polygon((x, y), region["polygon"])),
+                None,
+            )
+            if sleeve is not None:
+                d_upper = distance_to_polyline((x, y), sleeve["upper"])
+                d_under = distance_to_polyline((x, y), sleeve["underarm"])
+                across = d_upper / max(d_upper + d_under, 1e-9)
+                along = polyline_fraction((x, y), sleeve["upper"])
+                radius = upper_radius + (cuff_radius - upper_radius) * along
+                depth = radius * math.sin(math.pi * max(0.0, min(1.0, across)))
+            else:
+                d_left = distance_to_polyline((x, y), geometry["left_side"])
+                d_right = distance_to_polyline((x, y), geometry["right_side"])
+                across_torso = d_left / max(d_left + d_right, 1e-9)
+                depth = body_depth * math.sin(
+                    math.pi * max(0.0, min(1.0, across_torso))
+                )
+
+        sign = -1.0 if face == "front" else 1.0
+        return (x * scale, sign * depth, body_height - y * scale)
 
     return map_point, {
         "body_height_m": body_height,
         "body_depth_m": body_depth,
         "upper_sleeve_radius_m": upper_radius,
         "cuff_radius_m": cuff_radius,
-        "mapping": "semantic GarmentIQ landmark anchors with inverse-distance depth interpolation",
-        "landmark_anchor_counts": {face: len(anchors) for face, anchors in anchors_by_face.items()},
+        "mapping": "landmark-bounded torso and sleeve cross-section depth fields",
+        "landmark_anchor_counts": landmark_counts,
+        "sleeve_region_counts": {
+            face: len(geometry["sleeves"]) for face, geometry in geometry_by_face.items()
+        },
         "height_based_region_switching": False,
     }
+
 
 def force_render_visibility(obj):
     obj.hide_render = False
