@@ -452,7 +452,7 @@ def main():
                 # a point on the garment's outer silhouette. Keep that HRNet
                 # anchor exact, then trace only the remaining contour anchors.
                 internal_at_start = edge["name"] in {
-                    "right_sleeve_underarm", "right_side_seam"
+                    "left_sleeve_underarm", "right_side_seam"
                 }
                 if internal_at_start:
                     traced, details = trace_contour_path(
