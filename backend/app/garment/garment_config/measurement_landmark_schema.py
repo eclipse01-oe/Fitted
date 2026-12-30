@@ -113,8 +113,20 @@ class MeasurementLandmarkSchema:
     def __post_init__(self) -> None:
         if not self.profile_name:
             raise ValueError("Measurement schema requires a profile name.")
+        # A supplied measurement may intentionally generate multiple
+        # geometric constraints on the same view (e.g. left and right sleeves).
+        # Treat the landmark relationship as part of the mapping identity.
         keys = [
-            (mapping.measurement_group, mapping.measurement_name, mapping.view)
+            (
+                mapping.measurement_group,
+                mapping.measurement_name,
+                mapping.view,
+                mapping.geometry,
+                mapping.start,
+                mapping.end,
+                mapping.path_landmarks,
+                mapping.status,
+            )
             for mapping in self.mappings
         ]
         if len(keys) != len(set(keys)):
