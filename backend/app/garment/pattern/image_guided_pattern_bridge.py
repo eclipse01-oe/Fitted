@@ -749,7 +749,10 @@ class ImageGuidedPatternBridge:
                                 f"The {view_name} source is '{source_type}', not a "
                                 "verified flat-lay photograph."
                             )
-                if not calibration.is_calibrated:
+                if not calibration.is_calibrated and not all(
+                    estimate.status == "measurement_normalized"
+                    for estimate in calibration.views.values()
+                ):
                     review_reasons.append(
                         "Front/back physical scales are affine estimates, not "
                         "independently validated calibrations."
@@ -1294,7 +1297,13 @@ class ImageGuidedPatternBridge:
                 inferred_edge_count > 0
                 or any(geometry.provisional_edges for geometry in geometries)
                 or not all_seams_compatible
-                or not calibration.is_calibrated
+                or (
+                    not calibration.is_calibrated
+                    and not all(
+                        estimate.status == "measurement_normalized"
+                        for estimate in calibration.views.values()
+                    )
+                )
                 or measurement_status != "passed"
                 or bool(measurement_normalization["adjustments"])
                 or bool(measurement_normalization["skipped_constraints"])
