@@ -154,6 +154,7 @@ jobs:
           assert sewing["status"] == "pass", json.dumps(sewing["checks"], indent=2)
           assert len(sewing["checks"]) == 8
           assert all(item["status"] == "pass" for item in sewing["checks"])
+          assert all(item["template_geometry_valid"] for item in sewing["checks"])
           assert sewing["edge_length_adjustments"] == []
           assert pattern["landmark_mapping"]["source"].startswith("GarmentIQ")
           for piece in pattern["pieces"]:
