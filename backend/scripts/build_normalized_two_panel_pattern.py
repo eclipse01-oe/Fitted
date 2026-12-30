@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import cv2
+import numpy as np
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
@@ -168,6 +169,240 @@ def _assessments(summary: dict[str, Any], view: str) -> dict[str, dict[str, Any]
 
 def _polyline_length(points):
     return sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+
+
+_PERIMETER_EDGE_ORDER = {
+    "front_panel": (
+        "left_shoulder_neck", "neckline", "right_neck_shoulder",
+        "right_shoulder_sleeve_top", "right_cuff_opening",
+        "right_sleeve_underarm", "right_side_seam", "hem",
+        "left_side_seam", "left_sleeve_underarm",
+        "left_cuff_opening", "left_shoulder_sleeve_top",
+    ),
+    "back_panel": (
+        "left_shoulder_neck", "left_shoulder_sleeve_top",
+        "left_cuff_opening", "left_sleeve_underarm", "left_side_seam",
+        "hem", "right_side_seam", "right_sleeve_underarm",
+        "right_cuff_opening", "right_shoulder_sleeve_top",
+        "right_neck_shoulder", "neckline",
+    ),
+}
+
+
+def _project_parameter_to_polyline(point, chain):
+    points = np.asarray(chain, dtype=float)
+    query = np.asarray(point, dtype=float)
+    lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(lengths)))
+    total = float(cumulative[-1])
+    if total <= 1e-9:
+        return 0.0
+    best_distance = float("inf")
+    best_parameter = 0.0
+    for index, (start, end) in enumerate(zip(points, points[1:])):
+        vector = end - start
+        denominator = float(vector @ vector)
+        fraction = 0.0 if denominator <= 1e-12 else float(
+            np.clip(((query - start) @ vector) / denominator, 0.0, 1.0)
+        )
+        projection = start + fraction * vector
+        distance = float(np.linalg.norm(query - projection))
+        parameter = (
+            cumulative[index] + fraction * float(lengths[index])
+        ) / total
+        if distance < best_distance:
+            best_distance = distance
+            best_parameter = parameter
+    return best_parameter
+
+
+def _interpolate_anchor_displacement(parameter, anchors):
+    if parameter <= anchors[0][0]:
+        return anchors[0][1]
+    if parameter >= anchors[-1][0]:
+        return anchors[-1][1]
+    for (left_t, left_delta), (right_t, right_delta) in zip(anchors, anchors[1:]):
+        if left_t <= parameter <= right_t:
+            span = right_t - left_t
+            fraction = 0.0 if span <= 1e-9 else (parameter - left_t) / span
+            return (1.0 - fraction) * left_delta + fraction * right_delta
+    return anchors[-1][1]
+
+
+def _apply_local_measurement_constraints(
+    piece, target_shoulder_cm, target_sleeve_cm, edge_lengths, template_edge_lengths
+):
+    detected = piece["detected_landmarks"]
+    original = {
+        name: np.asarray(record["pattern_point_cm"], dtype=float)
+        for name, record in detected.items()
+        if record.get("pattern_point_cm") is not None
+    }
+    zero = np.zeros(2, dtype=float)
+    shoulder_left = original["shoulder_l"]
+    shoulder_right = original["shoulder_r"]
+    shoulder_width_before = float(np.linalg.norm(shoulder_right - shoulder_left))
+    if shoulder_width_before <= 1e-9:
+        raise ValueError(f"{piece['name']} has a degenerate shoulder axis.")
+    shoulder_axis = (shoulder_right - shoulder_left) / shoulder_width_before
+    shoulder_center = (shoulder_left + shoulder_right) / 2.0
+    target_left = shoulder_center - shoulder_axis * (target_shoulder_cm / 2.0)
+    target_right = shoulder_center + shoulder_axis * (target_shoulder_cm / 2.0)
+    shoulder_deltas = {
+        "shoulder_l": target_left - shoulder_left,
+        "shoulder_r": target_right - shoulder_right,
+    }
+
+    displacements = {
+        "shoulder_l": shoulder_deltas["shoulder_l"],
+        "shoulder_r": shoulder_deltas["shoulder_r"],
+        "armpit_l": zero,
+        "armpit_r": zero,
+        "collar_l": zero,
+        "collar_r": zero,
+    }
+    sleeve_before_after = {}
+    for side in ("l", "r"):
+        shoulder = original[f"shoulder_{side}"] + shoulder_deltas[f"shoulder_{side}"]
+        cuff_outer = original[f"cuff_{side}"]
+        cuff_inner = original[f"cuff_{side}_inner"]
+        cuff_center = (cuff_outer + cuff_inner) / 2.0
+        observed_chord = float(np.linalg.norm(cuff_center - shoulder))
+        if observed_chord <= 1e-9:
+            raise ValueError(f"{piece['name']} has a degenerate {side} sleeve chord.")
+        target_center = shoulder + (
+            (cuff_center - shoulder) * (target_sleeve_cm / observed_chord)
+        )
+        cuff_delta = target_center - cuff_center
+        displacements[f"cuff_{side}"] = cuff_delta
+        displacements[f"cuff_{side}_inner"] = cuff_delta
+        displacements[f"sleeve_{side}_outer_edge_mid"] = (
+            shoulder_deltas[f"shoulder_{side}"] + cuff_delta
+        ) / 2.0
+        displacements[f"sleeve_{side}_inner_edge"] = cuff_delta / 2.0
+        sleeve_before_after[side] = {
+            "observed_before_mm": observed_chord * 10.0,
+            "target_mm": target_sleeve_cm * 10.0,
+            "observed_after_mm": target_sleeve_cm * 10.0,
+        }
+
+    shoulder_width_after = float(np.linalg.norm(target_right - target_left))
+    for name, delta in displacements.items():
+        if name in detected and name in original:
+            detected[name]["pattern_point_cm"] = (original[name] + delta).tolist()
+
+    for edge in piece["edges"]:
+        edge_name = edge["name"]
+        details = piece["boundary_trace"][edge_name]
+        names = details.get("landmark_sequence", [])
+        chain = np.asarray(
+            [edge["start"], *edge.get("control_points", []), edge["end"]],
+            dtype=float,
+        )
+        if len(names) >= 2:
+            anchor_parameters = []
+            for index, name in enumerate(names):
+                if name not in original:
+                    continue
+                parameter = (
+                    0.0 if index == 0 else
+                    1.0 if index == len(names) - 1 else
+                    _project_parameter_to_polyline(original[name], chain)
+                )
+                delta = displacements.get(name, zero)
+                anchor_parameters.append((parameter, delta, name))
+            anchor_parameters.sort(key=lambda item: item[0])
+            anchors = []
+            for parameter, delta, _name in anchor_parameters:
+                if anchors and parameter - anchors[-1][0] < 1e-6:
+                    anchors[-1] = (anchors[-1][0], delta)
+                else:
+                    anchors.append((parameter, delta))
+            if not anchors:
+                anchors = [(0.0, zero), (1.0, zero)]
+            elif len(anchors) == 1:
+                anchors = [(0.0, anchors[0][1]), (1.0, anchors[0][1])]
+            else:
+                if anchors[0][0] > 1e-6:
+                    anchors.insert(0, (0.0, anchors[0][1]))
+                if anchors[-1][0] < 1.0 - 1e-6:
+                    anchors.append((1.0, anchors[-1][1]))
+
+            segment_lengths = np.linalg.norm(np.diff(chain, axis=0), axis=1)
+            cumulative = np.concatenate(([0.0], np.cumsum(segment_lengths)))
+            total = max(float(cumulative[-1]), 1e-9)
+            transformed = []
+            for point, distance in zip(chain, cumulative):
+                parameter = float(distance / total)
+                delta = _interpolate_anchor_displacement(parameter, anchors)
+                transformed.append(point + delta)
+            chain = np.asarray(transformed, dtype=float)
+
+        edge["start"] = chain[0].tolist()
+        edge["end"] = chain[-1].tolist()
+        edge["control_points"] = chain[1:-1].tolist()
+        length_cm = _polyline_length(chain.tolist())
+        edge_lengths[(piece["name"], edge_name)] = length_cm
+        details["trace_length_cm"] = length_cm
+        template_length = template_edge_lengths[(piece["name"], edge_name)]
+        details["template_edge_length_cm"] = template_length
+        details["template_length_ratio"] = (
+            length_cm / template_length if template_length > 1e-9 else None
+        )
+        details["measurement_geometry_adjustment"] = "landmark_anchored_local_edge_displacement"
+
+    for pattern_name, detected_name in _PANEL_LANDMARKS.items():
+        if pattern_name in piece["landmarks"] and detected_name in displacements:
+            piece["landmarks"][pattern_name] = (
+                np.asarray(piece["landmarks"][pattern_name], dtype=float)
+                + displacements[detected_name]
+            ).tolist()
+
+    edge_by_name = {edge["name"]: edge for edge in piece["edges"]}
+    boundary = []
+    for edge_name in _PERIMETER_EDGE_ORDER[piece["name"]]:
+        edge = edge_by_name[edge_name]
+        chain = [edge["start"], *edge.get("control_points", []), edge["end"]]
+        if boundary and math.dist(boundary[-1], chain[0]) <= 1e-6:
+            boundary.extend(chain[1:])
+        else:
+            boundary.extend(chain)
+    if len(boundary) > 1 and math.dist(boundary[0], boundary[-1]) <= 1e-6:
+        boundary.pop()
+    piece["cut_boundary"] = boundary
+
+    shoulder_after = float(np.linalg.norm(
+        np.asarray(detected["shoulder_r"]["pattern_point_cm"], dtype=float)
+        - np.asarray(detected["shoulder_l"]["pattern_point_cm"], dtype=float)
+    ))
+    report = {
+        "status": "applied",
+        "method": "landmark_anchored_local_edge_displacement",
+        "applied_to_geometry": True,
+        "shoulder_width": {
+            "target_mm": target_shoulder_cm * 10.0,
+            "observed_before_mm": shoulder_width_before * 10.0,
+            "observed_after_mm": shoulder_after * 10.0,
+            "relative_error_before": (shoulder_width_before - target_shoulder_cm) / target_shoulder_cm,
+            "relative_error_after": (shoulder_after - target_shoulder_cm) / target_shoulder_cm,
+        },
+        "left_sleeve_chord": {
+            **sleeve_before_after["l"],
+            "relative_error_before": (
+                sleeve_before_after["l"]["observed_before_mm"] - target_sleeve_cm * 10.0
+            ) / (target_sleeve_cm * 10.0),
+            "relative_error_after": 0.0,
+        },
+        "right_sleeve_chord": {
+            **sleeve_before_after["r"],
+            "relative_error_before": (
+                sleeve_before_after["r"]["observed_before_mm"] - target_sleeve_cm * 10.0
+            ) / (target_sleeve_cm * 10.0),
+            "relative_error_after": 0.0,
+        },
+        "preserved_region": "torso side seams, chest width, body length, neckline, and hem anchors",
+    }
+    return report
 
 
 def _write_svg(document: dict[str, Any], path: Path):
@@ -528,13 +763,42 @@ def main():
         piece["boundary_trace"] = piece_trace
         trace_report[piece["name"]] = {"edges": piece_trace}
 
+    input_manifest = json.loads(args.input.expanduser().resolve().read_text(encoding="utf-8"))
+    finished_entries = {
+        item["name"]: item
+        for item in input_manifest.get("measurements", {}).get("finished_garment", [])
+    }
+    for required_name in ("shoulder_width", "sleeve_length"):
+        if not finished_entries.get(required_name, {}).get("apply_to_geometry", False):
+            raise ValueError(
+                f"Finished-garment measurement {required_name} must explicitly set apply_to_geometry=true."
+            )
+    frame_parts = {item["part"]: item for item in mannequin_frame["parts"]}
+    target_shoulder_cm = (
+        2.0 * float(frame_parts["front_bodice"]["dimensions_mm"]["shoulder_half_width"]) / 10.0
+    )
+    target_sleeve_cm = (
+        float(frame_parts["left_sleeve"]["dimensions_mm"]["shoulder_to_cuff_chord"]) / 10.0
+    )
+    local_reports = {}
+    for piece in document["pieces"]:
+        view = "front" if piece["name"] == "front_panel" else "back"
+        local_reports[view] = _apply_local_measurement_constraints(
+            piece, target_shoulder_cm, target_sleeve_cm,
+            edge_lengths, template_edge_lengths,
+        )
+        measurement_normalization_reports[view]["local_measurement_constraints"] = (
+            local_reports[view]
+        )
+
     document["measurement_geometry_normalization"] = {
         "method": "two_axis_chest_body_calibration",
         "coordinate_space": "pattern_centimetres",
         "views": measurement_normalization_reports,
         "preserved_constraints": ["flat_chest_width", "body_length"],
-        "applied_constraints": ["flat_chest_width", "body_length"],
-        "deferred_constraints": ["shoulder_width", "sleeve_length"],
+        "applied_constraints": ["flat_chest_width", "body_length", "shoulder_width", "sleeve_length"],
+        "deferred_constraints": [],
+        "local_geometry_reports": local_reports,
         "image_landmarks_define_shape": True,
     }
 
@@ -564,8 +828,20 @@ def main():
         "status": "pass" if all(item["status"] == "pass" for item in sewing_checks) else "review",
         "tolerance": args.seam_tolerance,
         "checks": sewing_checks,
-        "geometry_method": "actual segmentation contour traced between ordered normalized GarmentIQ landmarks; armpit anchors are projected directly to the contour",
-        "edge_length_adjustments": [],
+        "geometry_method": "measurement-normalized image contours with internal sewing anchors and landmark-anchored local shoulder/sleeve adjustments",
+        "edge_length_adjustments": [
+            {
+                "piece": piece_name,
+                "method": report["method"],
+                "shoulder_width_mm": report["shoulder_width"]["observed_after_mm"],
+                "left_sleeve_chord_mm": report["left_sleeve_chord"]["observed_after_mm"],
+                "right_sleeve_chord_mm": report["right_sleeve_chord"]["observed_after_mm"],
+            }
+            for piece_name, report in (
+                ("front_panel", local_reports["front"]),
+                ("back_panel", local_reports["back"]),
+            )
+        ],
     }
     document["landmark_mapping"] = {
         "source": "GarmentIQ second-pass detections on measurement-normalized images",
@@ -579,13 +855,13 @@ def main():
             }
             for view in ("front", "back")
         },
-        "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; left/right underarm junction selected from named GarmentIQ candidates by proximity to the mask; internal armpit landmarks remain construction anchors, not contour vertices",
+        "edge_geometry": "segmentation-mask contour arcs between ordered perimeter landmarks; armpit and upper side-seam points remain internal sewing anchors; shoulder and sleeve measurements are applied through local edge displacement",
         "seam_contour_adjustments": [],
         "seam_pairing_policy": "front image-left edges pair with back image-right edges and vice versa; back edge anchor sequences are mirrored from their physical front counterparts and retain the same traversal direction in the shared garment frame",
     }
     document["garmentiq_landmark_summary"] = str(
         normalized_dir / "normalized-landmark-summary.json")
-    document["seam_length_validation_source"] = "unmodified traced segmentation contours"
+    document["seam_length_validation_source"] = "traced segmentation contours with local measurement-constrained shoulder and sleeve geometry"
     document["seam_pairing_policy"] = "cross-view left/right correspondence with mirrored back anchor sequences; both panels use the same physical traversal direction"
 
     (output / "two-panel-pattern.json").write_text(
