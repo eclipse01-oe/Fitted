@@ -348,6 +348,9 @@ def main():
             name: global_measurement_refinement(item["point"])
             for name, item in assessments.items()
         }
+        # Keep the reconstruction's derived HPS anchor fixed during local
+        # shoulder and sleeve deformation so measured body length cannot drift.
+        globally_normalized_landmarks["high_point_shoulder_center"] = global_measurement_refinement(high_point_raw)
         measurement_warps[view] = build_measurement_warp(
             globally_normalized_landmarks,
             shoulder_width_mm=float(finished["shoulder_width"]) * 10.0,
