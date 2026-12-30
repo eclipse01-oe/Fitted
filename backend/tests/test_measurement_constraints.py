@@ -28,6 +28,8 @@ def _measurements():
 
 def _front_landmarks():
     return {
+        "collar_center_outer": (310.0, 20.0),
+        "hem_center": (310.0, 700.0),
         "armpit_l": (10.0, 300.0),
         "armpit_r": (610.0, 300.0),
         "shoulder_l": (60.0, 100.0),
@@ -52,11 +54,12 @@ def test_builds_constraints_from_group_qualified_measurements():
         synthetic_views=("back",),
     )
 
-    assert len(report.constraints) == 4
+    assert len(report.constraints) == 5
     assert {item.measurement_name for item in report.constraints} == {
         "flat_chest_width",
         "shoulder_width",
         "sleeve_length",
+        "body_length",
     }
     assert sum(item.measurement_name == "sleeve_length" for item in report.constraints) == 2
 
@@ -66,7 +69,12 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert chest.source_pixels == 600.0
 
     assert report.derived_measurements["finished_garment.chest_circumference"] == 118.0
-    assert any("body_length" in warning for warning in report.warnings)
+    body_length = next(item for item in report.constraints if item.measurement_name == "body_length")
+    assert body_length.view == "front"
+    assert body_length.target_mm == 720.0
+    assert body_length.start == (310.0, 20.0)
+    assert body_length.end == (310.0, 700.0)
+    assert not any("body_length" in warning for warning in report.warnings)
     assert any("body.chest_circumference" in item for item in report.ignored)
     assert any("synthetic view" in item for item in report.ignored)
 
