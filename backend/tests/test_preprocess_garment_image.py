@@ -10,16 +10,12 @@ class FixedDetector:
     def __call__(self, image_rgb, *, view, profile_name):
         height, width = image_rgb.shape[:2]
         return {
-            "collar_center_outer": (width * 0.5, height * 0.12),
+            "collar_l": (width * 0.4, height * 0.12),
             "armpit_l": (width * 0.2, height * 0.45),
             "armpit_r": (width * 0.8, height * 0.45),
             "shoulder_l": (width * 0.28, height * 0.2),
             "shoulder_r": (width * 0.72, height * 0.2),
-            "cuff_l": (width * 0.04, height * 0.38),
-            "cuff_l_inner": (width * 0.12, height * 0.38),
-            "cuff_r": (width * 0.88, height * 0.38),
-            "cuff_r_inner": (width * 0.96, height * 0.38),
-            "hem_center": (width * 0.5, height * 0.9),
+            "cuff_r": (width * 0.88, height * 0.404),
         }
 
 
@@ -56,17 +52,16 @@ def test_cv2_hem_boundary_replaces_only_hem_landmark_y():
     rgba = np.zeros((120, 100, 4), dtype=np.uint8)
     rgba[10:110, 20:81, 3] = 255
     landmarks = {
-        "collar_center_outer": (50.0, 18.0),
-        "hem_center": (50.0, 80.0),
+        "collar_l": (50.0, 18.0),
     }
 
     anchored = PreprocessGarmentImage._anchor_hem_to_silhouette(
         rgba, landmarks, view="front"
     )
 
-    assert anchored["hem_center"] == (50.0, 109.0)
-    assert anchored["collar_center_outer"] == (50.0, 18.0)
-    assert landmarks["hem_center"] == (50.0, 80.0)
+    assert anchored["body_length_hem"] == (50.0, 109.0)
+    assert anchored["collar_l"] == (50.0, 18.0)
+    assert "body_length_hem" not in landmarks
 
 
 def test_input_validation_requires_front():
