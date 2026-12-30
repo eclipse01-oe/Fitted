@@ -336,7 +336,12 @@ def main():
             "pixels_per_mm": args.pixels_per_mm,
             "padding_px": args.padding_px,
             "derived_from_view": "front",
-            "derived_transform": "horizontal_flip_of_normalized_front_cutout",
+            "derived_transform": "horizontal_flip_of_measurement_normalized_front_cutout",
+            "measurement_geometry_normalization": {
+                "status": "inherited_from_front_mirror",
+                "source_view": "front",
+                "source_constraints": front_measurement_details,
+            },
             "normalized_image": str(back_destination.relative_to(output)),
         }
     else:
