@@ -51,14 +51,12 @@ def test_builds_constraints_from_group_qualified_measurements():
         synthetic_views=("back",),
     )
 
-    assert len(report.constraints) == 4
+    assert len(report.constraints) == 3
     assert {item.measurement_name for item in report.constraints} == {
         "flat_chest_width",
         "shoulder_width",
-        "sleeve_length",
         "body_length",
     }
-    assert sum(item.measurement_name == "sleeve_length" for item in report.constraints) == 1
 
     chest = next(item for item in report.constraints if item.measurement_name == "flat_chest_width")
     assert chest.target_mm == 590.0
@@ -72,6 +70,7 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert body_length.start == (260.0, 20.0)
     assert body_length.end == (260.0, 700.0)
     assert not any("body_length" in warning for warning in report.warnings)
+    assert any("sleeve_length" in item for item in report.ignored)
     assert any("body.chest_circumference" in item for item in report.ignored)
     assert any("synthetic view" in item for item in report.ignored)
 
