@@ -334,7 +334,6 @@ def main():
         source_paths["front"], bootstrap_garment.panels["front"].boundary.mask,
         front_affine, front_destination, front_details,
     )
-    set_transparent_pixels_white(front_destination)
     normalization["front"] = {
         "calibration_status": front_estimate.status,
         "reference_count": front_estimate.reference_count,
@@ -365,7 +364,6 @@ def main():
         back_destination.parent.mkdir(parents=True, exist_ok=True)
         if not cv2.imwrite(str(back_destination), mirrored_back):
             raise OSError(f"Could not write mirrored normalized back: {back_destination}")
-        set_transparent_pixels_white(back_destination)
         height, width = mirrored_back.shape[:2]
         normalized_paths["back"] = back_destination
         normalization["back"] = {
@@ -407,7 +405,6 @@ def main():
             source_paths["back"], bootstrap_garment.panels["back"].boundary.mask,
             back_affine, back_destination, back_details,
         )
-        set_transparent_pixels_white(back_destination)
         normalization["back"] = {
             "calibration_status": back_estimate.status,
             "reference_count": back_estimate.reference_count,
@@ -429,6 +426,9 @@ def main():
     # the back HRNet output is diagnostic; mirrored front detections are the
     # authoritative back geometry because the pixels are a mirrored front.
     final_debug = output / "final-detection-debug"
+    set_transparent_pixels_white(front_destination)
+    set_transparent_pixels_white(back_destination)
+
     final_garment = CreateGarment(
         landmark_service=service, output_dir=final_debug, max_width=None).create(
             front_image=normalized_paths["front"], back_image=normalized_paths["back"],
