@@ -16,16 +16,19 @@
     },
     "back": {
       "garment_face": "back",
-      "path": "generated:plain_short_sleeve_crew_neck_v1",
+      "path": "generated:horizontal_flip_of_normalized_front_cutout",
       "source_type": "synthetic_estimated",
       "capture": {},
       "provenance": {
-        "method": "procedural_geometry_proxy",
-        "description": "A procedurally rendered plain short-sleeve crew-neck back-view proxy. This is not a photograph of the physical garment.",
-        "based_on": "Standard plain short-sleeve crew-neck T-shirt silhouette assumption; supplied finished-garment measurements are applied downstream for physical scale calibration.",
+        "method": "horizontal_flip_of_normalized_front_cutout",
+        "description": "Synthetic back view created by horizontally flipping the normalized front cutout. The front RGB texture and alpha silhouette are retained; this is not a photographic back observation.",
+        "based_on": [
+          "front"
+        ],
         "is_photographic_observation": false,
         "confidence": "low",
-        "measurement_policy": "Optional measurements.back_view entries override corresponding synthetic back-view dimensions; unspecified back dimensions remain template estimates and retain synthetic provenance."
+        "bootstrap_landmark_proxy": "semantic_landmarks_are_bootstrap_only",
+        "notes": "The final authoritative synthetic back pixels and landmarks are mirrored from the normalized front. Bootstrap semantic landmarks are not used for final pattern or sewing geometry."
       },
       "notes": "Procedurally generated synthetic back-view proxy. The rear neckline, sleeve shape and back panel outline are assumptions; visually inspect and correct them before approval."
     }
