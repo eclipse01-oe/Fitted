@@ -21,18 +21,17 @@ from app.garment.pattern.two_panel_cut_on_sleeve import (
 )
 from app.garment.reconstruction_v2.boundary_tracing import (
     normalized_pixel_to_pattern_cm,
-    select_nearest_contour_landmark,
     trace_contour_path,
 )
 
 _EDGE_PATHS = {
     "left_shoulder_sleeve_top": ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l"),
     "left_cuff_opening": ("cuff_l_inner", "cuff_l"),
-    "left_sleeve_underarm": ("left_junction", "sleeve_l_inner_edge", "cuff_l_inner"),
-    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "left_junction"),
+    "left_sleeve_underarm": ("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
+    "left_side_seam": ("hem_l_corner", "side_seam_l_mid", "armpit_l"),
     "hem": ("hem_r_corner", "hem_center", "hem_l_corner"),
-    "right_side_seam": ("right_junction", "side_seam_r_mid", "hem_r_corner"),
-    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "right_junction"),
+    "right_side_seam": ("armpit_r", "side_seam_r_mid", "hem_r_corner"),
+    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
     "right_cuff_opening": ("cuff_r", "cuff_r_inner"),
     "right_shoulder_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
     "left_shoulder_neck": ("shoulder_l", "collar_l"),
@@ -85,8 +84,6 @@ _MIRROR_LANDMARK = {
     "side_seam_l_mid": "side_seam_r_mid",
     "side_seam_r_mid": "side_seam_l_mid",
     "hem_l_corner": "hem_r_corner", "hem_r_corner": "hem_l_corner",
-    "left_junction": "right_junction",
-    "right_junction": "left_junction",
 }
 _REQUIRED = {
     "collar_l", "collar_center_outer", "collar_r", "shoulder_l", "shoulder_r",
@@ -281,7 +278,18 @@ def main():
         ),
     }
 
-    trace_report = {"schema_version": 1, "geometry_source": "normalized_segmentation_contours"}
+    trace_report = {
+        "schema_version": 2,
+        "geometry_source": "normalized_segmentation_contours",
+        "underarm_junction_policy": "use named armpit landmark projected onto the shared silhouette contour",
+    }
+    template_edge_lengths = {
+        (piece["name"], edge["name"]): _polyline_length(
+            [edge["start"], *edge.get("control_points", []), edge["end"]]
+        )
+        for piece in document["pieces"]
+        for edge in piece["edges"]
+    }
     edge_lengths = {}
     for piece in document["pieces"]:
         view = "front" if piece["name"] == "front_panel" else "back"
@@ -290,21 +298,6 @@ def main():
         if mask is None:
             raise FileNotFoundError(f"Missing {view} segmentation mask: {mask_path}")
         assessments = _assessments(summary, view)
-        landmark_points = {name: item["point"] for name, item in assessments.items()}
-        left_junction, left_candidates = select_nearest_contour_landmark(
-            mask, landmark_points,
-            ("side_seam_l_upper", "sleeve_l_inner_edge", "armpit_l"),
-            maximum_distance_px=30.0,
-        )
-        right_junction, right_candidates = select_nearest_contour_landmark(
-            mask, landmark_points,
-            ("side_seam_r_upper", "sleeve_r_inner_edge", "armpit_r"),
-            maximum_distance_px=30.0,
-        )
-        selected_junctions = {
-            "left": {"name": left_junction, "candidate_distances_px": left_candidates},
-            "right": {"name": right_junction, "candidate_distances_px": right_candidates},
-        }
         collar_left = assessments["collar_l"]["point"]
         collar_right = assessments["collar_r"]["point"]
         # Match ImageGuidedGarmentReconstructor's HPS construction: midpoint
@@ -441,11 +434,6 @@ def main():
                     _MIRROR_LANDMARK.get(name, name)
                     for name in _EDGE_PATHS[source_edge]
                 )
-            names = tuple(
-                left_junction if name == "left_junction" else
-                right_junction if name == "right_junction" else name
-                for name in names
-            )
             names = tuple(name for index, name in enumerate(names) if index == 0 or name != names[index - 1])
             image_points = [assessments[name]["point"] for name in names]
             traced, details = trace_contour_path(mask, image_points, names)
@@ -465,7 +453,12 @@ def main():
             edge["control_points"] = [list(point) for point in pattern_points[1:-1]]
             length_cm = _polyline_length(pattern_points)
             edge_lengths[(piece["name"], edge["name"])] = length_cm
+            template_length_cm = template_edge_lengths[(piece["name"], edge["name"])]
             details["trace_length_cm"] = length_cm
+            details["template_edge_length_cm"] = template_length_cm
+            details["template_length_ratio"] = (
+                length_cm / template_length_cm if template_length_cm > 1e-9 else None
+            )
             details["landmark_sequence"] = list(names)
             details["warnings"] = [
                 f"Anchor {item['landmark']} projects {item['distance_px']:.1f}px from the mask contour."
@@ -474,10 +467,7 @@ def main():
             ]
             piece_trace[edge["name"]] = details
         piece["boundary_trace"] = piece_trace
-        trace_report[piece["name"]] = {
-            "selected_junctions": selected_junctions,
-            "edges": piece_trace,
-        }
+        trace_report[piece["name"]] = {"edges": piece_trace}
 
     document["measurement_geometry_normalization"] = {
         "method": "two_axis_chest_body_calibration",
@@ -495,19 +485,28 @@ def main():
         length_a = edge_lengths[(a_ref["piece"], a_ref["name"])]
         length_b = edge_lengths[(b_ref["piece"], b_ref["name"])]
         difference = abs(length_a - length_b) / max((length_a + length_b) / 2.0, 1e-9)
+        template_a = template_edge_lengths[(a_ref["piece"], a_ref["name"])]
+        template_b = template_edge_lengths[(b_ref["piece"], b_ref["name"])]
+        ratio_a = length_a / max(template_a, 1e-9)
+        ratio_b = length_b / max(template_b, 1e-9)
+        template_geometry_valid = 0.50 <= ratio_a <= 1.50 and 0.50 <= ratio_b <= 1.50
         sewing_checks.append({
             "seam": seam["name"],
             "panel_a_length_cm": round(length_a, 4),
             "panel_b_length_cm": round(length_b, 4),
+            "template_panel_a_length_cm": round(template_a, 4),
+            "template_panel_b_length_cm": round(template_b, 4),
+            "template_length_ratios": [round(ratio_a, 4), round(ratio_b, 4)],
             "relative_difference": round(difference, 6),
-            "status": "pass" if difference <= args.seam_tolerance else "review",
+            "template_geometry_valid": template_geometry_valid,
+            "status": "pass" if difference <= args.seam_tolerance and template_geometry_valid else "review",
         })
 
     document["landmark_sewing_edge_validation"] = {
         "status": "pass" if all(item["status"] == "pass" for item in sewing_checks) else "review",
         "tolerance": args.seam_tolerance,
         "checks": sewing_checks,
-        "geometry_method": "actual segmentation contour traced between ordered normalized GarmentIQ landmarks",
+        "geometry_method": "actual segmentation contour traced between ordered normalized GarmentIQ landmarks; armpit anchors are projected directly to the contour",
         "edge_length_adjustments": [],
     }
     document["landmark_mapping"] = {
