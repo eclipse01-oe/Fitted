@@ -89,6 +89,7 @@ jobs:
           document = json.loads(source.read_text())
           assert document["piece_count"] == 2
           assert {piece["name"] for piece in document["pieces"]} == {"front_panel", "back_panel"}
+          document["requires_visual_review"] = document["landmark_sewing_edge_validation"]["status"] != "pass"
           target.parent.mkdir(parents=True, exist_ok=True)
           target.write_text(json.dumps(document, indent=2) + "\\n")
           report_path = root / "normalized-two-view-pipeline-report.json"
