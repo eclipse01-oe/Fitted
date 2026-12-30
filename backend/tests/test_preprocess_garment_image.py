@@ -33,10 +33,10 @@ def _input(front_path, back_path=None):
         "images": images,
         "measurements": {
             "finished_garment": [
-                {"name": "flat_chest_width", "value": 60, "unit": "cm"},
-                {"name": "body_length", "value": 80, "unit": "cm"},
-                {"name": "shoulder_width", "value": 42, "unit": "cm"},
-                {"name": "sleeve_length", "value": 22, "unit": "cm"},
+                {"name": "flat_chest_width", "value": 9.6, "unit": "cm"},
+                {"name": "body_length", "value": 17.5, "unit": "cm"},
+                {"name": "shoulder_width", "value": 7.04, "unit": "cm"},
+                {"name": "sleeve_length", "value": 4.8166, "unit": "cm"},
             ]
         },
         "scale_references": [
