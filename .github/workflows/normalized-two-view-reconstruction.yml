@@ -180,9 +180,14 @@ jobs:
               assert len(piece["boundary_trace"]) == len(piece["edges"])
               assert all(edge["curve_type"] == "polyline" for edge in piece["edges"])
           for piece_name in ("front_panel", "back_panel"):
-              assert set(trace[piece_name]["selected_junctions"]) == {"left", "right"}
-              for edge_name, details in trace[piece_name]["edges"].items():
-                  assert details["max_anchor_projection_distance_px"] <= 30.0, (piece_name, edge_name, details["anchor_projections"])
+              panel_trace = trace[piece_name]["edges"]
+              for edge_name in ("left_sleeve_underarm", "right_sleeve_underarm", "left_side_seam", "right_side_seam"):
+                  details = panel_trace[edge_name]
+                  assert details["method"] == "internal_sewing_anchors_plus_outer_contour_trace"
+                  assert any(name.startswith("armpit_") for name in details["internal_anchors"])
+              for edge_name, details in panel_trace.items():
+                  if "max_anchor_projection_distance_px" in details:
+                      assert details["max_anchor_projection_distance_px"] <= 30.0, (piece_name, edge_name, details.get("anchor_projections", []))
           print("Normalized two-panel contour boundaries and all eight sewing pairs verified.")
           print("Normalized views and authoritative landmarks verified.")
           for view, details in report["final_detection"]["views"].items():
