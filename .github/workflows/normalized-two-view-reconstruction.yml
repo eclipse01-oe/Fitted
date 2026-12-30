@@ -4,6 +4,7 @@ on:
   push:
     branches: [dev]
     paths:
+      - ".github/workflows/normalized-two-view-reconstruction.yml"
       - "backend/scripts/run_normalized_two_view_pipeline.py"
       - "backend/scripts/build_normalized_two_panel_pattern.py"
       - "backend/app/blender/build_two_panel_garment_3d.py"
