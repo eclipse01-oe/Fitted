@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from math import hypot, isfinite
 from typing import Mapping, Sequence
 
-from app.garment.garment_config.garment_landmark_schema import (
+from app.garment.garment_config.measurement_landmark_schema import (
     MeasurementAnchor,
     MeasurementLandmarkMapping,
     MeasurementLandmarkSchema,
