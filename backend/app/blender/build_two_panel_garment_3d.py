@@ -666,6 +666,7 @@ def main():
         polygon.use_smooth = True
     subdivision = garment.modifiers.new("Surface_Refinement", "SUBSURF")
     subdivision.subdivision_type = "CATMULL_CLARK"
+    subdivision.subdivision_type = "SIMPLE"
     subdivision.levels = 1
     subdivision.render_levels = 1
     solidify = garment.modifiers.new("Fabric_Thickness", "SOLIDIFY")
