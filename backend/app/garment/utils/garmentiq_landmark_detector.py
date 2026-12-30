@@ -47,6 +47,11 @@ class GarmentIQLandmarkDetector:
         self._class_dict = None
         self._detect = None
         self.last_confidences: dict[str, float] = {}
+        self.last_raw_coordinates = np.empty((0, 2), dtype=np.float64)
+        self.last_raw_confidences = np.empty((0,), dtype=np.float64)
+        self.last_detection_dict = {}
+        self.last_unmapped_keypoint_ids: tuple[int, ...] = ()
+        self.last_mapping_status: dict[str, str] = {}
 
     def __call__(
         self,
@@ -80,7 +85,7 @@ class GarmentIQLandmarkDetector:
         self._load_model()
         with NamedTemporaryFile(suffix=".png") as temporary:
             Image.fromarray(image, mode="RGB").save(temporary.name, format="PNG")
-            coordinates, confidences, _ = self._detect(
+            coordinates, confidences, detection_dict = self._detect(
                 class_name=profile.garmentiq_class,
                 class_dict=self._class_dict,
                 image_path=temporary.name,
@@ -91,6 +96,21 @@ class GarmentIQLandmarkDetector:
                 normalize_std=[0.229, 0.224, 0.225],
                 device=self.device,
             )
+
+        raw_points = np.asarray(coordinates, dtype=np.float64)
+        if raw_points.ndim == 3 and raw_points.shape[0] == 1:
+            raw_points = raw_points[0]
+        self.last_raw_coordinates = raw_points.copy()
+        self.last_raw_confidences = np.asarray(confidences, dtype=np.float64).copy()
+        self.last_detection_dict = detection_dict
+        mapped_ids = {int(mapping.landmark_id) for mapping in mappings}
+        self.last_unmapped_keypoint_ids = tuple(
+            keypoint_id for keypoint_id in range(1, len(raw_points) + 1)
+            if keypoint_id not in mapped_ids
+        )
+        self.last_mapping_status = {
+            str(mapping.fitted_name): str(mapping.status) for mapping in mappings
+        }
 
         landmarks = self._map_coordinates(
             coordinates,
