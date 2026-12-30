@@ -480,7 +480,7 @@ def main():
     pattern_output_dir.mkdir(parents=True, exist_ok=True)
     pattern_path = pattern_output_dir / "image-guided-pattern.json"
     pattern_path.write_text(
-        json.dumps(pattern_document, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(pattern_document, indent=2) + "\n", encoding="utf-8"
     )
     pattern_build_summary = {
         "file": str(pattern_path.relative_to(output)),
