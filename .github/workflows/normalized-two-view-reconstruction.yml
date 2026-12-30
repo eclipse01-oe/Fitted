@@ -145,7 +145,9 @@ jobs:
           pieces = {piece["name"] for piece in pattern["pieces"]}
           assert pieces == expected_pieces, pieces
           assert len(pattern["pieces"]) == 4
-          assert pattern["coordinate_calibration"]["has_transform"] is True
+          assert pattern["physical_scale"]["status"] in {"calibrated", "affine_estimated"}
+          assert abs(pattern["physical_scale"]["front_pixels_per_mm"] - 1.0) < 0.02
+          assert abs(pattern["physical_scale"]["back_pixels_per_mm"] - 1.0) < 0.02
           assert pattern["sewing_validation"]["all_seams_compatible"] is True, json.dumps(pattern["sewing_validation"], indent=2)
           assert len(pattern["seams"]) == len(pattern["sewing_validation"]["checks"])
           assert pattern["measurement_validation"]["status"] in {"passed", "review_required"}
