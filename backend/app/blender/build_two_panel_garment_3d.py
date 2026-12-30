@@ -473,7 +473,7 @@ def main():
         face = "front" if piece["name"] == "front_panel" else "back"
         for edge in piece["edges"]:
             for point in edge_points(edge, 13):
-                world_point = map_point(point, face, on_seam=True)
+                world_point = map_point(point, face, on_seam=False)
                 restored = inverse_map_point(world_point, face)
                 error_cm = math.hypot(
                     float(point[0]) - restored[0],
