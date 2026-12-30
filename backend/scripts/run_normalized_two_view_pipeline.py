@@ -108,6 +108,44 @@ def warp_to_physical_frame(source, pixel_to_mm, destination, pixels_per_mm, padd
     }
 
 
+def warp_cutout_to_physical_frame(source, affine, destination, details, segmentation):
+    """Segment the original photograph, then warp RGB and alpha together."""
+    cutout = process_garment_img(
+        source, max_width=None, segmentation=segmentation
+    )
+    size = (
+        int(details["normalized_width_px"]),
+        int(details["normalized_height_px"]),
+    )
+    normalized = cv2.warpAffine(
+        cutout,
+        affine,
+        size,
+        flags=cv2.INTER_CUBIC,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255, 0),
+    )
+    normalized[normalized[:, :, 3] < 8, :3] = 255
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(destination), normalized):
+        raise OSError(f"Could not write normalized garment cutout: {destination}")
+    return {
+        "representation": "BGRA_cutout_with_transformed_alpha",
+        "source_segmentation": "original_photo_before_physical_warp",
+        "normalized_width_px": size[0],
+        "normalized_height_px": size[1],
+    }
+
+
+def set_transparent_pixels_white(path):
+    image = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
+    if image is None or image.ndim != 3 or image.shape[2] != 4:
+        raise ValueError(f"Expected normalized BGRA cutout at {path}")
+    image[image[:, :, 3] < 8, :3] = 255
+    if not cv2.imwrite(str(path), image):
+        raise OSError(f"Could not sanitize transparent pixels in {path}")
+
+
 def transform_point(point, affine):
     result = affine[:, :2] @ np.asarray(point, dtype=np.float64) + affine[:, 2]
     return float(result[0]), float(result[1])
@@ -258,6 +296,7 @@ def main():
         if not path.is_file():
             raise FileNotFoundError(f"Resolved {view} source image missing: {path}")
     synthetic_back = normalized_input.images["back"]["source_type"] == "synthetic_estimated"
+    profile = get_garment_profile(normalized_input.profile_name)
 
     service = GarmentLandmarkService(args.model.expanduser().resolve(), device=args.device)
 
@@ -285,6 +324,10 @@ def main():
         source_paths["front"], front_estimate.pixel_to_mm_matrix, front_destination,
         args.pixels_per_mm, args.padding_px)
     affine_by_view["front"], normalized_paths["front"] = front_affine, front_destination
+    front_cutout_details = warp_cutout_to_physical_frame(
+        source_paths["front"], front_affine, front_destination, front_details,
+        profile.segmentation,
+    )
     front_bootstrap_points = {
         name: transform_point(point, front_affine)
         for name, point in bootstrap.views["front"].geometry_landmarks.items()
@@ -298,6 +341,8 @@ def main():
     front_measurement_details = warp_image_to_measurements(
         front_destination, measurement_warps["front"]
     )
+    set_transparent_pixels_white(front_destination)
+    front_measurement_details["cutout"] = front_cutout_details
     normalization["front"] = {
         "calibration_status": front_estimate.status,
         "reference_count": front_estimate.reference_count,
@@ -313,11 +358,11 @@ def main():
         # A synthetic back is not a second camera observation. Re-segment the
         # normalized front and mirror the cutout so both faces share exactly
         # the same physical pixel frame, scale, and silhouette.
-        profile = get_garment_profile(normalized_input.profile_name)
-        front_bgra = process_garment_img(
-            front_destination, max_width=None, segmentation=profile.segmentation)
+        front_bgra = cv2.imread(str(front_destination), cv2.IMREAD_UNCHANGED)
+        if front_bgra is None or front_bgra.ndim != 3 or front_bgra.shape[2] != 4:
+            raise ValueError("Normalized front must be a BGRA cutout before synthetic mirroring.")
         mirrored_back = cv2.flip(front_bgra, 1)
-        mirrored_back[mirrored_back[:, :, 3] == 0, :3] = 255
+        mirrored_back[mirrored_back[:, :, 3] < 8, :3] = 255
         back_destination.parent.mkdir(parents=True, exist_ok=True)
         if not cv2.imwrite(str(back_destination), mirrored_back):
             raise OSError(f"Could not write mirrored normalized back: {back_destination}")
@@ -352,6 +397,10 @@ def main():
             source_paths["back"], back_estimate.pixel_to_mm_matrix, back_destination,
             args.pixels_per_mm, args.padding_px)
         affine_by_view["back"], normalized_paths["back"] = back_affine, back_destination
+        back_cutout_details = warp_cutout_to_physical_frame(
+            source_paths["back"], back_affine, back_destination, back_details,
+            profile.segmentation,
+        )
         back_bootstrap_points = {
             name: transform_point(point, back_affine)
             for name, point in bootstrap.views["back"].geometry_landmarks.items()
@@ -365,6 +414,8 @@ def main():
         back_measurement_details = warp_image_to_measurements(
             back_destination, measurement_warps["back"]
         )
+        set_transparent_pixels_white(back_destination)
+        back_measurement_details["cutout"] = back_cutout_details
         normalization["back"] = {
             "calibration_status": back_estimate.status,
             "reference_count": back_estimate.reference_count,
@@ -382,7 +433,10 @@ def main():
     final_garment = CreateGarment(
         landmark_service=service, output_dir=final_debug, max_width=None).create(
             front_image=normalized_paths["front"], back_image=normalized_paths["back"],
-            profile_name=normalized_input.profile_name, presegmented_back=synthetic_back)
+            profile_name=normalized_input.profile_name,
+            presegmented_front=True,
+            presegmented_back=True,
+        )
     final_reconstruction = ImageGuidedGarmentReconstructor().reconstruct(final_garment)
 
     back_image = cv2.imread(str(normalized_paths["back"]), cv2.IMREAD_UNCHANGED)
