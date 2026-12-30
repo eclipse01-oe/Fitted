@@ -6,6 +6,7 @@ on:
     paths:
       - "backend/scripts/run_normalized_two_view_pipeline.py"
       - "backend/scripts/build_normalized_two_panel_pattern.py"
+      - "backend/app/blender/build_two_panel_garment_3d.py"
       - "backend/app/garment/reconstruction_v2/**"
       - "backend/app/garment/pattern/two_panel_cut_on_sleeve.py"
       - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
@@ -145,6 +146,38 @@ jobs:
           for view, details in report["final_detection"]["views"].items():
               comparison = report["final_detection"]["comparison_with_transformed_bootstrap"][view]
               print(f"{view}: {details['landmark_count']} authoritative landmarks; HRNet diagnostics={details.get('hrnet_diagnostic_landmark_count', details['landmark_count'])}; median shift={comparison.get('median_detection_shift_px', comparison.get('median_difference_px')):.2f}px")
+          PY
+      - name: Install Blender for standalone 3D reconstruction
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y blender libegl1 libgl1 libxrender1 libxext6 libsm6 libxi6 libxkbcommon0 libglib2.0-0
+          blender --version
+      - name: Reconstruct standalone 3D garment in the mannequin physical frame
+        working-directory: backend
+        run: |
+          blender --background --python-exit-code 1 --python app/blender/build_two_panel_garment_3d.py -- \
+            --pattern image/test/normalized-two-view-v2/pattern/two-panel-pattern.json \
+            --output-dir image/test/normalized-two-view-v2/3d
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("image/test/normalized-two-view-v2/3d")
+          report = json.loads((root / "two-panel-garment-3d-report.json").read_text())
+          assert report["status"] == "generated"
+          assert report["mesh"]["connected_face_components"] == 1
+          assert report["mesh"]["overused_edge_count"] == 0
+          mapping = report["mapping"]
+          assert mapping["coordinate_frame"] == "mannequin_world"
+          assert abs(mapping["world_units_per_mm"] - 0.001) < 1e-12
+          assert abs(mapping["world_units_per_cm"] - 0.01) < 1e-12
+          assert report["joined_seam_count"] == 8
+          assert all(item["status"] == "pass" for item in report["seam_checks"])
+          for view in ("front", "back", "three_quarter"):
+              image = root / f"two-panel-garment-{view}.png"
+              assert image.is_file() and image.read_bytes().startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+          assert (root / "two-panel-garment.obj").stat().st_size > 0
+          assert (root / "two-panel-garment.blend").stat().st_size > 0
+          print("Standalone 3D garment generated in mannequin_world coordinates; eight seams and three projected views verified.")
           PY
       - name: Upload normalized images, masks, overlays, and calibration report
         if: always()
