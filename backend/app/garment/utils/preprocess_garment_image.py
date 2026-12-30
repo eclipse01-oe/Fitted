@@ -442,13 +442,8 @@ def preprocess_garment_image(
 ) -> PreprocessedGarment:
     """Run the full measurement-driven image preparation stage.
 
-    When no detector is injected, use the GarmentIQ HRNet adapter. Its
-    checkpoint is loaded lazily from FITTED_HRNET_MODEL or the default path.
+    A detector is injected so model loading and image inference remain explicit.
     """
-    if landmark_detector is None:
-        from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
-
-        landmark_detector = GarmentIQLandmarkDetector()
     processor = PreprocessGarmentImage(
         landmark_detector,
         target_pixels_per_mm=target_pixels_per_mm,
