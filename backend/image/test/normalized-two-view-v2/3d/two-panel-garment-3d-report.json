@@ -21,42 +21,42 @@
     {
       "name": "left_shoulder_sleeve_top",
       "sample_count": 38,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 0.4258754496977351,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_shoulder_sleeve_top",
       "sample_count": 40,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 0.621621798347316,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "left_sleeve_underarm",
       "sample_count": 5,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 1.6441705374984665e-14,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_sleeve_underarm",
       "sample_count": 6,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 0.2856318012593477,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "left_side_seam",
       "sample_count": 54,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 1.6441705374984665e-14,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     },
     {
       "name": "right_side_seam",
       "sample_count": 54,
-      "max_original_mapping_gap_mm": 0.0,
+      "max_original_mapping_gap_mm": 1.632216796976277e-14,
       "max_post_weld_gap_mm": 0.0,
       "status": "pass"
     }
