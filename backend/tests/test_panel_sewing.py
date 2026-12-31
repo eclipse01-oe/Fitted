@@ -46,6 +46,9 @@ def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
     assert mesh.vertices.shape[1] == 3
     assert mesh.faces.shape[1] == 3
     assert np.isfinite(mesh.vertices).all()
+    assert mesh.seam_boundary_edges_present == mesh.seam_boundary_edges_total
+    assert mesh.nonmanifold_edge_count == 0
+    assert mesh.zero_area_face_count == 0
 
 
 def test_refuses_incompatible_seams_when_strict_sewing_requested():
