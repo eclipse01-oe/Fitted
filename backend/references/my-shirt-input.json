@@ -76,12 +76,12 @@
       },
       {
         "name": "sleeve_length",
-        "value": 24,
+        "value": 30,
         "unit": "cm",
         "source": "assumed_sample",
         "apply_to_geometry": true,
         "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
-        "notes": "Increased from 22 cm to 24 cm to add 2 cm of finished sleeve length. Provisional sample target; verify against the physical garment before treating as authoritative."
+        "notes": "Increased from 24 cm to 30 cm by adding 6 cm of finished sleeve length. Provisional sample target; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "chest_circumference",
