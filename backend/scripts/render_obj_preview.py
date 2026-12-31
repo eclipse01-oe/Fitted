@@ -83,7 +83,9 @@ def main() -> None:
     scene.render.filepath = str(args.output.resolve())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.render.render(write_still=True)
-    print(f"Rendered {args.obj} -> {args.output}")
+    blend_path = args.output.with_suffix(".blend")
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()))
+    print(f"Rendered {args.obj} -> {args.output}; saved Blender scene -> {blend_path}")
 
 
 if __name__ == "__main__":
