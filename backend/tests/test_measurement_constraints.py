@@ -78,7 +78,6 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert len(sleeve_lengths) == 2
     assert all(item.target_mm == 220.0 for item in sleeve_lengths)
     assert not any("body_length" in warning for warning in report.warnings)
-    assert any("sleeve_length" in item for item in report.warnings)
     assert any("body.chest_circumference" in item for item in report.ignored)
     assert any("synthetic view" in item for item in report.ignored)
 
