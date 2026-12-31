@@ -14,7 +14,6 @@ def test_maps_only_named_one_based_garmentiq_ids_to_fitted_names():
         item for item in profile.landmark_mappings
         if item.view == "front"
         and item.fitted_name is not None
-        and item.garmentiq_name is not None
     )
     coordinates = np.zeros((1, 25, 2), dtype=np.float32)
     for keypoint_id in range(1, 26):
@@ -27,15 +26,32 @@ def test_maps_only_named_one_based_garmentiq_ids_to_fitted_names():
     )
 
     assert landmarks == {
+        "collar_center_outer": (2.0, 3.0),
         "collar_l": (4.0, 6.0),
+        "collar_inner_edge_anchor_1": (6.0, 9.0),
+        "collar_center_inner": (8.0, 12.0),
+        "collar_inner_edge_anchor_2": (10.0, 15.0),
+        "collar_r": (12.0, 18.0),
         "shoulder_l": (14.0, 21.0),
+        "sleeve_l_outer_edge_mid": (16.0, 24.0),
+        "cuff_l": (18.0, 27.0),
+        "cuff_l_inner": (20.0, 30.0),
+        "sleeve_l_inner_edge": (22.0, 33.0),
         "armpit_l": (24.0, 36.0),
+        "side_seam_l_upper": (26.0, 39.0),
+        "side_seam_l_mid": (28.0, 42.0),
+        "hem_l_corner": (30.0, 45.0),
+        "hem_center": (32.0, 48.0),
+        "hem_r_corner": (34.0, 51.0),
+        "side_seam_r_mid": (36.0, 54.0),
+        "side_seam_r_upper": (38.0, 57.0),
         "armpit_r": (40.0, 60.0),
+        "sleeve_r_inner_edge": (42.0, 63.0),
+        "cuff_r_inner": (44.0, 66.0),
         "cuff_r": (46.0, 69.0),
+        "sleeve_r_outer_edge_mid": (48.0, 72.0),
         "shoulder_r": (50.0, 75.0),
     }
-    assert "collar_center_outer" not in landmarks
-    assert "hem_center" not in landmarks
 
 
 def test_preserves_raw_hrnet_scores_above_one_without_probability_filtering():
@@ -44,7 +60,6 @@ def test_preserves_raw_hrnet_scores_above_one_without_probability_filtering():
         item for item in profile.landmark_mappings
         if item.view == "front"
         and item.fitted_name is not None
-        and item.garmentiq_name is not None
     )
     confidence = np.ones((1, 25, 1), dtype=np.float32)
     confidence[0, 22, 0] = 1.0076
@@ -85,15 +100,28 @@ def test_rejects_mapping_ids_outside_hrnet_output():
 
 
 def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch):
-    calls = {"loads": 0, "detections": 0}
+    calls = {"loads": 0, "detections": 0, "state_dict": None, "model": None}
     model_path = tmp_path / "hrnet.pth"
     model_path.write_bytes(b"test checkpoint")
 
-    def load_model(**kwargs):
+    class FakeModel:
+        def load_state_dict(self, state_dict):
+            calls["state_dict"] = state_dict
+
+        def to(self, device):
+            assert device == "cpu"
+            return self
+
+        def eval(self):
+            calls["model"] = self
+            return self
+
+    def torch_load(path, *, map_location, weights_only):
         calls["loads"] += 1
-        assert kwargs["model_path"] == str(model_path)
-        assert kwargs["device"] == "cpu"
-        return object()
+        assert path == str(model_path)
+        assert map_location == "cpu"
+        assert weights_only is False
+        return {"test.weight": np.array([1.0])}
 
     def detect(**kwargs):
         calls["detections"] += 1
@@ -111,16 +139,18 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     landmark.__path__ = []
     detection = ModuleType("garmentiq.landmark.detection")
     detection.__path__ = []
-    detection.load_model = load_model
-    landmark.detection = detection
+        landmark.detection = detection
     landmark.detect = detect
     giq.landmark = landmark
 
     classes_module = ModuleType("garmentiq.garment_classes")
     classes_module.garment_classes = {"short sleeve top": {}}
     model_definition = ModuleType("garmentiq.landmark.detection.model_definition")
-    model_definition.PoseHighResolutionNet = lambda: object()
+    model_definition.PoseHighResolutionNet = FakeModel
 
+    torch_module = ModuleType("torch")
+    torch_module.load = torch_load
+    monkeypatch.setitem(sys.modules, "torch", torch_module)
     monkeypatch.setitem(sys.modules, "garmentiq", giq)
     monkeypatch.setitem(sys.modules, "garmentiq.landmark", landmark)
     monkeypatch.setitem(sys.modules, "garmentiq.landmark.detection", detection)
@@ -139,4 +169,7 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     assert first["shoulder_l"] == (45.0, 30.0)
     assert first["armpit_l"] == (40.0, 65.0)
     assert second == first
-    assert calls == {"loads": 1, "detections": 2}
+    assert calls["loads"] == 1
+    assert calls["detections"] == 2
+    assert calls["state_dict"]["test.weight"].tolist() == [1.0]
+    assert calls["model"] is detector._model
