@@ -218,6 +218,95 @@ def _validate_simple_outline(ring: np.ndarray, *, tolerance: float = 1e-8) -> No
                     f"Panel outline self-touches or crosses at edges {first} and {second}."
                 )
 
+
+def _isotonic_positions(values: np.ndarray, end_position: float) -> np.ndarray:
+    """Fit nondecreasing contour progress while keeping both seam endpoints fixed."""
+    values = np.asarray(values, dtype=np.float64)
+    if values.ndim != 1 or len(values) < 2 or not np.isfinite(values).all():
+        raise PanelSewingError("Seam contour positions must be a finite 1D sequence.")
+    weights = np.ones(len(values), dtype=np.float64)
+    weights[[0, -1]] = 1e12
+    blocks = []
+    for index, (value, weight) in enumerate(zip(values, weights)):
+        blocks.append([index, index + 1, float(value * weight), float(weight)])
+        while len(blocks) > 1:
+            left, right = blocks[-2], blocks[-1]
+            if left[2] / left[3] <= right[2] / right[3]:
+                break
+            blocks[-2:] = [[left[0], right[1], left[2] + right[2], left[3] + right[3]]]
+    fitted = np.empty_like(values)
+    for start, stop, weighted_sum, weight_sum in blocks:
+        fitted[start:stop] = weighted_sum / weight_sum
+    fitted = np.clip(fitted, 0.0, float(end_position))
+    fitted[0], fitted[-1] = 0.0, float(end_position)
+    return np.maximum.accumulate(fitted)
+
+
+def _project_seam_path_monotonically(
+    sampled: np.ndarray,
+    contour: np.ndarray,
+    max_projection_error: float,
+    *,
+    view_name: str,
+    seam_name: str,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, int]:
+    """Project a seam onto one continuous contour arc without branch-jumping."""
+    count = len(contour)
+    raw_positions = []
+    raw_distances = []
+    for point in sampled:
+        best = None
+        for edge_index in range(count):
+            a = contour[edge_index]
+            b = contour[(edge_index + 1) % count]
+            delta = b - a
+            denom = float(np.dot(delta, delta))
+            fraction = 0.0 if denom <= 1e-12 else float(
+                np.clip(np.dot(point - a, delta) / denom, 0.0, 1.0)
+            )
+            candidate = a + fraction * delta
+            distance = float(np.linalg.norm(point - candidate))
+            if best is None or distance < best[0]:
+                best = (distance, float(edge_index) + fraction)
+        raw_distances.append(best[0])
+        raw_positions.append(best[1])
+
+    start = raw_positions[0]
+    forward = (raw_positions[-1] - start) % count
+    backward = (start - raw_positions[-1]) % count
+    direction = 1 if forward <= backward else -1
+    arc_length = min(forward, backward)
+    raw_progress = np.asarray(
+        [(direction * (position - start)) % count for position in raw_positions],
+        dtype=np.float64,
+    )
+    progress = _isotonic_positions(raw_progress, arc_length)
+    contour_positions = (start + direction * progress) % count
+
+    projected = []
+    errors = []
+    for point, position in zip(sampled, contour_positions):
+        lower = int(math.floor(position)) % count
+        fraction = position - math.floor(position)
+        candidate = contour[lower] * (1.0 - fraction) + contour[(lower + 1) % count] * fraction
+        distance = float(np.linalg.norm(point - candidate))
+        projected.append(candidate)
+        errors.append(distance)
+    worst = int(np.argmax(errors))
+    if errors[worst] > max_projection_error:
+        raise PanelSewingError(
+            f"{view_name}.{seam_name}: monotonic contour projection would move "
+            f"sample {worst} by {errors[worst]:.2f}px (limit "
+            f"{max_projection_error:.2f}px); the source seam and silhouette disagree."
+        )
+    return (
+        np.asarray(projected, dtype=np.float64),
+        contour_positions.astype(np.float64),
+        progress.astype(np.float64),
+        float(start),
+        direction,
+    )
+
 def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False):
     """Triangulate a polygon while preserving every sampled sewing edge.
 
@@ -253,44 +342,24 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     covered_contour = np.zeros(len(contour), dtype=bool)
     max_projection_error = max(3.0, grid_step * 0.35)
     for name, sampled in sampled_paths.items():
-        projected = []
-        positions = []
-        for point in sampled:
-            best = None
-            for edge_index in range(len(contour)):
-                a = contour[edge_index]
-                b = contour[(edge_index + 1) % len(contour)]
-                delta = b - a
-                denom = float(np.dot(delta, delta))
-                t = 0.0 if denom <= 1e-12 else float(np.clip(np.dot(point - a, delta) / denom, 0.0, 1.0))
-                candidate = a + t * delta
-                distance = float(np.linalg.norm(point - candidate))
-                if best is None or distance < best[0]:
-                    best = (distance, edge_index, t, candidate)
-            distance, edge_index, t, candidate = best
-            if distance > max_projection_error:
-                raise PanelSewingError(
-                    f"{view.view}.{name}: seam sample is {distance:.2f}px from the "
-                    "segmented silhouette; refusing to fabricate a sewing edge."
-                )
-            projected.append(candidate)
-            positions.append(float(edge_index) + float(t))
-        projected_paths[name] = np.asarray(projected, dtype=np.float64)
-        projected_positions[name] = np.asarray(positions, dtype=np.float64)
+        projected, positions, progress, start_position, direction = (
+            _project_seam_path_monotonically(
+                sampled, contour, max_projection_error,
+                view_name=view.view, seam_name=name,
+            )
+        )
+        projected_paths[name] = projected
+        projected_positions[name] = positions
 
-        # Remove every original contour vertex between adjacent seam
-        # samples along the contour's cyclic index. This is topological, not
-        # merely a proximity test: no original pixel-boundary vertex may sit
-        # between two consecutive sewing samples.
-        for first_position, second_position in zip(positions, positions[1:]):
-            delta = (second_position - first_position + len(contour) / 2.0) % len(contour) - len(contour) / 2.0
-            indices = np.arange(len(contour), dtype=np.float64)
-            if delta >= 0:
-                distance_along = (indices - first_position) % len(contour)
-                covered_contour |= distance_along <= delta + 1e-6
-            else:
-                distance_along = (first_position - indices) % len(contour)
-                covered_contour |= distance_along <= -delta + 1e-6
+        # The seam samples now follow one monotonic arc on the silhouette.
+        # Remove only the contour vertices on those directed intervals.
+        indices = np.arange(len(contour), dtype=np.float64)
+        contour_progress = (direction * (indices - start_position)) % len(contour)
+        for first_progress, second_progress in zip(progress, progress[1:]):
+            covered_contour |= (
+                (contour_progress >= first_progress - 1e-6)
+                & (contour_progress <= second_progress + 1e-6)
+            )
 
     ring_items = [
         (float(index), point)

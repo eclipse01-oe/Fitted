@@ -107,3 +107,13 @@ def test_rejects_self_crossing_or_self_touching_panel_outline(outline):
 
     with pytest.raises(PanelSewingError, match="zero area|self-touches or crosses"):
         _validate_simple_outline(outline)
+
+
+def test_isotonic_contour_positions_remove_projection_backtracking():
+    from app.garment.utils.panel_sewing import _isotonic_positions
+
+    fitted = _isotonic_positions(np.asarray([0.0, 2.0, 1.0, 3.0, 2.5, 5.0]), 5.0)
+
+    assert fitted[0] == 0.0
+    assert fitted[-1] == 5.0
+    assert np.all(np.diff(fitted) >= 0.0)
