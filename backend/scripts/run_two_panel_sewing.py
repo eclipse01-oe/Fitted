@@ -1,0 +1,152 @@
+"""Run normalized shirt preprocessing, two-panel sewing, and visual diagnostics."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import traceback
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+BACKEND = Path(__file__).resolve().parents[1]
+if str(BACKEND) not in sys.path:
+    sys.path.insert(0, str(BACKEND))
+
+from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
+from app.garment.utils.panel_sewing import sew_two_panels
+from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
+from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
+
+
+def _save_rgba(path: Path, rgba: np.ndarray) -> None:
+    Image.fromarray(rgba.astype(np.uint8), mode="RGBA").save(path)
+
+
+def _draw_panel(view, geometry, path: Path, title: str) -> None:
+    rgba = np.asarray(view.image_rgba).copy()
+    canvas = cv2.cvtColor(rgba[:, :, :3], cv2.COLOR_RGB2BGR)
+    colors = ((30, 220, 255), (255, 120, 30), (80, 230, 80), (220, 80, 220))
+    for index, boundary in enumerate(geometry.boundaries):
+        points = np.rint(np.asarray(boundary.points)).astype(np.int32).reshape(-1, 1, 2)
+        cv2.polylines(canvas, [points], False, colors[index % len(colors)], 3, cv2.LINE_AA)
+        if len(points):
+            x, y = points[len(points) // 2, 0]
+            cv2.putText(canvas, boundary.name, (int(x), int(y) - 5),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, colors[index % len(colors)], 1,
+                        cv2.LINE_AA)
+    cv2.putText(canvas, title, (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.imwrite(str(path), canvas)
+
+
+def _draw_sewn_wireframe(mesh, path: Path) -> None:
+    vertices = mesh.vertices
+    projected = np.column_stack((
+        vertices[:, 0] + vertices[:, 2] * 0.8,
+        -vertices[:, 1] - vertices[:, 2] * 0.55,
+    ))
+    low = projected.min(axis=0)
+    high = projected.max(axis=0)
+    scale = min(1100.0 / max(high[0] - low[0], 1.0),
+                1000.0 / max(high[1] - low[1], 1.0))
+    points = np.rint((projected - low) * scale + 35).astype(np.int32)
+    width = int((high[0] - low[0]) * scale + 70)
+    height = int((high[1] - low[1]) * scale + 70)
+    canvas = np.full((max(height, 200), max(width, 200), 3), 246, dtype=np.uint8)
+    for face in mesh.faces:
+        polygon = points[face].reshape(-1, 1, 2)
+        cv2.polylines(canvas, [polygon], True, (150, 150, 150), 1, cv2.LINE_AA)
+    cv2.putText(canvas, "TWO-PANEL SEWN MESH (IMAGE-SPACE PREVIEW)", (18, 28),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.62, (25, 25, 25), 2, cv2.LINE_AA)
+    cv2.putText(canvas, f"components: {mesh.connected_component_count} | seam bridge faces: {mesh.seam_face_count}",
+                (18, 52), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (40, 40, 40), 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), canvas)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, default=BACKEND / "references/my-shirt-input.json")
+    parser.add_argument("--output-dir", type=Path, default=BACKEND / "image/test/two-panel-sewing")
+    parser.add_argument("--checkpoint", type=Path, default=BACKEND / "app/models/garmentiq/hrnet.pth")
+    parser.add_argument("--target-pixels-per-mm", type=float, default=1.0)
+    args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    status_path = args.output_dir / "sewing-status.json"
+
+    try:
+        detector = GarmentIQLandmarkDetector(model_path=args.checkpoint, device="cpu")
+        preprocessor = PreprocessGarmentImage(
+            detector,
+            target_pixels_per_mm=args.target_pixels_per_mm,
+            cloth_category="upper",
+        )
+        garment = preprocessor.process(args.input)
+        _save_rgba(args.output_dir / "front-normalized.png", garment.front.image_rgba)
+        _save_rgba(args.output_dir / "back-normalized.png", garment.back.image_rgba)
+
+        geometry = build_two_panel_geometry(garment)
+        _draw_panel(garment.front, geometry.front,
+                    args.output_dir / "front-panel-sewing-boundaries.png", "FRONT PANEL")
+        _draw_panel(garment.back, geometry.back,
+                    args.output_dir / "back-panel-sewing-boundaries.png", "BACK PANEL")
+
+        mesh = sew_two_panels(
+            geometry,
+            garment.front,
+            garment.back,
+            panel_separation_px=36.0,
+            grid_step=10,
+            seam_samples=64,
+            require_compatible_seams=False,
+        )
+        mesh.write_obj(args.output_dir / "two-panel-sewn-garment.obj")
+        mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")
+        _draw_sewn_wireframe(mesh, args.output_dir / "two-panel-sewn-wireframe.png")
+
+        report = {
+            "status": mesh.status,
+            "boundary_compatibility": geometry.status,
+            "synthetic_back": garment.synthetic_back,
+            "seams": [
+                {
+                    "name": pair.name,
+                    "status": pair.status,
+                    "front_length_px": pair.front.length_px,
+                    "back_length_px": pair.back.length_px,
+                    "relative_length_difference": pair.relative_length_difference,
+                    "normalized_shape_difference": pair.normalized_shape_difference,
+                }
+                for pair in geometry.sewing_pairs
+            ],
+            "open_edges": list(mesh.open_edges),
+            "connected_components": mesh.connected_component_count,
+            "vertices": int(len(mesh.vertices)),
+            "faces": int(len(mesh.faces)),
+            "seam_bridge_faces": mesh.seam_face_count,
+            "mannequin_fitted": False,
+            "note": "This is a sewn image-space shell preview, not a mannequin-draped garment.",
+        }
+        status_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report, indent=2))
+        return 0 if mesh.connected_component_count == 1 else 2
+    except Exception as exc:
+        failure = {
+            "status": "failed",
+            "stage": "preprocessing_or_sewing",
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+        }
+        status_path.write_text(json.dumps(failure, indent=2) + "\n", encoding="utf-8")
+        (args.output_dir / "pipeline-error.txt").write_text(
+            traceback.format_exc(), encoding="utf-8"
+        )
+        print(json.dumps(failure, indent=2), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
