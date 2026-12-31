@@ -92,7 +92,7 @@ def _inside(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
     return mask[y, x] > 0
 
 
-def _panel_surface(view, seam_paths, z: float, grid_step: int):
+def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int):
     rgba = np.asarray(view.image_rgba)
     if rgba.ndim != 3 or rgba.shape[2] != 4:
         raise PanelSewingError(f"{view.view} panel image must be RGBA.")
@@ -105,7 +105,7 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int):
     samples = [contour]
     seam_counts = {}
     for name, path in seam_paths.items():
-        count = max(24, min(160, int(math.ceil(len(path) / 3))))
+        count = seam_sample_count
         sampled = _resample_path(path, count)
         samples.append(sampled)
         seam_counts[name] = sampled
@@ -193,10 +193,10 @@ def sew_two_panels(
     front_paths = {pair.name: pair.front.points for pair in geometry.sewing_pairs}
     back_paths = {pair.name: pair.back.points for pair in geometry.sewing_pairs}
     front_vertices, front_faces, front_seams = _panel_surface(
-        front_view, front_paths, panel_separation_px / 2.0, grid_step
+        front_view, front_paths, panel_separation_px / 2.0, grid_step, seam_samples
     )
     back_vertices, back_faces_local, back_seams = _panel_surface(
-        back_view, back_paths, -panel_separation_px / 2.0, grid_step
+        back_view, back_paths, -panel_separation_px / 2.0, grid_step, seam_samples
     )
     offset = len(front_vertices)
     back_faces = back_faces_local + offset
