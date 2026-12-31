@@ -16,7 +16,8 @@ import cv2
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.sparse import lil_matrix
-from scipy.spatial import Delaunay, QhullError
+from scipy.spatial import cKDTree
+import triangle as tr
 
 from app.garment.utils.measurement_constraints import MeasurementConstraint
 
@@ -61,101 +62,151 @@ def _add_point(points: list[tuple[float, float]], lookup: dict, point) -> int:
 
 
 def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    if not contours:
+    """Build a constrained triangulation of the complete garment mask.
+
+    The outer silhouette and every enclosed transparent region are PSLG
+    boundaries. This prevents unconstrained Delaunay triangles from bridging
+    concavities or filling holes such as the neckline.
+    """
+    binary = np.where(np.asarray(mask) > 0, 255, 0).astype(np.uint8)
+    contours, hierarchy = cv2.findContours(
+        binary, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE
+    )
+    if not contours or hierarchy is None:
         raise MeshNormalizationError("The garment alpha mask has no contour.")
-    contour = max(contours, key=cv2.contourArea)
-    perimeter = cv2.arcLength(contour, True)
-    contour = cv2.approxPolyDP(contour, max(1.0, perimeter / 220.0), True)
-    h, w = mask.shape
+
+    top_level = [
+        index for index, item in enumerate(hierarchy[0])
+        if int(item[3]) == -1
+    ]
+    if not top_level:
+        raise MeshNormalizationError("The garment alpha mask has no external contour.")
+    outer_index = max(top_level, key=lambda index: cv2.contourArea(contours[index]))
+    outer_raw = contours[outer_index]
+    perimeter = cv2.arcLength(outer_raw, True)
+    outer = cv2.approxPolyDP(
+        outer_raw, max(0.5, perimeter / 500.0), True
+    ).reshape(-1, 2)
+
+    h, w = binary.shape
     points: list[tuple[float, float]] = []
     lookup: dict[tuple[float, float], int] = {}
-    for item in contour.reshape(-1, 2):
-        _add_point(points, lookup, item)
+    segments: list[tuple[int, int]] = []
 
-    # Interior samples give the solver enough degrees of freedom to preserve
-    # curved sleeve/torso contours without making the mesh unnecessarily dense.
+    def add_ring(ring: np.ndarray) -> list[int]:
+        ids = [_add_point(points, lookup, item) for item in ring]
+        if len(ids) < 3:
+            raise MeshNormalizationError("A panel boundary loop has fewer than three vertices.")
+        for index, first in enumerate(ids):
+            second = ids[(index + 1) % len(ids)]
+            if first != second:
+                segments.append((first, second))
+        return ids
+
+    add_ring(outer)
+    hole_seeds: list[tuple[float, float]] = []
+    child_indices = [
+        index for index, item in enumerate(hierarchy[0])
+        if int(item[3]) == outer_index
+    ]
+    for index in child_indices:
+        hole_contour = contours[index]
+        if cv2.contourArea(hole_contour) < 4.0:
+            continue
+        hole = cv2.approxPolyDP(
+            hole_contour,
+            max(0.5, cv2.arcLength(hole_contour, True) / 300.0),
+            True,
+        ).reshape(-1, 2)
+        add_ring(hole)
+        filled_hole = np.zeros_like(binary)
+        cv2.drawContours(filled_hole, [hole_contour], -1, 255, thickness=cv2.FILLED)
+        distance = cv2.distanceTransform(filled_hole, cv2.DIST_L2, 5)
+        seed_y, seed_x = np.unravel_index(int(np.argmax(distance)), distance.shape)
+        if distance[seed_y, seed_x] <= 0:
+            raise MeshNormalizationError("Could not find an interior seed for a garment opening.")
+        hole_seeds.append((float(seed_x), float(seed_y)))
+
+    # Interior samples provide enough degrees of freedom for local constraints.
     step = max(12, int(round(max(h, w) / 28)))
     for y in range(step // 2, h, step):
         for x in range(step // 2, w, step):
-            if mask[y, x] > 0:
+            if binary[y, x] > 0:
                 _add_point(points, lookup, (x, y))
 
     landmark_ids = {}
     for name, point in landmarks.items():
-        landmark_ids[name] = _add_point(points, lookup, point)
+        x, y = float(point[0]), float(point[1])
+        px, py = int(np.rint(x)), int(np.rint(y))
+        if not (0 <= px < w and 0 <= py < h) or binary[py, px] == 0:
+            raise MeshNormalizationError(
+                f"Landmark {name!r} lies outside the segmented garment mask."
+            )
+        landmark_ids[name] = _add_point(points, lookup, (x, y))
 
     constraint_ids = []
     for constraint in constraints:
         ids = []
         for point in constraint.path:
-            ids.append(_add_point(points, lookup, point))
+            x, y = float(point[0]), float(point[1])
+            px, py = int(np.rint(x)), int(np.rint(y))
+            if not (0 <= px < w and 0 <= py < h) or binary[py, px] == 0:
+                raise MeshNormalizationError(
+                    f"{constraint.constraint_id}: measurement path leaves the garment mask."
+                )
+            ids.append(_add_point(points, lookup, (x, y)))
         if len(ids) < 2:
-            raise MeshNormalizationError(f"{constraint.constraint_id}: path needs at least two points.")
+            raise MeshNormalizationError(
+                f"{constraint.constraint_id}: path needs at least two points."
+            )
         constraint_ids.append((constraint, ids))
 
-    source = np.asarray(points, dtype=np.float64)
-    if len(source) < 4:
+    source_points = np.asarray(points, dtype=np.float64)
+    if len(source_points) < 4:
         raise MeshNormalizationError("Not enough vertices to triangulate the garment.")
-    try:
-        triangles = Delaunay(source).simplices.astype(np.int32)
-    except QhullError as exc:
-        raise MeshNormalizationError(f"Could not triangulate garment mesh: {exc}") from exc
+    segment_array = np.asarray(segments, dtype=np.int32).reshape(-1, 2)
+    if len(segment_array) < 3:
+        raise MeshNormalizationError("The garment PSLG has no usable boundary segments.")
 
-    # A centroid-only test admits Delaunay triangles that bridge concave
-    # cut-ins (especially sleeve/underarm corners). Those triangles warp pixels
-    # across transparent regions and create the visible triangular spikes.
-    # Require the centroid, edge midpoints, and quarter-edge samples to remain
-    # inside the actual silhouette before a triangle can participate in the
-    # deformation/rasterization mesh.
-    contour_polygon = contour.reshape(-1, 2).astype(np.float32)
-    sample_weights = np.asarray((
-        (1 / 3, 1 / 3, 1 / 3),
-        (1 / 2, 1 / 2, 0), (0, 1 / 2, 1 / 2), (1 / 2, 0, 1 / 2),
-        (3 / 4, 1 / 4, 0), (1 / 4, 3 / 4, 0),
-        (0, 3 / 4, 1 / 4), (0, 1 / 4, 3 / 4),
-        (1 / 4, 0, 3 / 4), (3 / 4, 0, 1 / 4),
-    ), dtype=np.float64)
-    triangle_points = source[triangles]
-    samples = np.einsum("sk,tkd->tsd", sample_weights, triangle_points)
-    inside = np.ones(len(triangles), dtype=bool)
-    for sample_index in range(samples.shape[1]):
-        sample = samples[:, sample_index, :]
-        in_bounds = (
-            (sample[:, 0] >= 0) & (sample[:, 0] < w) &
-            (sample[:, 1] >= 0) & (sample[:, 1] < h)
-        )
-        pixel_inside = np.zeros(len(triangles), dtype=bool)
-        valid_ids = np.flatnonzero(in_bounds)
-        pixel_inside[valid_ids] = (
-            mask[np.rint(sample[valid_ids, 1]).astype(int),
-                 np.rint(sample[valid_ids, 0]).astype(int)] > 0
-        )
-        inside &= pixel_inside
-        if not np.any(inside):
-            break
-    # The polygon check catches narrow concavities that can be missed by
-    # raster sampling when a triangle edge crosses between foreground pixels.
-    if np.any(inside):
-        for triangle_index in np.flatnonzero(inside):
-            for point in samples[triangle_index]:
-                if cv2.pointPolygonTest(
-                    contour_polygon,
-                    (float(point[0]), float(point[1])),
-                    False,
-                ) < 0:
-                    inside[triangle_index] = False
-                    break
-    triangles = triangles[inside]
-    if len(triangles) == 0:
+    polygon = {"vertices": source_points, "segments": segment_array}
+    if hole_seeds:
+        polygon["holes"] = np.asarray(hole_seeds, dtype=np.float64)
+    try:
+        triangulated = tr.triangulate(polygon, "pQY")
+    except Exception as exc:
         raise MeshNormalizationError(
-            "Constrained silhouette filtering removed every triangle; "
-            "increase interior mesh sampling density."
-        )
+            f"Constrained garment triangulation failed: {exc}"
+        ) from exc
+    if "vertices" not in triangulated or "triangles" not in triangulated:
+        raise MeshNormalizationError("Constrained triangulation returned no usable mesh.")
+
+    source = np.asarray(triangulated["vertices"], dtype=np.float64)
+    triangles = np.asarray(triangulated["triangles"], dtype=np.int32)
+    if len(source) < 4 or len(triangles) == 0:
+        raise MeshNormalizationError("Constrained triangulation produced no interior faces.")
+
+    # Triangle may reorder input vertices. Remap every semantic anchor and
+    # measurement path by exact geometric proximity instead of assuming that
+    # input and output vertex indices are identical.
+    tree = cKDTree(source)
+    distances, source_to_mesh = tree.query(source_points, k=1)
+    if np.any(distances > 1e-5):
+        raise MeshNormalizationError("Constrained triangulation changed an input anchor coordinate.")
+    landmark_ids = {
+        name: int(source_to_mesh[index])
+        for name, index in landmark_ids.items()
+    }
+    constraint_ids = [
+        (constraint, [int(source_to_mesh[index]) for index in ids])
+        for constraint, ids in constraint_ids
+    ]
 
     edges = set()
     for tri in triangles:
-        edges.update(tuple(sorted((int(a), int(b)))) for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])))
+        edges.update(
+            tuple(sorted((int(a), int(b))))
+            for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0]))
+        )
     edge_array = np.asarray(sorted(edges), dtype=np.int32)
     return source, triangles, edge_array, landmark_ids, constraint_ids
 

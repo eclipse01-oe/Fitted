@@ -80,6 +80,39 @@ def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_mo
 
 
 
+
+def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
+    image = np.zeros((120, 140, 4), dtype=np.uint8)
+    polygon = np.asarray([
+        [20, 15], [120, 15], [120, 105], [20, 105],
+        [20, 75], [45, 75], [45, 45], [20, 45],
+    ], dtype=np.int32)
+    cv2.fillPoly(image[:, :, 3], [polygon], 255)
+    cv2.circle(image[:, :, 3], (70, 28), 9, 0, thickness=-1)
+    landmarks = {"left": (20.0, 90.0), "right": (120.0, 90.0)}
+    constraints = [_constraint("hem_width", landmarks["left"], landmarks["right"], 100.0)]
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks=landmarks,
+        constraints=constraints,
+        target_pixels_per_mm=1.0,
+    )
+
+    triangles = result.source_vertices[result.triangles]
+    centroids = triangles.mean(axis=1)
+    cx = np.clip(np.rint(centroids[:, 0]).astype(int), 0, image.shape[1] - 1)
+    cy = np.clip(np.rint(centroids[:, 1]).astype(int), 0, image.shape[0] - 1)
+    assert np.all(image[cy, cx, 3] > 0)
+    triangle_area = np.abs(
+        (triangles[:, 1, 0] - triangles[:, 0, 0]) * (triangles[:, 2, 1] - triangles[:, 0, 1])
+        - (triangles[:, 1, 1] - triangles[:, 0, 1]) * (triangles[:, 2, 0] - triangles[:, 0, 0])
+    ).sum() / 2.0
+    mask_area = float(np.count_nonzero(image[:, :, 3]))
+    assert abs(triangle_area - mask_area) / mask_area < 0.06
+
+
+
 def test_solver_rejects_empty_constraints():
     image = np.zeros((40, 40, 4), dtype=np.uint8)
     image[5:35, 5:35, 3] = 255
