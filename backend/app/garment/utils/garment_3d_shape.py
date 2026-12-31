@@ -65,25 +65,46 @@ def shape_garment_3d(
     cuff_l = float(landmarks["cuff_l_center"][0]) if "cuff_l_center" in landmarks else float((landmarks["cuff_l"][0] + landmarks["cuff_l_inner"][0]) / 2.0)
     cuff_r = float(landmarks["cuff_r_center"][0]) if "cuff_r_center" in landmarks else float((landmarks["cuff_r"][0] + landmarks["cuff_r_inner"][0]) / 2.0)
     height, width = mask.shape
-    left_side_x, right_side_x = center - radius, center + radius
-    left_shoulder_x = center - 0.97 * radius
-    right_shoulder_x = center + 0.97 * radius
+    # Use shoulder-to-cuff anchors for the horizontal silhouette mapping.
+    # Armpit and shoulder x coordinates can legitimately coincide (especially
+    # in compact/test silhouettes), so they must not be separate 1-D anchors.
+    # The torso's measured circumference controls its depth; its front-view
+    # width is bounded by the shoulder anchors.
+    left_shoulder_x = center - radius
+    right_shoulder_x = center + radius
     left_cuff_x = left_shoulder_x - (shoulder_l - cuff_l)
     right_cuff_x = right_shoulder_x + (cuff_r - shoulder_r)
     source_anchors = np.asarray(
-        [0.0, cuff_l, left, shoulder_l, center, shoulder_r, right, cuff_r, width - 1.0],
+        [cuff_l, shoulder_l, center, shoulder_r, cuff_r],
         dtype=np.float64,
     )
     target_anchors = np.asarray(
-        [0.0, left_cuff_x, left_side_x, left_shoulder_x, center,
-         right_shoulder_x, right_side_x, right_cuff_x, width - 1.0],
+        [left_cuff_x, left_shoulder_x, center, right_shoulder_x, right_cuff_x],
         dtype=np.float64,
     )
     if np.any(np.diff(source_anchors) <= 0) or np.any(np.diff(target_anchors) <= 0):
-        raise PanelSewingError("3D torso/sleeve landmark mapping is not strictly monotonic.")
-    shaped[:, 0] = np.interp(x, source_anchors, target_anchors)
+        raise PanelSewingError(
+            "3D shoulder-to-cuff landmark mapping is not strictly monotonic; "
+            "check cuff and shoulder landmark ordering."
+        )
+    mapped_x = np.interp(x, source_anchors, target_anchors)
+    left_extrapolation = x < source_anchors[0]
+    right_extrapolation = x > source_anchors[-1]
+    mapped_x[left_extrapolation] = (
+        target_anchors[0]
+        + (x[left_extrapolation] - source_anchors[0])
+        * (target_anchors[1] - target_anchors[0])
+        / (source_anchors[1] - source_anchors[0])
+    )
+    mapped_x[right_extrapolation] = (
+        target_anchors[-1]
+        + (x[right_extrapolation] - source_anchors[-1])
+        * (target_anchors[-1] - target_anchors[-2])
+        / (source_anchors[-1] - source_anchors[-2])
+    )
+    shaped[:, 0] = mapped_x
     theta = np.clip((x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
-    torso_region = (x >= left) & (x <= right)
+    torso_region = (x >= shoulder_l) & (x <= shoulder_r)
     shaped[:, 2] = np.where(torso_region, side * radius * np.cos(theta), 0.0)
 
     # Sleeve cross-sections come from the real normalized silhouette. The
