@@ -368,10 +368,11 @@ def normalize_garment_mesh(
     # tightly constrained. A distance-based transition softens the shared
     # boundaries so adjacent regions move together instead of shearing apart.
     default_region_fractions = {
-        1: 0.22,  # torso: chest/waist/hem constraints act across the full body region
-        2: 0.05,  # left sleeve: preserve image-derived sleeve silhouette
-        3: 0.05,  # right sleeve
-        4: 0.12,  # upper chest / shoulder bridge: transition between torso and sleeves
+        1: 0.18,  # chest: enough freedom for the underarm width constraint
+        2: 0.04,  # left sleeve: preserve the observed sleeve/armhole silhouette
+        3: 0.04,  # right sleeve
+        4: 0.06,  # shoulder bridge: small, smooth transition allowance
+        5: 0.035, # waist/lower torso: preserve natural taper and hem shape
     }
     if regional_deformation_fractions is not None:
         default_region_fractions.update({int(k): float(v) for k, v in regional_deformation_fractions.items()})
@@ -388,38 +389,51 @@ def normalize_garment_mesh(
         vertex_regions = labels[py, px].astype(int)
         for region, fraction in default_region_fractions.items():
             per_vertex_fraction[vertex_regions == region] = fraction
-        # Blend the torso allowance down to the ordinary allowance at its
-        # boundary. This preserves continuity where torso meets sleeves and
-        # the shoulder bridge while still allowing a substantial chest fit.
-        torso_mask = (labels == 1).astype(np.uint8)
-        if np.any(torso_mask):
-            distance = cv2.distanceTransform(torso_mask, cv2.DIST_L2, 3)
-            transition = max(6.0, min(labels.shape) * 0.025)
+        # Fade chest and lower-torso allowances at their shared boundaries.
+        # This avoids a hard deformation crease at the side-seam midpoint and
+        # keeps the armhole/shoulder bridge from inheriting chest-wide motion.
+        transition = max(6.0, min(labels.shape) * 0.025)
+        for region in (1, 5):
+            region_mask = (labels == region).astype(np.uint8)
+            if not np.any(region_mask):
+                continue
+            distance = cv2.distanceTransform(region_mask, cv2.DIST_L2, 3)
             blend = np.clip(distance[py, px] / transition, 0.0, 1.0)
-            torso_vertices = vertex_regions == 1
-            per_vertex_fraction[torso_vertices] = (
-                float(max_local_deformation_fraction)
-                + (default_region_fractions[1] - float(max_local_deformation_fraction))
-                * blend[torso_vertices]
+            selected = vertex_regions == region
+            base_fraction = float(max_local_deformation_fraction)
+            region_fraction = default_region_fractions.get(region, base_fraction)
+            per_vertex_fraction[selected] = (
+                base_fraction + (region_fraction - base_fraction) * blend[selected]
             )
-    # Measurement endpoints often sit exactly on a semantic region edge
-    # (for example the two underarm points defining flat chest width). Keep
-    # those explicit anchors inside the same regional allowance; otherwise
-    # the smooth boundary taper would pin the very points the measurement
-    # needs to move.
-    regional_measurements = {
-        "flat_chest_width", "chest_width", "waist_width", "hem_width",
+
+    # Keep measurement anchors local to the dimension they actually measure.
+    # In particular, flat chest width may move the two underarm anchors in X,
+    # but must not pull them up/down and distort the sleeve/armhole cut.
+    per_vertex_shift_x = mesh_span * per_vertex_fraction
+    per_vertex_shift_y = mesh_span * per_vertex_fraction
+    measurement_axis_fractions = {
+        "flat_chest_width": (0.18, 0.04),
+        "chest_width": (0.18, 0.04),
+        "waist_width": (0.12, 0.04),
+        "hem_width": (0.10, 0.04),
     }
     for constraint, ids in constraint_ids:
-        if getattr(constraint, "measurement_name", "") in regional_measurements:
+        name = getattr(constraint, "measurement_name", "")
+        if name in measurement_axis_fractions:
+            x_fraction, y_fraction = measurement_axis_fractions[name]
             for index in ids:
                 if index is not None:
-                    per_vertex_fraction[int(index)] = max(
-                        per_vertex_fraction[int(index)], default_region_fractions.get(1, 0.22)
-                    )
-    per_vertex_shift = mesh_span * per_vertex_fraction
-    lower_bounds = (baseline - per_vertex_shift[:, None]).reshape(-1)
-    upper_bounds = (baseline + per_vertex_shift[:, None]).reshape(-1)
+                    idx = int(index)
+                    per_vertex_shift_x[idx] = max(per_vertex_shift_x[idx], mesh_span * x_fraction)
+                    per_vertex_shift_y[idx] = max(per_vertex_shift_y[idx], mesh_span * y_fraction)
+    lower_bounds = np.column_stack((
+        baseline[:, 0] - per_vertex_shift_x,
+        baseline[:, 1] - per_vertex_shift_y,
+    )).reshape(-1)
+    upper_bounds = np.column_stack((
+        baseline[:, 0] + per_vertex_shift_x,
+        baseline[:, 1] + per_vertex_shift_y,
+    )).reshape(-1)
 
     path_data = []
     for constraint, ids in constraint_ids:
