@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 
 from app.garment.utils.mesh_normalization import normalize_garment_mesh
