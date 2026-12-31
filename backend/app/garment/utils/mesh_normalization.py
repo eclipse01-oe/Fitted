@@ -100,17 +100,56 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
     except QhullError as exc:
         raise MeshNormalizationError(f"Could not triangulate garment mesh: {exc}") from exc
 
-    # Keep triangles whose centroid lies inside the garment alpha mask.
-    centers = np.mean(source[triangles], axis=1).astype(np.int32)
-    valid = (
-        (centers[:, 0] >= 0) & (centers[:, 0] < w) &
-        (centers[:, 1] >= 0) & (centers[:, 1] < h)
-    )
-    inside = np.zeros(len(triangles), dtype=bool)
-    inside[valid] = mask[centers[valid, 1], centers[valid, 0]] > 0
+    # A centroid-only test admits Delaunay triangles that bridge concave
+    # cut-ins (especially sleeve/underarm corners). Those triangles warp pixels
+    # across transparent regions and create the visible triangular spikes.
+    # Require the centroid, edge midpoints, and quarter-edge samples to remain
+    # inside the actual silhouette before a triangle can participate in the
+    # deformation/rasterization mesh.
+    contour_polygon = contour.reshape(-1, 2).astype(np.float32)
+    sample_weights = np.asarray((
+        (1 / 3, 1 / 3, 1 / 3),
+        (1 / 2, 1 / 2, 0), (0, 1 / 2, 1 / 2), (1 / 2, 0, 1 / 2),
+        (3 / 4, 1 / 4, 0), (1 / 4, 3 / 4, 0),
+        (0, 3 / 4, 1 / 4), (0, 1 / 4, 3 / 4),
+        (1 / 4, 0, 3 / 4), (3 / 4, 0, 1 / 4),
+    ), dtype=np.float64)
+    triangle_points = source[triangles]
+    samples = np.einsum("sk,tkd->tsd", sample_weights, triangle_points)
+    inside = np.ones(len(triangles), dtype=bool)
+    for sample_index in range(samples.shape[1]):
+        sample = samples[:, sample_index, :]
+        in_bounds = (
+            (sample[:, 0] >= 0) & (sample[:, 0] < w) &
+            (sample[:, 1] >= 0) & (sample[:, 1] < h)
+        )
+        pixel_inside = np.zeros(len(triangles), dtype=bool)
+        valid_ids = np.flatnonzero(in_bounds)
+        pixel_inside[valid_ids] = (
+            mask[np.rint(sample[valid_ids, 1]).astype(int),
+                 np.rint(sample[valid_ids, 0]).astype(int)] > 0
+        )
+        inside &= pixel_inside
+        if not np.any(inside):
+            break
+    # The polygon check catches narrow concavities that can be missed by
+    # raster sampling when a triangle edge crosses between foreground pixels.
+    if np.any(inside):
+        for triangle_index in np.flatnonzero(inside):
+            for point in samples[triangle_index]:
+                if cv2.pointPolygonTest(
+                    contour_polygon,
+                    (float(point[0]), float(point[1])),
+                    False,
+                ) < 0:
+                    inside[triangle_index] = False
+                    break
     triangles = triangles[inside]
     if len(triangles) == 0:
-        raise MeshNormalizationError("Triangulation produced no triangles inside the garment mask.")
+        raise MeshNormalizationError(
+            "Constrained silhouette filtering removed every triangle; "
+            "increase interior mesh sampling density."
+        )
 
     edges = set()
     for tri in triangles:
