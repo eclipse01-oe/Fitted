@@ -26,7 +26,7 @@ jobs:
       - name: Install preprocessing and inference dependencies
         run: |
           python3 -m pip install --upgrade pip
-          python3 -m pip install "numpy<2" scipy opencv-python-headless pillow garmentiq==0.0.4.11 "rembg[cpu]"
+          python3 -m pip install numpy scipy opencv-python-headless pillow garmentiq==0.0.4.11 "rembg[cpu]"
       - name: Download GarmentIQ HRNet checkpoint
         run: |
           mkdir -p app/models/garmentiq
