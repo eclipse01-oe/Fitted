@@ -68,7 +68,7 @@ def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_mo
         max_local_deformation_fraction=0.02,
     )
 
-    global_scale = 200.0 / 79.0
+    global_scale = float(np.median([200.0 / 79.0, 60.0 / 59.0]))
     centre = result.source_vertices.mean(axis=0)
     baseline = (result.source_vertices - centre) * global_scale + centre
     maximum_shift = float(np.max(np.abs(result.target_vertices - baseline)))
