@@ -3,6 +3,7 @@ import pytest
 
 from app.garment.utils.garment_region_segmentation import (
     REGION_LEFT_SLEEVE,
+    REGION_LOWER_TORSO,
     REGION_RIGHT_SLEEVE,
     REGION_TORSO,
     build_garment_region_map,
@@ -36,6 +37,9 @@ def test_region_map_labels_torso_and_both_sleeves_on_one_shared_domain():
         0, REGION_TORSO, REGION_LEFT_SLEEVE, REGION_RIGHT_SLEEVE
     }
     assert result.mask(REGION_TORSO).any()
+    assert result.mask(REGION_LOWER_TORSO).any()
+    assert result.labels[110, 120] == REGION_TORSO
+    assert result.labels[180, 120] == REGION_LOWER_TORSO
     assert result.mask(REGION_LEFT_SLEEVE).any()
     assert result.mask(REGION_RIGHT_SLEEVE).any()
     assert not np.any((result.labels > 0) & (image[:, :, 3] == 0))
