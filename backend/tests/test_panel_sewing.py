@@ -9,7 +9,7 @@ from test_panel_sewing_boundaries import _garment
 
 
 def _garment_with_synthetic_back():
-    garment = _garment_with_synthetic_back()
+    garment = _garment()
     back = garment.back
     width = back.image_rgba.shape[1]
     back.image_rgba = cv2.flip(back.image_rgba, 1)
@@ -21,7 +21,7 @@ def _garment_with_synthetic_back():
 
 
 def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
-    garment = _garment()
+    garment = _garment_with_synthetic_back()
     geometry = build_two_panel_geometry(garment)
     mesh = sew_two_panels(
         geometry,
@@ -49,7 +49,7 @@ def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
 
 
 def test_refuses_incompatible_seams_when_strict_sewing_requested():
-    garment = _garment()
+    garment = _garment_with_synthetic_back()
     geometry = build_two_panel_geometry(garment)
     geometry = type(geometry)(
         front=geometry.front,
