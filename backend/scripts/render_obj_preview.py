@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import bpy
+import bmesh
 from mathutils import Vector
 
 
@@ -26,6 +27,15 @@ def main() -> None:
     if not objects:
         raise RuntimeError(f"No mesh objects imported from {args.obj}")
 
+    for obj in objects:
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        if bm.faces:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+
     bpy.context.view_layer.update()
     corners = [obj.matrix_world @ Vector(corner) for obj in objects for corner in obj.bound_box]
     minimum = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
@@ -40,7 +50,10 @@ def main() -> None:
     bsdf = material.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (0.18, 0.42, 0.72, 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.68
+        bsdf.inputs["Roughness"].default_value = 0.58
+        if "Emission Color" in bsdf.inputs:
+            bsdf.inputs["Emission Color"].default_value = (0.025, 0.06, 0.11, 1.0)
+            bsdf.inputs["Emission Strength"].default_value = 0.35
     for obj in objects:
         obj.data.materials.clear()
         obj.data.materials.append(material)
@@ -54,7 +67,15 @@ def main() -> None:
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.film_transparent = False
-    scene.world.color = (0.055, 0.055, 0.055)
+    scene.world.use_nodes = True
+    world_background = scene.world.node_tree.nodes.get("Background")
+    if world_background:
+        world_background.inputs["Color"].default_value = (0.16, 0.16, 0.16, 1.0)
+        world_background.inputs["Strength"].default_value = 0.8
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = 1.0
+    scene.view_settings.gamma = 1.0
 
     def aim(obj, point):
         obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
@@ -72,9 +93,9 @@ def main() -> None:
     scene.camera = camera
 
     for location, energy, size in [
-        (center + Vector((extent, -extent, extent * 1.8)), 1800, extent * 1.2),
-        (center + Vector((-extent, -extent * 0.3, extent)), 900, extent),
-        (center + Vector((0, extent, extent * 0.8)), 1200, extent),
+        (center + Vector((extent, -extent, extent * 1.8)), 4200, extent * 1.2),
+        (center + Vector((-extent, -extent * 0.3, extent)), 2600, extent),
+        (center + Vector((0, extent, extent * 0.8)), 3200, extent),
     ]:
         bpy.ops.object.light_add(type="AREA", location=location)
         light = bpy.context.object
