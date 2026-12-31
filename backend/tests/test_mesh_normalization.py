@@ -99,7 +99,7 @@ def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
     }
     constraints = [
         _constraint("hem_width", landmarks["left"], landmarks["right"], 100.0),
-        _constraint("shoulder_width", (10.0, 60.0), (130.0, 60.0), 120.0),
+        _constraint("shoulder_width", (45.0, 60.0), (120.0, 60.0), 75.0),
     ]
 
     result = normalize_garment_mesh(
