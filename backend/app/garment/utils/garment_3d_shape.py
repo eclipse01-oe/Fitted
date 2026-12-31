@@ -46,6 +46,31 @@ def shape_garment_3d(
     if not 0 < sleeve_depth_ratio < 1 or sleeve_blend_px <= 0:
         raise PanelSewingError("Sleeve depth ratio and blend width must be positive and valid.")
 
+    # Armpits are internal torso/sleeve construction junctions, not cuff
+    # landmarks and not necessarily between the shoulder x coordinates. They
+    # must, however, lie on the normalized garment mask. Reject bad HRNet
+    # detections instead of silently using sleeve-edge points as chest anchors.
+    height, width = mask.shape
+    for name in ("armpit_l", "armpit_r"):
+        point = np.asarray(landmarks[name], dtype=np.float64)
+        if point.shape != (2,) or not np.isfinite(point).all():
+            raise PanelSewingError(f"{name} must be a finite image-space point.")
+        px, py = int(np.rint(point[0])), int(np.rint(point[1]))
+        if not (0 <= px < width and 0 <= py < height):
+            raise PanelSewingError(
+                f"{name}={tuple(point)} falls outside the normalized garment image."
+            )
+        # HRNet junctions can land a few pixels just outside an antialiased
+        # alpha edge. Allow a 5 px local tolerance, but not a point in the
+        # empty background or on the outer sleeve/cuff.
+        y0, y1 = max(0, py - 5), min(height, py + 6)
+        x0, x1 = max(0, px - 5), min(width, px + 6)
+        if not np.any(mask[y0:y1, x0:x1] > 0):
+            raise PanelSewingError(
+                f"{name}={tuple(point)} is outside the normalized garment silhouette "
+                "by more than the 5 px landmark tolerance."
+            )
+
     left, right = float(landmarks["armpit_l"][0]), float(landmarks["armpit_r"][0])
     if right <= left:
         raise PanelSewingError("Torso armpit landmarks are not ordered left-to-right.")
