@@ -92,11 +92,13 @@ def _inside(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
     return mask[y, x] > 0
 
 
-def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int):
+def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False):
     rgba = np.asarray(view.image_rgba)
     if rgba.ndim != 3 or rgba.shape[2] != 4:
         raise PanelSewingError(f"{view.view} panel image must be RGBA.")
     mask = np.where(rgba[:, :, 3] > 0, 255, 0).astype(np.uint8)
+    if mirror_x:
+        mask = cv2.flip(mask, 1)
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not contours:
         raise PanelSewingError(f"{view.view} panel has no silhouette.")
@@ -107,6 +109,8 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     for name, path in seam_paths.items():
         count = seam_sample_count
         sampled = _resample_path(path, count)
+        if mirror_x:
+            sampled[:, 0] = rgba.shape[1] - 1 - sampled[:, 0]
         samples.append(sampled)
         seam_counts[name] = sampled
 
@@ -173,8 +177,8 @@ def sew_two_panels(
 ) -> SewnGarmentMesh:
     """Build front/back panel surfaces and bridge their four paired sewing edges.
 
-    Front and back remain in their normalized image coordinate systems and are
-    separated along Z for visibility. Each seam gets matched arc-length samples;
+    The back view is reflected into the front-view garment coordinate frame,
+    then front/back are separated along Z for visibility. Each seam gets matched arc-length samples;
     endpoint direction is selected by minimum endpoint distance.
     """
     if geometry.status != "pass" and require_compatible_seams:
@@ -196,7 +200,7 @@ def sew_two_panels(
         front_view, front_paths, panel_separation_px / 2.0, grid_step, seam_samples
     )
     back_vertices, back_faces_local, back_seams = _panel_surface(
-        back_view, back_paths, -panel_separation_px / 2.0, grid_step, seam_samples
+        back_view, back_paths, -panel_separation_px / 2.0, grid_step, seam_samples, mirror_x=True
     )
     offset = len(front_vertices)
     back_faces = back_faces_local + offset
