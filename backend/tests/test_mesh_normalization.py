@@ -219,6 +219,57 @@ def test_uniform_normalization_preserves_silhouette_proportions():
     assert np.all(result.image_rgba[ys, xs, :3] == (90, 130, 170))
 
 
+def test_chest_measurement_stays_within_tolerance_with_upper_chest_smoothing():
+    image = np.zeros((120, 140, 4), dtype=np.uint8)
+    image[10:110, 20:120, 3] = 255
+
+    labels = np.zeros((120, 140), dtype=np.uint8)
+    labels[10:45, 30:110] = 4   # upper chest / shoulder bridge
+    labels[45:75, 20:120] = 1   # chest
+    labels[75:110, 25:115] = 5  # lower torso
+
+    chest = _constraint(
+        "flat_chest_width",
+        (20.0, 58.0),
+        (119.0, 58.0),
+        108.0,
+    )
+    chest.measurement_name = "flat_chest_width"
+    shoulder = _constraint(
+        "shoulder_width",
+        (40.0, 25.0),
+        (100.0, 25.0),
+        60.0,
+    )
+    shoulder.measurement_name = "shoulder_width"
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks={
+            "armpit_l": (20.0, 58.0),
+            "armpit_r": (119.0, 58.0),
+            "shoulder_l": (40.0, 25.0),
+            "shoulder_r": (100.0, 25.0),
+        },
+        constraints=[chest, shoulder],
+        region_labels=labels,
+        max_local_deformation_fraction=0.04,
+    )
+
+    chest_residual = next(
+        item for item in result.residuals
+        if item.constraint_id == "flat_chest_width"
+    )
+    shoulder_residual = next(
+        item for item in result.residuals
+        if item.constraint_id == "shoulder_width"
+    )
+    assert chest_residual.within_tolerance
+    assert shoulder_residual.within_tolerance
+    assert abs(chest_residual.error_mm) <= 0.5
+    assert abs(shoulder_residual.error_mm) <= 0.5
+
+
 def test_semantic_torso_region_allows_local_fit_without_releasing_sleeves():
     image = np.zeros((120, 160, 4), dtype=np.uint8)
     image[15:105, 20:140, 3] = 255
