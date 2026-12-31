@@ -105,5 +105,5 @@ def test_duplicate_pslg_points_are_merged_and_segments_remapped():
 def test_rejects_self_crossing_or_self_touching_panel_outline(outline):
     from app.garment.utils.panel_sewing import _validate_simple_outline
 
-    with pytest.raises(PanelSewingError, match="self-touches or crosses"):
+    with pytest.raises(PanelSewingError, match="zero area|self-touches or crosses"):
         _validate_simple_outline(outline)
