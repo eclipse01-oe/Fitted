@@ -235,7 +235,11 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     tree = cKDTree(mesh_points)
     seam_indices = {}
     for name, projected in projected_paths.items():
-        distances, indices = tree.query(projected, k=1)
+        positions = projected_positions[name]
+        unwrapped = np.unwrap(positions * (2.0 * np.pi / len(contour))) * (len(contour) / (2.0 * np.pi))
+        order = np.argsort(unwrapped) if unwrapped[-1] >= unwrapped[0] else np.argsort(-unwrapped)
+        ordered_points = projected[order]
+        distances, indices = tree.query(ordered_points, k=1)
         if np.any(distances > 1e-4):
             raise PanelSewingError(f"{view.view}.{name}: constrained seam vertices were not retained.")
         seam_indices[name] = np.asarray(indices, dtype=np.int64)
