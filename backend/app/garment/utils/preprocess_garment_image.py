@@ -122,10 +122,14 @@ class PreprocessGarmentImage:
         front_points = self._anchor_high_point_shoulder_center(
             front_points, view="front"
         )
-        front_points = self._anchor_sleeve_centres(front_points, view="front")
         front_points = self._anchor_underarm_junctions(
             front_rgba, front_points, view="front"
         )
+        if profile_name in {"short_sleeve_shirt", "short_sleeve_jacket"}:
+            front_points = self._anchor_cuff_inner_from_underarm(
+                front_points, view="front"
+            )
+        front_points = self._anchor_sleeve_centres(front_points, view="front")
         front_points = self._anchor_hem_corners(
             front_rgba, front_points, view="front"
         )
@@ -147,10 +151,14 @@ class PreprocessGarmentImage:
             back_points = self._anchor_high_point_shoulder_center(
                 back_points, view="back"
             )
-            back_points = self._anchor_sleeve_centres(back_points, view="back")
             back_points = self._anchor_underarm_junctions(
                 back_rgba, back_points, view="back"
             )
+            if profile_name in {"short_sleeve_shirt", "short_sleeve_jacket"}:
+                back_points = self._anchor_cuff_inner_from_underarm(
+                    back_points, view="back"
+                )
+            back_points = self._anchor_sleeve_centres(back_points, view="back")
             back_points = self._anchor_hem_corners(
                 back_rgba, back_points, view="back"
             )
@@ -339,6 +347,28 @@ class PreprocessGarmentImage:
         centre = (left_junction + right_junction) / 2.0
         anchored["high_point_shoulder_center"] = (float(centre[0]), float(centre[1]))
         return anchored
+
+    @staticmethod
+    def _anchor_cuff_inner_from_underarm(landmarks, *, view):
+        """Derive short-sleeve inner cuff endpoints from refined underarms.
+
+        On a continuous short-sleeve panel, the inner end of the cuff opening
+        meets the sleeve/body underarm junction. GarmentIQ IDs 10 and 22 were
+        observed well inside the torso rather than on this silhouette junction,
+        so they are intentionally not used as cuff anchors.
+        """
+        required = ("armpit_l", "armpit_r")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            raise GarmentInputError(
+                f"{view} short-sleeve cuff derivation requires refined underarm landmarks {missing}."
+            )
+        derived = dict(landmarks)
+        for side in ("l", "r"):
+            point = tuple(float(value) for value in landmarks[f"armpit_{side}"])
+            derived[f"cuff_{side}_inner"] = point
+        return derived
+
 
     @staticmethod
     def _anchor_sleeve_centres(landmarks, *, view):
