@@ -429,7 +429,13 @@ def normalize_garment_mesh(
         fraction_image = np.zeros(labels.shape, dtype=np.float32)
         for region, fraction in default_region_fractions.items():
             fraction_image[labels == region] = float(fraction)
-        transition_sigma = max(2.0, min(labels.shape) * 0.012)
+        # The deformation field is sampled at the triangulation's interior
+        # vertex spacing (approximately max(image_dimension) / 28). A blur
+        # narrower than that spacing is effectively a hard label boundary
+        # when sampled at mesh vertices. Blend over at least 1.5 mesh cells so
+        # chest, upper chest and sleeve roots share a continuous influence.
+        mesh_cell_size = max(labels.shape) / 28.0
+        transition_sigma = max(12.0, mesh_cell_size * 1.5)
         support = cv2.GaussianBlur(
             assigned.astype(np.float32), (0, 0), sigmaX=transition_sigma,
             sigmaY=transition_sigma,
@@ -568,8 +574,9 @@ def normalize_garment_mesh(
         displacement = vertices - baseline
         edge_scale = np.maximum(edge_target_lengths, 1.0)
         smooth = (displacement[edges[:, 0]] - displacement[edges[:, 1]]) / edge_scale[:, None]
-        values.extend((smooth[:, 0] * 0.8).tolist())
-        values.extend((smooth[:, 1] * 0.8).tolist())
+        deformation_smoothness_weight = 2.5
+        values.extend((smooth[:, 0] * deformation_smoothness_weight).tolist())
+        values.extend((smooth[:, 1] * deformation_smoothness_weight).tolist())
 
         # A weak global anchor removes rigid drift while allowing the mesh to
         # adapt locally to independent measurement paths.
