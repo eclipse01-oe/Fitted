@@ -181,8 +181,10 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     front_detection = detector.detections_by_view["front"]
     assert front_detection["raw_coordinates"].shape == (25, 2)
     assert front_detection["raw_coordinates"][6].tolist() == [45.0, 30.0]
-    assert any(
-        item["keypoint_id"] == 10 and item["fitted_name"] is None
+    assert 10 in front_detection["unmapped_keypoint_ids"]
+    assert 22 in front_detection["unmapped_keypoint_ids"]
+    assert all(
+        item["fitted_name"] not in {"cuff_l_inner", "cuff_r_inner"}
         for item in front_detection["mappings"]
     )
     assert calls["loads"] == 1
