@@ -3,7 +3,11 @@ from types import SimpleNamespace
 import cv2
 import numpy as np
 
-from app.garment.utils.mesh_normalization import normalize_garment_mesh
+from app.garment.utils.mesh_normalization import (
+    _preserve_triangle_areas,
+    _triangle_areas,
+    normalize_garment_mesh,
+)
 
 
 def _constraint(name, start, end, target):
@@ -16,6 +20,35 @@ def _constraint(name, start, end, target):
         weight=1.0,
         tolerance_mm=0.5,
     )
+
+
+def test_invalid_mesh_deformation_is_backed_off_before_triangle_flip():
+    baseline = np.asarray(
+        [[0.0, 0.0], [10.0, 0.0], [0.0, 10.0]],
+        dtype=np.float64,
+    )
+    proposed = np.asarray(
+        [[0.0, 0.0], [10.0, 0.0], [0.0, -10.0]],
+        dtype=np.float64,
+    )
+    triangles = np.asarray([[0, 1, 2]], dtype=np.int32)
+    orientation = np.asarray([1.0], dtype=np.float64)
+    minimum_areas = np.asarray([0.5], dtype=np.float64)
+
+    safe_vertices, blend, clamped = _preserve_triangle_areas(
+        baseline,
+        proposed,
+        triangles,
+        orientation,
+        minimum_areas,
+    )
+
+    assert clamped is True
+    assert 0.0 < blend < 1.0
+    assert np.all(
+        _triangle_areas(safe_vertices, triangles) * orientation > minimum_areas
+    )
+    assert np.allclose(safe_vertices, baseline + (proposed - baseline) * blend)
 
 
 def test_uniform_measurement_scale_warps_rgba_and_landmarks_without_xy_resize():
