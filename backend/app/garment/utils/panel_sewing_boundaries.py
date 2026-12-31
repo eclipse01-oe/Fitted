@@ -128,7 +128,7 @@ def _shape_difference(a: TracedBoundary, b: TracedBoundary) -> float:
     # Reversing a path also reverses its endpoint-aligned frame. Convert
     # that representation back into the first path's frame before comparing.
     reverse_aligned = np.column_stack((
-        1.0 - second[::-1, 0],
+        second[-1, 0] - second[::-1, 0],
         -second[::-1, 1],
     ))
     reverse = float(np.sqrt(np.mean(np.sum((first - reverse_aligned) ** 2, axis=1))))
