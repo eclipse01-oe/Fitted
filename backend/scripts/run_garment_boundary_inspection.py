@@ -53,6 +53,90 @@ def _save_rgba(path: Path, rgba: np.ndarray) -> None:
     Image.fromarray(np.asarray(rgba, dtype=np.uint8), mode="RGBA").save(path)
 
 
+def _draw_landmark_diagnostics(path: Path, view, detection: dict[str, Any]) -> None:
+    """Render raw HRNet keypoint IDs before profile boundary tracing."""
+    rgba = np.asarray(view.image_rgba, dtype=np.uint8)
+    rgb = np.full(rgba.shape[:2] + (3,), 246, dtype=np.uint8)
+    alpha = rgba[:, :, 3:4].astype(np.float32) / 255.0
+    rgb = np.clip(rgba[:, :, :3] * alpha + rgb * (1.0 - alpha), 0, 255).astype(np.uint8)
+    canvas = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+    mapping_by_id = {
+        int(item["keypoint_id"]): item
+        for item in detection.get("mappings", ())
+    }
+    coordinates = np.asarray(detection.get("raw_coordinates", ()), dtype=np.float64)
+    confidences = np.asarray(detection.get("raw_confidences", ()), dtype=np.float64).reshape(-1)
+    height, width = canvas.shape[:2]
+    for index, point in enumerate(coordinates, start=1):
+        if point.shape != (2,) or not np.all(np.isfinite(point)):
+            continue
+        x, y = int(round(float(point[0]))), int(round(float(point[1])))
+        if not (0 <= x < width and 0 <= y < height):
+            continue
+        mapping = mapping_by_id.get(index)
+        fitted_name = mapping.get("fitted_name") if mapping else None
+        status = mapping.get("status", "unmapped") if mapping else "unmapped"
+        color = (40, 170, 20) if status == "validated" else (20, 130, 235)
+        cv2.circle(canvas, (x, y), 5, color, -1, cv2.LINE_AA)
+        cv2.circle(canvas, (x, y), 7, (15, 15, 15), 1, cv2.LINE_AA)
+        label = f"{index}"
+        if fitted_name:
+            label += f":{fitted_name}"
+        if index - 1 < len(confidences):
+            label += f" [{confidences[index - 1]:.2f}]"
+        origin = (min(width - 4, x + 7), max(13, y - 7))
+        cv2.putText(canvas, label, origin, cv2.FONT_HERSHEY_SIMPLEX,
+                    0.34, (255, 255, 255), 3, cv2.LINE_AA)
+        cv2.putText(canvas, label, origin, cv2.FONT_HERSHEY_SIMPLEX,
+                    0.34, (15, 15, 15), 1, cv2.LINE_AA)
+
+    header = f"{path.stem.upper()} | RAW HRNET IDs + CURRENT FITTED MAPPINGS"
+    cv2.rectangle(canvas, (0, 0), (canvas.shape[1], 30), (248, 248, 248), -1)
+    cv2.putText(canvas, header[:100], (8, 21), cv2.FONT_HERSHEY_SIMPLEX,
+                0.48, (25, 25, 25), 1, cv2.LINE_AA)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(path), canvas):
+        raise OSError(f"Could not write landmark diagnostic: {path}")
+
+
+def _detection_report(detection: dict[str, Any]) -> dict[str, Any]:
+    coordinates = np.asarray(detection.get("raw_coordinates", ()), dtype=np.float64)
+    confidences = np.asarray(detection.get("raw_confidences", ()), dtype=np.float64).reshape(-1)
+    mappings = {
+        int(item["keypoint_id"]): item
+        for item in detection.get("mappings", ())
+    }
+    points = []
+    for index, point in enumerate(coordinates, start=1):
+        score = float(confidences[index - 1]) if index - 1 < len(confidences) else None
+        mapping = mappings.get(index, {})
+        points.append({
+            "keypoint_id": index,
+            "x": float(point[0]) if len(point) > 0 and np.isfinite(point[0]) else None,
+            "y": float(point[1]) if len(point) > 1 and np.isfinite(point[1]) else None,
+            "raw_score": score,
+            "fitted_name": mapping.get("fitted_name"),
+            "mapping_status": mapping.get("status", "unmapped"),
+            "garmentiq_name": mapping.get("garmentiq_name"),
+        })
+    return {
+        "raw_point_count": int(len(coordinates)),
+        "semantic_landmarks": _json_value(detection.get("semantic_landmarks", {})),
+        "semantic_scores": _json_value(detection.get("semantic_confidences", {})),
+        "unmapped_keypoint_ids": list(detection.get("unmapped_keypoint_ids", ())),
+        "points": points,
+    }
+
+
+def _write_report(path: Path, report: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps(_json_value(report), indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+
+
 def _draw_panel_overlay(path: Path, view, panel, pairs) -> None:
     rgba = np.asarray(view.image_rgba, dtype=np.uint8)
     rgb = np.full(rgba.shape[:2] + (3,), 246, dtype=np.uint8)
@@ -129,15 +213,79 @@ def main() -> None:
         target_pixels_per_mm=1.0,
         cloth_category="upper",
     )
-    geometry = build_two_panel_geometry(
-        garment,
-        length_tolerance=args.length_tolerance,
-        max_projection_px=args.max_projection_px,
-        shape_tolerance=args.shape_tolerance,
-    )
 
+    # Save evidence immediately after preprocessing. Boundary tracing is allowed
+    # to fail later without destroying the images needed to diagnose the failure.
     _save_rgba(output_dir / "normalized-front.png", garment.front.image_rgba)
     _save_rgba(output_dir / "normalized-back.png", garment.back.image_rgba)
+    detections = getattr(detector, "detections_by_view", {})
+    for view_name, view in (("front", garment.front), ("back", garment.back)):
+        detection = detections.get(view_name, {})
+        _draw_landmark_diagnostics(
+            output_dir / f"{view_name}-landmark-diagnostics.png",
+            view,
+            detection,
+        )
+
+    diagnostic_report = {
+        "phase": "preprocessed_landmarks_captured",
+        "garment_id": garment.garment_id,
+        "profile_name": garment.profile_name,
+        "synthetic_back": garment.synthetic_back,
+        "target_pixels_per_mm": garment.target_pixels_per_mm,
+        "normalization_warnings": list(garment.normalization_warnings),
+        "normalization_residuals": _json_value(garment.normalization_residuals),
+        "views": {
+            "front": {
+                "image_size": list(garment.front.image_rgba.shape[1::-1]),
+                "landmark_count": len(garment.front.landmarks),
+                "landmarks": _json_value(garment.front.landmarks),
+                "detection": _detection_report(detections.get("front", {})),
+            },
+            "back": {
+                "image_size": list(garment.back.image_rgba.shape[1::-1]),
+                "landmark_count": len(garment.back.landmarks),
+                "landmarks": _json_value(garment.back.landmarks),
+                "detection": _detection_report(detections.get("back", {})),
+            },
+        },
+        "status": "boundary_trace_not_run",
+        "artifacts": [
+            "normalized-front.png",
+            "normalized-back.png",
+            "front-landmark-diagnostics.png",
+            "back-landmark-diagnostics.png",
+        ],
+    }
+    report_path = output_dir / "sewing-boundary-report.json"
+    _write_report(report_path, diagnostic_report)
+
+    try:
+        geometry = build_two_panel_geometry(
+            garment,
+            length_tolerance=args.length_tolerance,
+            max_projection_px=args.max_projection_px,
+            shape_tolerance=args.shape_tolerance,
+        )
+    except Exception as exc:
+        diagnostic_report.update({
+            "phase": "boundary_trace_failed",
+            "status": "boundary_trace_failed",
+            "boundary_error": {
+                "type": type(exc).__name__,
+                "message": str(exc),
+            },
+        })
+        _write_report(report_path, diagnostic_report)
+        print(json.dumps({
+            "status": "boundary_trace_failed",
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "diagnostics": str(output_dir),
+            "report": str(report_path),
+        }, indent=2))
+        raise
+
     _draw_panel_overlay(
         output_dir / "front-sewing-boundaries.png",
         garment.front, geometry.front, geometry.sewing_pairs,
@@ -148,29 +296,16 @@ def main() -> None:
     )
 
     report = {
-        "garment_id": garment.garment_id,
-        "profile_name": garment.profile_name,
-        "synthetic_back": garment.synthetic_back,
-        "target_pixels_per_mm": garment.target_pixels_per_mm,
-        "normalization_warnings": list(garment.normalization_warnings),
-        "normalization_residuals": _json_value(garment.normalization_residuals),
-        "landmark_detection": {
-            "front_raw_point_count": int(len(detector.last_raw_coordinates)),
-            "front_unmapped_keypoint_ids": list(detector.last_unmapped_keypoint_ids),
-            "front_mapping_status": detector.last_mapping_status,
-            "front_confidences": detector.last_confidences,
-        },
+        **diagnostic_report,
+        "phase": "boundary_trace_completed",
+        "status": geometry.status,
         "panels": {
             "front": {
-                "image_size": list(garment.front.image_rgba.shape[1::-1]),
-                "landmark_count": len(garment.front.landmarks),
                 "open_edges": list(geometry.front.open_edges),
                 "silhouette_points": len(geometry.front.silhouette),
                 "boundaries": [_json_value(item) for item in geometry.front.boundaries],
             },
             "back": {
-                "image_size": list(garment.back.image_rgba.shape[1::-1]),
-                "landmark_count": len(garment.back.landmarks),
                 "open_edges": list(geometry.back.open_edges),
                 "silhouette_points": len(geometry.back.silhouette),
                 "boundaries": [_json_value(item) for item in geometry.back.boundaries],
@@ -192,20 +327,14 @@ def main() -> None:
         "tolerances": {
             "relative_length": geometry.length_tolerance,
             "normalized_shape": geometry.shape_tolerance,
+            "max_projection_px": args.max_projection_px,
         },
-        "status": geometry.status,
-        "artifacts": [
-            "normalized-front.png",
-            "normalized-back.png",
+        "artifacts": diagnostic_report["artifacts"] + [
             "front-sewing-boundaries.png",
             "back-sewing-boundaries.png",
         ],
     }
-    report_path = output_dir / "sewing-boundary-report.json"
-    report_path.write_text(
-        json.dumps(_json_value(report), indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    _write_report(report_path, report)
     print(json.dumps({
         "status": geometry.status,
         "synthetic_back": garment.synthetic_back,
@@ -223,8 +352,7 @@ def main() -> None:
         "report": str(report_path),
     }, indent=2))
 
-    # "review" is a valid inspection result. Fail only when tracing itself
-    # raises; the workflow must still upload overlays for a human review.
+    # A review result is valid inspection output; only invalid states fail.
     if geometry.status not in ("pass", "review"):
         raise RuntimeError(f"Unexpected boundary inspection status: {geometry.status}")
 
