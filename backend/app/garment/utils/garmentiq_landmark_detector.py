@@ -52,6 +52,9 @@ class GarmentIQLandmarkDetector:
         self.last_detection_dict = {}
         self.last_unmapped_keypoint_ids: tuple[int, ...] = ()
         self.last_mapping_status: dict[str, str] = {}
+        # Preserve each inference separately: preprocessing invokes the same
+        # detector for front and back, so a single "last" result loses front data.
+        self.detections_by_view: dict[str, dict] = {}
 
     def __call__(
         self,
@@ -122,6 +125,20 @@ class GarmentIQLandmarkDetector:
         self.last_confidences = self._map_confidences(
             confidences, mappings, len(points)
         )
+        self.detections_by_view[view] = {
+            "raw_coordinates": raw_points.copy(),
+            "raw_confidences": self.last_raw_confidences.copy(),
+            "semantic_landmarks": dict(landmarks),
+            "semantic_confidences": dict(self.last_confidences),
+            "unmapped_keypoint_ids": tuple(self.last_unmapped_keypoint_ids),
+            "mapping_status": dict(self.last_mapping_status),
+            "mappings": tuple({
+                "keypoint_id": int(mapping.landmark_id),
+                "garmentiq_name": mapping.garmentiq_name,
+                "fitted_name": mapping.fitted_name,
+                "status": str(mapping.status),
+            } for mapping in mappings),
+        }
         return landmarks
 
     def _load_model(self) -> None:
