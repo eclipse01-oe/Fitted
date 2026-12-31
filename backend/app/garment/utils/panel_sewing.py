@@ -232,6 +232,44 @@ def _validate_simple_outline(ring: np.ndarray, *, tolerance: float = 1e-8) -> No
                 )
 
 
+
+def _extract_simple_silhouette(mask: np.ndarray, *, view_name: str) -> np.ndarray:
+    """Extract a simple outer ring, resolving sub-pixel mask pinches conservatively.
+
+    OpenCV traces 8-connected binary boundaries. At a diagonal one-pixel
+    contact it can visit the same boundary coordinate twice, producing a
+    self-touching contour even though the source is only locally ambiguous.
+    Keep the raw contour whenever it is already simple; otherwise use the
+    smallest Douglas-Peucker tolerance (capped at 1 px) that removes the
+    ambiguous retrace. This changes only the contour representation, not the
+    source RGBA texture or mask.
+    """
+    contours, _ = cv2.findContours(
+        np.asarray(mask, dtype=np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+    )
+    if not contours:
+        raise PanelSewingError(f"{view_name} panel has no silhouette.")
+    contour = max(contours, key=cv2.contourArea)
+    raw = contour.reshape(-1, 2).astype(np.float64)
+    try:
+        _validate_simple_outline(raw)
+        return raw
+    except PanelSewingError as raw_error:
+        for epsilon in (0.25, 0.5, 0.75, 1.0):
+            simplified = cv2.approxPolyDP(
+                contour, epsilon=float(epsilon), closed=True
+            ).reshape(-1, 2).astype(np.float64)
+            try:
+                _validate_simple_outline(simplified)
+                return simplified
+            except PanelSewingError:
+                continue
+        raise PanelSewingError(
+            f"{view_name} silhouette remains self-touching after conservative "
+            f"sub-pixel contour simplification (maximum 1 px): {raw_error}"
+        ) from raw_error
+
+
 def _isotonic_positions(values: np.ndarray, end_position: float) -> np.ndarray:
     """Fit nondecreasing contour progress while keeping both seam endpoints fixed."""
     values = np.asarray(values, dtype=np.float64)
@@ -333,10 +371,9 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     mask = np.where(rgba[:, :, 3] > 0, 255, 0).astype(np.uint8)
     if mirror_x:
         mask = cv2.flip(mask, 1)
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    if not contours:
-        raise PanelSewingError(f"{view.view} panel has no silhouette.")
-    contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+    contour = _extract_simple_silhouette(
+        mask, view_name=getattr(view, "view", "panel")
+    )
     if len(contour) < 3:
         raise PanelSewingError(f"{view.view} panel silhouette has fewer than three boundary points.")
 

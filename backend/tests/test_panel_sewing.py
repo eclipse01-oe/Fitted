@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from app.garment.utils.panel_sewing import PanelSewingError, sew_two_panels
+from app.garment.utils.panel_sewing import PanelSewingError, _extract_simple_silhouette, _validate_simple_outline, sew_two_panels
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 
 from test_panel_sewing_boundaries import _garment
@@ -117,3 +117,24 @@ def test_isotonic_contour_positions_remove_projection_backtracking():
     assert fitted[0] == 0.0
     assert fitted[-1] == 5.0
     assert np.all(np.diff(fitted) >= 0.0)
+
+
+
+def test_diagonal_pixel_contact_is_resolved_without_changing_source_mask():
+    mask = np.zeros((20, 20), dtype=np.uint8)
+    mask[2:10, 2:10] = 255
+    mask[10:18, 10:18] = 255
+    original = mask.copy()
+
+    contours, _ = cv2.findContours(
+        mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+    )
+    raw = contours[0].reshape(-1, 2).astype(float)
+    with pytest.raises(PanelSewingError, match="self-touches or crosses"):
+        _validate_simple_outline(raw)
+
+    simple = _extract_simple_silhouette(mask, view_name="diagonal-contact")
+
+    _validate_simple_outline(simple)
+    assert np.array_equal(mask, original)
+    assert len(simple) < len(raw)
