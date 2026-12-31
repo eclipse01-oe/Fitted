@@ -109,7 +109,8 @@ def _detection_report(detection: dict[str, Any]) -> dict[str, Any]:
     }
     points = []
     for index, point in enumerate(coordinates, start=1):
-        score = float(confidences[index - 1]) if index - 1 < len(confidences) else None
+        score_value = confidences[index - 1] if index - 1 < len(confidences) else np.nan
+        score = float(score_value) if np.isfinite(score_value) else None
         mapping = mappings.get(index, {})
         points.append({
             "keypoint_id": index,
@@ -132,7 +133,7 @@ def _detection_report(detection: dict[str, Any]) -> dict[str, Any]:
 def _write_report(path: Path, report: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        json.dumps(_json_value(report), indent=2, sort_keys=True) + "\\n",
+        json.dumps(_json_value(report), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
