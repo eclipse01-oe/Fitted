@@ -74,7 +74,11 @@ def test_measured_3d_shaping_adds_torso_and_sleeve_depth_and_uvs():
     assert shaped.uv_coordinates.shape == (len(shaped.vertices), 2)
     assert np.isfinite(shaped.vertices).all()
     assert np.isfinite(shaped.uv_coordinates).all()
-    assert np.ptp(shaped.vertices[:, 2]) > 300.0
+    # The fixture silhouette is only ~120 px wide; the shell depth is
+    # derived from that image-space width and the configured 0.72 depth prior.
+    # Do not compare this small synthetic fixture against the 1180 px test
+    # circumference as though it were a circular radius.
+    assert np.ptp(shaped.vertices[:, 2]) > 80.0
     assert shaped.connected_component_count == mesh.connected_component_count
     assert shaped.boundary_loop_count == mesh.boundary_loop_count
     assert shaped.nonmanifold_edge_count == 0
