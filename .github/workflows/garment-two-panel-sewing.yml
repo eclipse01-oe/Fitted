@@ -6,6 +6,8 @@ on:
     paths:
       - "backend/app/garment/**"
       - "backend/scripts/run_two_panel_sewing.py"
+      - "backend/scripts/image_output.py"
+      - "backend/scripts/render_obj_preview.py"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - ".github/workflows/garment-two-panel-sewing.yml"
@@ -24,8 +26,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install reconstruction dependencies
+      - name: Install reconstruction dependencies and Blender
         run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
           python3 -m pip install --upgrade pip
           python3 -m pip install garmentiq==0.0.4.11 "rembg[cpu]" opencv-python-headless pillow numpy scipy
       - name: Download GarmentIQ HRNet checkpoint
@@ -43,12 +47,21 @@ jobs:
           python3 scripts/run_two_panel_sewing.py \
             --input references/my-shirt-input.json \
             --output-dir image/test/two-panel-sewing
-      - name: Commit normalized PNGs to dev
-        if: success()
+      - name: Render OBJ preview with Blender
+        if: always()
+        run: |
+          OBJ="image/test/two-panel-sewing/two-panel-sewn-garment.obj"
+          if [ -f "$OBJ" ]; then
+            blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
+          else
+            echo "No OBJ was produced; skipping Blender render."
+          fi
+      - name: Commit visual outputs to dev
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add image/test/two-panel-sewing/front-normalized.png image/test/two-panel-sewing/back-normalized.png
+          git add image/test/two-panel-sewing/*.png image/test/two-panel-sewing/*.obj image/test/two-panel-sewing/*.json image/test/two-panel-sewing/*.txt || true
           if ! git diff --cached --quiet; then
             git commit -m "Save normalized garment images"
             git push origin HEAD:dev
