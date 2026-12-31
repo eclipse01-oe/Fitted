@@ -386,7 +386,7 @@ class PreprocessGarmentImage:
         max_distance = max(12.0, min(height, width) * 0.22)
         min_depth = max(3.0, min(height, width) * 0.015)
         candidates = []
-        for defect in defects[:, 0, :]:
+        for defect in np.asarray(defects).reshape(-1, 4):
             start_i, end_i, far_i, depth_fixed = (int(value) for value in defect)
             point = contour[far_i, 0].astype(np.float64)
             depth = float(depth_fixed) / 256.0
