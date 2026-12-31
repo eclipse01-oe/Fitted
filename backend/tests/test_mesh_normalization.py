@@ -217,3 +217,60 @@ def test_flat_chest_width_anchor_moves_horizontally_without_lifting_armhole():
 
     assert float(vertical_shift.max()) <= max(np.ptp(baseline[:, 0]), np.ptp(baseline[:, 1])) * 0.0401
     assert float(horizontal_shift.max()) <= max(np.ptp(baseline[:, 0]), np.ptp(baseline[:, 1])) * 0.1801
+
+
+def test_cuff_center_remains_midpoint_of_transformed_cuff_endpoints():
+    image = np.zeros((120, 160, 4), dtype=np.uint8)
+    image[10:110, 10:150, 3] = 255
+
+    shoulder = (100.0, 20.0)
+    cuff_outer = (20.0, 70.0)
+    cuff_inner = (50.0, 100.0)
+    cuff_center = (
+        (cuff_outer[0] + cuff_inner[0]) / 2.0,
+        (cuff_outer[1] + cuff_inner[1]) / 2.0,
+    )
+    chest_left, chest_right = (35.0, 45.0), (115.0, 45.0)
+
+    sleeve = _constraint(
+        "sleeve_length", shoulder, cuff_center, 90.0
+    )
+    sleeve.measurement_name = "sleeve_length"
+    chest = _constraint(
+        "flat_chest_width", chest_left, chest_right, 100.0
+    )
+    chest.measurement_name = "flat_chest_width"
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks={
+            "shoulder_l": shoulder,
+            "cuff_l": cuff_outer,
+            "cuff_l_inner": cuff_inner,
+            "cuff_l_center": cuff_center,
+            "chest_l": chest_left,
+            "chest_r": chest_right,
+        },
+        constraints=[sleeve, chest],
+        max_local_deformation_fraction=0.20,
+    )
+
+    def mesh_index(point):
+        distances = np.linalg.norm(result.source_vertices - np.asarray(point), axis=1)
+        return int(np.argmin(distances))
+
+    centre_id = mesh_index(cuff_center)
+    outer_id = mesh_index(cuff_outer)
+    inner_id = mesh_index(cuff_inner)
+    transformed_midpoint = (
+        result.target_vertices[outer_id] + result.target_vertices[inner_id]
+    ) * 0.5
+
+    assert np.linalg.norm(
+        result.target_vertices[centre_id] - transformed_midpoint
+    ) < 0.1
+    output_outer = np.asarray(result.landmarks["cuff_l"])
+    output_inner = np.asarray(result.landmarks["cuff_l_inner"])
+    output_centre = np.asarray(result.landmarks["cuff_l_center"])
+    assert np.allclose(output_centre, (output_outer + output_inner) * 0.5, atol=1e-6)
+
