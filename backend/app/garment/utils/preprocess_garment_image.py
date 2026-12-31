@@ -31,6 +31,7 @@ from app.garment.utils.mesh_normalization import (
     MeshNormalizationError,
     normalize_garment_mesh,
 )
+from app.garment.utils.garment_region_segmentation import build_garment_region_map
 
 Point = tuple[float, float]
 Landmarks = Mapping[str, Point]
@@ -289,11 +290,26 @@ class PreprocessGarmentImage:
         if not constraints:
             raise GarmentInputError("No usable measurement constraints were found for the front garment view.")
         try:
+            # Region labels partition one continuous panel domain. They are
+            # passed into the solver as deformation weights, never as separate
+            # meshes or independently scaled pieces.
+            region_labels = None
+            required_region_landmarks = {
+                "armpit_l", "side_seam_l_mid", "hem_l_corner", "hem_center",
+                "hem_r_corner", "side_seam_r_mid", "armpit_r",
+                "shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l",
+                "cuff_l_inner", "sleeve_l_inner_edge", "shoulder_r",
+                "sleeve_r_outer_edge_mid", "cuff_r", "cuff_r_inner",
+                "sleeve_r_inner_edge", "collar_l", "collar_r",
+            }
+            if required_region_landmarks.issubset(landmarks):
+                region_labels = build_garment_region_map(rgba, landmarks).labels
             return normalize_garment_mesh(
                 rgba,
                 landmarks=landmarks,
                 constraints=constraints,
                 target_pixels_per_mm=self.target_pixels_per_mm,
+                region_labels=region_labels,
             )
         except MeshNormalizationError as exc:
             raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
