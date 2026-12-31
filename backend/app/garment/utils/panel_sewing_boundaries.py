@@ -1,7 +1,8 @@
-"""Trace sewing boundaries from the already-normalized two garment views.
+"""Trace panel boundaries from the selected garment profile and normalized views.
 
-The input is the output of PreprocessGarmentImage. This module does not run
-landmark detection, segmentation, normalization, or 3D stitching.
+The garment profile is the sole source of panel topology, sewing-edge paths,
+and open-edge definitions. This module only resolves those definitions against
+the measured image contours.
 """
 from __future__ import annotations
 
@@ -12,23 +13,11 @@ from typing import Mapping, Sequence
 import cv2
 import numpy as np
 
+from app.garment.garment_config.garment_profiles import get_garment_profile
+
 
 class PanelBoundaryError(ValueError):
-    """Raised when a sewing boundary cannot be traced reliably."""
-
-
-# Each path is one continuous segment of the panel perimeter. Adjacent segments
-# share endpoints; neckline, cuff openings, and hem are intentionally not seams.
-_SEWING_PATHS = {
-    "left_shoulder": ("collar_l", "shoulder_l"),
-    "right_shoulder": ("collar_r", "shoulder_r"),
-    "left_sleeve_top": ("shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l"),
-    "right_sleeve_top": ("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
-    "left_sleeve_underarm": ("cuff_l_inner", "sleeve_l_inner_edge", "armpit_l"),
-    "right_sleeve_underarm": ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
-    "left_side": ("armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner"),
-    "right_side": ("armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"),
-}
+    """Raised when a profile-defined boundary cannot be traced reliably."""
 
 
 @dataclass(frozen=True)
@@ -101,7 +90,6 @@ def _shortest_contour_arc(contour: np.ndarray, start: int, end: int) -> list[np.
 
 
 def _normalized_shape(points: Sequence[Sequence[float]], samples: int = 21) -> np.ndarray:
-    """Resample a path and express it in a unit-length endpoint-aligned frame."""
     values = np.asarray(points, dtype=np.float64)
     segment_lengths = np.linalg.norm(np.diff(values, axis=0), axis=1)
     cumulative = np.concatenate(([0.0], np.cumsum(segment_lengths)))
@@ -128,12 +116,73 @@ def _normalized_shape(points: Sequence[Sequence[float]], samples: int = 21) -> n
 def _shape_difference(a: TracedBoundary, b: TracedBoundary) -> float:
     first = _normalized_shape(a.points)
     second = _normalized_shape(b.points)
-    if first.shape != second.shape:
-        raise PanelBoundaryError("Cannot compare sewing paths with different sample counts.")
     return float(np.sqrt(np.mean(np.sum((first - second) ** 2, axis=1))))
 
 
-def _trace_view(view_data, view_name: str, max_projection_px: float) -> PanelGeometry:
+def _open_edge_names(profile, view_name: str) -> tuple[str, ...]:
+    edges = profile.front_openings if view_name == "front" else profile.back_openings
+    names = set()
+    for edge in edges:
+        landmarks = {edge.landmark_a, edge.landmark_b}
+        if any("collar" in name for name in landmarks):
+            names.add("neckline")
+        elif any("hem" in name for name in landmarks):
+            names.add("hem")
+        elif any("cuff_l" in name for name in landmarks):
+            names.add("left_cuff")
+        elif any("cuff_r" in name for name in landmarks):
+            names.add("right_cuff")
+        else:
+            names.add(f"{edge.landmark_a}:{edge.landmark_b}")
+    return tuple(name for name in ("neckline", "left_cuff", "right_cuff", "hem") if name in names) + tuple(
+        sorted(name for name in names if name not in {"neckline", "left_cuff", "right_cuff", "hem"})
+    )
+
+
+def _trace_edge(view_data, view_name: str, edge, contour: np.ndarray, max_projection_px: float) -> TracedBoundary:
+    landmarks = view_data.landmarks
+    missing = [name for name in edge.landmark_path if name not in landmarks]
+    if missing:
+        raise PanelBoundaryError(
+            f"{view_name}.{edge.name} is missing profile landmarks: {', '.join(missing)}"
+        )
+    projected = []
+    distances = {}
+    for name in edge.landmark_path:
+        point = np.asarray(landmarks[name], dtype=np.float64)
+        if point.shape != (2,) or not np.all(np.isfinite(point)):
+            raise PanelBoundaryError(f"{view_name}.{name} is not a finite 2D point.")
+        index, distance, contour_point = _project_to_contour(point, contour)
+        if distance > max_projection_px:
+            raise PanelBoundaryError(
+                f"{view_name}.{name} is {distance:.1f}px from the silhouette; "
+                f"limit is {max_projection_px:.1f}px."
+            )
+        projected.append((index, contour_point))
+        distances[name] = distance
+
+    path = []
+    for (start_index, start_point), (end_index, _end_point) in zip(projected, projected[1:]):
+        arc = _shortest_contour_arc(contour, start_index, end_index)
+        if path and np.linalg.norm(path[-1] - arc[0]) <= 1e-6:
+            path.extend(arc[1:])
+        else:
+            path.extend(arc)
+    points = tuple((float(p[0]), float(p[1])) for p in path)
+    length = _polyline_length(points)
+    if len(points) < 2 or length <= 1e-6:
+        raise PanelBoundaryError(f"{view_name}.{edge.name} produced a degenerate path.")
+    return TracedBoundary(
+        name=edge.name,
+        view=view_name,
+        landmark_names=tuple(edge.landmark_path),
+        points=points,
+        length_px=length,
+        anchor_projection_px=distances,
+    )
+
+
+def _trace_view(view_data, view_name: str, panel_definition, profile, max_projection_px: float) -> PanelGeometry:
     rgba = np.asarray(view_data.image_rgba)
     if rgba.ndim != 3 or rgba.shape[2] != 4 or rgba.dtype != np.uint8:
         raise PanelBoundaryError(f"{view_name} image_rgba must be an HxWx4 uint8 image.")
@@ -145,55 +194,27 @@ def _trace_view(view_data, view_name: str, max_projection_px: float) -> PanelGeo
     if len(contour) < 12:
         raise PanelBoundaryError(f"{view_name} garment contour is too small to trace.")
 
-    landmarks = view_data.landmarks
-    boundaries = []
-    for boundary_name, landmark_names in _SEWING_PATHS.items():
-        missing = [name for name in landmark_names if name not in landmarks]
-        if missing:
-            raise PanelBoundaryError(
-                f"{view_name}.{boundary_name} is missing landmarks: {', '.join(missing)}"
-            )
-        projected = []
-        distances = {}
-        for name in landmark_names:
-            point = np.asarray(landmarks[name], dtype=np.float64)
-            if point.shape != (2,) or not np.all(np.isfinite(point)):
-                raise PanelBoundaryError(f"{view_name}.{name} is not a finite 2D point.")
-            index, distance, contour_point = _project_to_contour(point, contour)
-            if distance > max_projection_px:
+    for segment in panel_definition.boundary_segments:
+        for name in (segment.start_landmark, segment.end_landmark, *segment.control_landmarks):
+            if name not in view_data.landmarks:
                 raise PanelBoundaryError(
-                    f"{view_name}.{name} is {distance:.1f}px from the silhouette; "
-                    f"limit is {max_projection_px:.1f}px."
+                    f"{view_name} panel outline is missing profile landmark '{name}'."
                 )
-            projected.append((index, contour_point))
-            distances[name] = distance
 
-        path = []
-        for (start_index, start_point), (end_index, _end_point) in zip(projected, projected[1:]):
-            arc = _shortest_contour_arc(contour, start_index, end_index)
-            if path and np.linalg.norm(path[-1] - arc[0]) <= 1e-6:
-                path.extend(arc[1:])
-            else:
-                path.extend(arc)
-        points = tuple((float(p[0]), float(p[1])) for p in path)
-        length = _polyline_length(points)
-        if len(points) < 2 or length <= 1e-6:
-            raise PanelBoundaryError(f"{view_name}.{boundary_name} produced a degenerate path.")
-        boundaries.append(TracedBoundary(
-            name=boundary_name,
-            view=view_name,
-            landmark_names=tuple(landmark_names),
-            points=points,
-            length_px=length,
-            anchor_projection_px=distances,
-        ))
-
-    silhouette = tuple((float(x), float(y)) for x, y in contour)
+    construction = profile.construction
+    edges = [
+        edge for edge in construction.edges
+        if edge.source_view == view_name and edge.role == "panel_seam"
+    ]
+    boundaries = tuple(
+        _trace_edge(view_data, view_name, edge, contour, max_projection_px)
+        for edge in edges
+    )
     return PanelGeometry(
         view=view_name,
-        silhouette=silhouette,
-        boundaries=tuple(boundaries),
-        open_edges=("neckline", "left_cuff", "right_cuff", "hem"),
+        silhouette=tuple((float(x), float(y)) for x, y in contour),
+        boundaries=boundaries,
+        open_edges=_open_edge_names(profile, view_name),
     )
 
 
@@ -204,50 +225,53 @@ def build_two_panel_geometry(
     max_projection_px: float | None = None,
     shape_tolerance: float = 0.08,
 ) -> TwoPanelGeometry:
-    """Trace and pair the front/back sewing boundaries from preprocessed views.
-
-    Landmark names are treated as garment-semantic names, not screen-left/right
-    labels. The preprocessor's synthetic-back path already mirrors coordinates
-    while retaining those semantic names.
-    """
+    """Trace profile-defined panel boundaries and pair the profile's sewing seams."""
     if not 0 <= length_tolerance < 1:
         raise ValueError("length_tolerance must be in [0, 1).")
     if not 0 <= shape_tolerance < 1:
         raise ValueError("shape_tolerance must be in [0, 1).")
+    profile = get_garment_profile(preprocessed_garment.profile_name)
+    construction = profile.construction
+    if construction is None:
+        raise PanelBoundaryError(f"Profile '{profile.name}' has no garment construction.")
+    panel_by_view = {panel.view: panel for panel in profile.panels}
+    if set(panel_by_view) != {"front", "back"}:
+        raise PanelBoundaryError("Two-panel tracing requires front and back panel definitions.")
+
     if max_projection_px is None:
-        width = max(
-            preprocessed_garment.front.image_rgba.shape[1],
-            preprocessed_garment.back.image_rgba.shape[1],
-        )
-        height = max(
-            preprocessed_garment.front.image_rgba.shape[0],
-            preprocessed_garment.back.image_rgba.shape[0],
-        )
+        width = max(preprocessed_garment.front.image_rgba.shape[1], preprocessed_garment.back.image_rgba.shape[1])
+        height = max(preprocessed_garment.front.image_rgba.shape[0], preprocessed_garment.back.image_rgba.shape[0])
         max_projection_px = max(8.0, 0.04 * math.hypot(width, height))
     if not math.isfinite(max_projection_px) or max_projection_px <= 0:
         raise ValueError("max_projection_px must be positive and finite.")
 
-    front = _trace_view(preprocessed_garment.front, "front", max_projection_px)
-    back = _trace_view(preprocessed_garment.back, "back", max_projection_px)
+    front = _trace_view(preprocessed_garment.front, "front", panel_by_view["front"], profile, max_projection_px)
+    back = _trace_view(preprocessed_garment.back, "back", panel_by_view["back"], profile, max_projection_px)
     front_by_name = {item.name: item for item in front.boundaries}
     back_by_name = {item.name: item for item in back.boundaries}
+
     pairs = []
-    for name in _SEWING_PATHS:
-        a, b = front_by_name[name], back_by_name[name]
+    edge_by_name = {edge.name: edge for edge in construction.edges}
+    for seam in construction.seams:
+        edge_a, edge_b = edge_by_name[seam.edge_a], edge_by_name[seam.edge_b]
+        if {edge_a.source_view, edge_b.source_view} != {"front", "back"}:
+            continue
+        front_name = edge_a.name if edge_a.source_view == "front" else edge_b.name
+        back_name = edge_a.name if edge_a.source_view == "back" else edge_b.name
+        a, b = front_by_name[front_name], back_by_name[back_name]
         relative = abs(a.length_px - b.length_px) / max((a.length_px + b.length_px) / 2.0, 1e-9)
         shape_difference = _shape_difference(a, b)
         pairs.append(SewingBoundaryPair(
-            name=name,
+            name=seam.name,
             front=a,
             back=b,
             relative_length_difference=relative,
             normalized_shape_difference=shape_difference,
-            status=(
-                "pass" if relative <= length_tolerance and shape_difference <= shape_tolerance
-                else "review"
-            ),
+            status="pass" if relative <= length_tolerance and shape_difference <= shape_tolerance else "review",
         ))
-    status = "pass" if all(pair.status == "pass" for pair in pairs) else "review"
+    if not pairs:
+        raise PanelBoundaryError(f"Profile '{profile.name}' defines no front/back sewing seams.")
+    status = "pass" if len(pairs) == len(construction.seams) and all(pair.status == "pass" for pair in pairs) else "review"
     return TwoPanelGeometry(
         front=front,
         back=back,
