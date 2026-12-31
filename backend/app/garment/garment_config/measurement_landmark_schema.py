@@ -187,6 +187,10 @@ def _point(name: str) -> MeasurementAnchor:
     return MeasurementAnchor("landmark", (name,))
 
 
+def _midpoint(left: str, right: str) -> MeasurementAnchor:
+    return MeasurementAnchor("midpoint", (left, right))
+
+
 
 SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
     profile_name="short_sleeve_shirt",
@@ -234,7 +238,7 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
         # boundary, producing body_length_hem independently for each real view.
         MeasurementLandmarkMapping(
             "body_length", "finished_garment", "front", "mapped",
-            "straight_line", _point("collar_l"), _point("body_length_hem"),
+            "straight_line", _point("high_point_shoulder_center"), _point("hem_center"),
             required=True, weight=2.5, tolerance_mm=4.0,
         ),
         MeasurementLandmarkMapping(
