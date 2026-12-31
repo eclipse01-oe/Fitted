@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -94,6 +95,25 @@ def test_input_validation_requires_front():
         assert "profile_name" in str(exc) or "images" in str(exc)
     else:
         raise AssertionError("Invalid input should fail.")
+
+
+
+def test_synthetic_back_removes_inner_front_neckline_trace_without_changing_alpha():
+    rgb = np.full((80, 80, 3), 180, dtype=np.uint8)
+    points = np.asarray([[20, 20], [40, 32], [60, 20]], dtype=np.int32)
+    cv2.polylines(rgb, [points.reshape(-1, 1, 2)], False, (20, 20, 20), 2)
+    rgba = np.dstack((rgb, np.full((80, 80), 255, dtype=np.uint8)))
+    landmarks = {
+        "collar_inner_edge_anchor_1": (20.0, 20.0),
+        "collar_center_inner": (40.0, 32.0),
+        "collar_inner_edge_anchor_2": (60.0, 20.0),
+    }
+
+    repaired = PreprocessGarmentImage._remove_inner_neckline_trace(rgba, landmarks)
+
+    assert np.array_equal(repaired[:, :, 3], rgba[:, :, 3])
+    assert float(repaired[32, 40, :3].mean()) > float(rgba[32, 40, :3].mean()) + 50.0
+
 
 
 def test_missing_back_is_explicitly_synthesized_from_front(tmp_path, monkeypatch):

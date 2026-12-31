@@ -209,6 +209,10 @@ class PreprocessGarmentImage:
                 name: (float(mirrored.shape[1] - 1 - x), float(y))
                 for name, (x, y) in front.landmarks.items()
             }
+            # The synthetic back keeps the outer neckline construction. Remove
+            # the copied inner/front collar trace from its texture so the
+            # front-only neckline detail is not duplicated on the back.
+            mirrored = self._remove_inner_neckline_trace(mirrored, mirrored_landmarks)
             back = NormalizedGarmentView(
                 view="back",
                 image_rgba=mirrored,
@@ -235,6 +239,44 @@ class PreprocessGarmentImage:
             normalization_residuals=residuals,
             normalization_warnings=build_report.warnings + build_report.ignored,
         )
+
+    @staticmethod
+    def _remove_inner_neckline_trace(rgba: np.ndarray, landmarks: Mapping[str, Point]) -> np.ndarray:
+        """Inpaint the front inner-collar trace copied into a synthetic back."""
+        names = (
+            "collar_inner_edge_anchor_1",
+            "collar_center_inner",
+            "collar_inner_edge_anchor_2",
+        )
+        if any(name not in landmarks for name in names):
+            return np.asarray(rgba).copy()
+        image = np.asarray(rgba)
+        if image.ndim != 3 or image.shape[2] != 4 or image.dtype != np.uint8:
+            raise GarmentInputError("Synthetic back neckline cleanup requires an RGBA uint8 image.")
+        points = np.rint([landmarks[name] for name in names]).astype(np.int32)
+        points[:, 0] = np.clip(points[:, 0], 0, image.shape[1] - 1)
+        points[:, 1] = np.clip(points[:, 1], 0, image.shape[0] - 1)
+        repair_mask = np.zeros(image.shape[:2], dtype=np.uint8)
+        thickness = max(5, int(round(image.shape[1] * 0.007)))
+        cv2.polylines(
+            repair_mask,
+            [points.reshape(-1, 1, 2)],
+            isClosed=False,
+            color=255,
+            thickness=thickness,
+            lineType=cv2.LINE_AA,
+        )
+        repair_mask[image[:, :, 3] == 0] = 0
+        if not np.any(repair_mask):
+            return image.copy()
+        repaired = image.copy()
+        repaired[:, :, :3] = cv2.inpaint(
+            image[:, :, :3],
+            repair_mask,
+            inpaintRadius=3.0,
+            flags=cv2.INPAINT_TELEA,
+        )
+        return repaired
 
     def _solve_view(self, rgba, landmarks, constraints):
         if not constraints:
