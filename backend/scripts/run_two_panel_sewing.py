@@ -162,6 +162,7 @@ def main() -> int:
             "topology": {
                 "seam_boundary_edges_present": mesh.seam_boundary_edges_present,
                 "seam_boundary_edges_total": mesh.seam_boundary_edges_total,
+                "seam_boundary_edge_missing": {name: list(indices) for name, indices in mesh.seam_boundary_edge_missing.items()},
                 "boundary_edge_count": mesh.boundary_edge_count,
                 "boundary_loop_count": mesh.boundary_loop_count,
                 "boundary_branch_vertex_count": mesh.boundary_branch_vertex_count,
