@@ -221,7 +221,7 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     try:
         triangulated = tr.triangulate(
             {"vertices": points, "segments": segments},
-            "pQ",
+            "pQY",
         )
     except Exception as exc:
         raise PanelSewingError(f"{view.view} constrained triangulation failed: {exc}") from exc
