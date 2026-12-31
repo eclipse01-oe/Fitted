@@ -134,13 +134,16 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
             sampled[:, 0] = rgba.shape[1] - 1 - sampled[:, 0]
         sampled_paths[name] = sampled
 
-    # Project each seam sample onto the closest contour segment and insert it
-    # into that segment in perimeter order. This converts profile samples into
-    # genuine polygon boundary vertices instead of unconstrained Delaunay points.
-    insertions = [[] for _ in range(len(contour))]
+    # Project seam samples onto the silhouette. Original contour vertices
+    # lying along a sewing arc are removed so the sampled seam vertices become
+    # consecutive polygon vertices and therefore real panel boundary edges.
     projected_paths = {}
+    projected_positions = {}
+    covered_contour = np.zeros(len(contour), dtype=bool)
+    max_projection_error = max(3.0, grid_step * 0.35)
     for name, sampled in sampled_paths.items():
         projected = []
+        positions = []
         for point in sampled:
             best = None
             for edge_index in range(len(contour)):
@@ -154,25 +157,42 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
                 if best is None or distance < best[0]:
                     best = (distance, edge_index, t, candidate)
             distance, edge_index, t, candidate = best
-            if distance > max(3.0, grid_step * 0.35):
+            if distance > max_projection_error:
                 raise PanelSewingError(
                     f"{view.view}.{name}: seam sample is {distance:.2f}px from the "
                     "segmented silhouette; refusing to fabricate a sewing edge."
                 )
             projected.append(candidate)
-            if 1e-6 < t < 1.0 - 1e-6:
-                insertions[edge_index].append((t, candidate))
+            positions.append(float(edge_index) + float(t))
         projected_paths[name] = np.asarray(projected, dtype=np.float64)
+        projected_positions[name] = np.asarray(positions, dtype=np.float64)
 
-    ring = []
-    for edge_index, point in enumerate(contour):
-        ring.append(point)
-        for _, inserted in sorted(insertions[edge_index], key=lambda item: item[0]):
-            if np.linalg.norm(inserted - ring[-1]) > 1e-5:
-                ring.append(inserted)
-    # Remove adjacent duplicates while retaining perimeter order.
+        # Mark the existing silhouette run covered by this sewing path. The
+        # profile path can be sampled more sparsely than the pixel contour;
+        # retaining those intermediate contour vertices would mean the bridge
+        # skipped over genuine panel edges.
+        for first, second in zip(projected, projected[1:]):
+            segment = second - first
+            denom = float(np.dot(segment, segment))
+            relative = contour - first
+            t_values = np.zeros(len(contour), dtype=np.float64) if denom <= 1e-12 else np.clip(relative @ segment / denom, 0.0, 1.0)
+            closest = first + t_values[:, None] * segment
+            distances = np.linalg.norm(contour - closest, axis=1)
+            covered_contour |= distances <= max_projection_error
+
+    ring_items = [
+        (float(index), point)
+        for index, point in enumerate(contour)
+        if not covered_contour[index]
+    ]
+    for name, projected in projected_paths.items():
+        ring_items.extend(
+            (float(position), point)
+            for position, point in zip(projected_positions[name], projected)
+        )
+    ring_items.sort(key=lambda item: item[0])
     clean_ring = []
-    for point in ring:
+    for _, point in ring_items:
         if not clean_ring or np.linalg.norm(point - clean_ring[-1]) > 1e-5:
             clean_ring.append(point)
     if len(clean_ring) > 1 and np.linalg.norm(clean_ring[0] - clean_ring[-1]) <= 1e-5:
