@@ -1,0 +1,53 @@
+name: Garment Boundary Inspection
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "backend/app/garment/**"
+      - "backend/scripts/run_garment_boundary_inspection.py"
+      - "backend/references/my-shirt-input.json"
+      - "backend/image/shirt.jpeg"
+      - ".github/workflows/garment-boundary-inspection.yml"
+  workflow_dispatch:
+
+jobs:
+  inspect-real-shirt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install preprocessing and inference dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "numpy<2" scipy opencv-python-headless pillow garmentiq==0.0.4.11 "rembg[cpu]"
+      - name: Download GarmentIQ HRNet checkpoint
+        run: |
+          mkdir -p app/models/garmentiq
+          curl --fail --location --retry 3 \
+            https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth \
+            --output app/models/garmentiq/hrnet.pth
+          test -s app/models/garmentiq/hrnet.pth
+      - name: Run full preprocessing and trace sewing boundaries
+        env:
+          PYTHONPATH: .
+          FITTED_HRNET_MODEL: app/models/garmentiq/hrnet.pth
+        run: |
+          python3 scripts/run_garment_boundary_inspection.py \
+            --input references/my-shirt-input.json \
+            --output-dir image/test/garment-boundary-inspection
+      - name: Upload normalized panels and boundary overlays
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitted-garment-boundary-inspection
+          path: |
+            backend/image/test/garment-boundary-inspection/
+          if-no-files-found: warn
+          retention-days: 14
