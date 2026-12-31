@@ -32,8 +32,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender libegl1 libgl1
           python3 -m pip install --upgrade pip
-          python3 -m pip install "numpy==1.26.4" "opencv-python-headless==4.10.0.84" garmentiq==0.0.4.11 "rembg[cpu]" pillow scipy triangle
+          python3 -m pip install "numpy==2.4.6" "opencv-python-headless==4.10.0.84" garmentiq==0.0.4.11 "rembg[cpu]" pillow scipy triangle
+      - name: Cache GarmentIQ HRNet checkpoint
+        id: hrnet-cache
+        uses: actions/cache@v4
+        with:
+          path: backend/app/models/garmentiq/hrnet.pth
+          key: garmentiq-hrnet-v1
       - name: Download GarmentIQ HRNet checkpoint
+        if: steps.hrnet-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p app/models/garmentiq
           curl --fail --location --retry 3 \
