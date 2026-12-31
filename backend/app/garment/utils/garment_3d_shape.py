@@ -1,9 +1,10 @@
 """Map the sewn front/back image panels onto a measured 3D shirt shell.
 
 This is a standalone garment-shape stage. It does not use a mannequin or
-change any source measurements. Chest circumference controls torso curvature,
-shoulder width controls the shoulder span independently, and sleeve panels
-receive a separate tubular depth profile derived from their own silhouette columns.
+change any source measurements. The torso preserves its image-derived row widths and uses an explicit
+profile depth prior rather than assuming a circular cross-section from one
+circumference. Shoulder width controls shoulder span independently, and sleeve
+panels receive a separate tubular depth profile derived from their silhouette.
 """
 from __future__ import annotations
 
