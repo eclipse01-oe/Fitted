@@ -128,6 +128,8 @@ def main() -> int:
         )
         topology_pass = (
             mesh.seam_boundary_edges_present == mesh.seam_boundary_edges_total
+            and mesh.boundary_loop_count == 4
+            and mesh.boundary_branch_vertex_count == 0
             and mesh.nonmanifold_edge_count == 0
             and mesh.zero_area_face_count == 0
         )
@@ -161,6 +163,8 @@ def main() -> int:
                 "seam_boundary_edges_present": mesh.seam_boundary_edges_present,
                 "seam_boundary_edges_total": mesh.seam_boundary_edges_total,
                 "boundary_edge_count": mesh.boundary_edge_count,
+                "boundary_loop_count": mesh.boundary_loop_count,
+                "boundary_branch_vertex_count": mesh.boundary_branch_vertex_count,
                 "nonmanifold_edge_count": mesh.nonmanifold_edge_count,
                 "zero_area_face_count": mesh.zero_area_face_count,
             },
