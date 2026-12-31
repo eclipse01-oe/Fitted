@@ -263,7 +263,7 @@ def normalize_garment_mesh(
                          (0.0, scale, translation[1] - scale * centre[1])), dtype=np.float64)
     output = cv2.warpAffine(
         image_rgba, affine, (int(output_size[0]), int(output_size[1])),
-        flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT,
+        flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT,
         borderValue=(0, 0, 0, 0),
     )
     normalized_landmarks = {
