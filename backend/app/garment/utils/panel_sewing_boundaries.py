@@ -6,7 +6,8 @@ the measured image contours.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, is_dataclass, replace
+from copy import copy
 import math
 from typing import Mapping, Sequence
 
@@ -250,8 +251,11 @@ def _trace_view(view_data, view_name: str, panel_definition, profile, max_projec
     ]
     # Trace using the complete, validated landmark set including any
     # silhouette-derived construction anchors above.
-    from dataclasses import replace
-    trace_view = replace(view_data, landmarks=landmarks)
+    if is_dataclass(view_data):
+        trace_view = replace(view_data, landmarks=landmarks)
+    else:
+        trace_view = copy(view_data)
+        trace_view.landmarks = landmarks
     boundaries = tuple(
         _trace_edge(trace_view, view_name, edge, contour, max_projection_px)
         for edge in edges
