@@ -258,6 +258,55 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             required=False, weight=2.5, tolerance_mm=4.0,
             reason="Apply independently when a real back image is supplied.",
         ),
+        # Sleeve widths are independent regional constraints. They remain
+        # optional so an image-derived silhouette is retained when the user
+        # has not supplied a physical measurement.
+        MeasurementLandmarkMapping(
+            "upper_sleeve_width", "finished_garment", "front", "mapped",
+            "straight_line", _point("sleeve_l_outer_edge_mid"), _point("sleeve_l_inner_edge"),
+            required=False, weight=1.25, tolerance_mm=4.0,
+        ),
+        MeasurementLandmarkMapping(
+            "upper_sleeve_width", "finished_garment", "front", "mapped",
+            "straight_line", _point("sleeve_r_inner_edge"), _point("sleeve_r_outer_edge_mid"),
+            required=False, weight=1.25, tolerance_mm=4.0,
+        ),
+        MeasurementLandmarkMapping(
+            "sleeve_opening_width", "finished_garment", "front", "mapped",
+            "straight_line", _point("cuff_l"), _point("cuff_l_inner"),
+            required=False, weight=1.5, tolerance_mm=3.0,
+        ),
+        MeasurementLandmarkMapping(
+            "sleeve_opening_width", "finished_garment", "front", "mapped",
+            "straight_line", _point("cuff_r_inner"), _point("cuff_r"),
+            required=False, weight=1.5, tolerance_mm=3.0,
+        ),
+        # The neckline is its own construction region. Width and front/back
+        # depth are measured against the corresponding face's actual opening.
+        MeasurementLandmarkMapping(
+            "neckline_width", "finished_garment", "front", "mapped",
+            "straight_line", _point("collar_l"), _point("collar_r"),
+            required=False, weight=1.25, tolerance_mm=3.0,
+        ),
+        MeasurementLandmarkMapping(
+            "front_neck_depth", "finished_garment", "front", "mapped",
+            "straight_line", _midpoint("collar_l", "collar_r"), _point("collar_center_inner"),
+            required=False, weight=1.25, tolerance_mm=3.0,
+        ),
+        MeasurementLandmarkMapping(
+            "back_neck_depth", "finished_garment", "back", "mapped",
+            "straight_line", _midpoint("collar_l", "collar_r"), _point("collar_center_inner"),
+            required=False, weight=1.25, tolerance_mm=3.0,
+            reason="Apply only when a real back image is supplied; synthetic backs are excluded.",
+        ),
+        MeasurementLandmarkMapping(
+            "neck_circumference", "body", None, "reference_only",
+            reason="Wearer neck circumference is context, not the finished garment neckline seamline.",
+        ),
+        MeasurementLandmarkMapping(
+            "neckline_circumference", "finished_garment", None, "reference_only",
+            reason="Retained as a construction measurement; do not confuse with wearer neck circumference.",
+        ),
         # Circumference is not a second independent flat-image width constraint.
         MeasurementLandmarkMapping(
             "chest_circumference", "finished_garment", None, "derived",
