@@ -135,14 +135,19 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
                 _add_point(points, lookup, (x, y))
 
     landmark_ids = {}
+    external_landmarks = {}
     for name, point in landmarks.items():
         x, y = float(point[0]), float(point[1])
         px, py = int(np.rint(x)), int(np.rint(y))
-        if not (0 <= px < w and 0 <= py < h) or binary[py, px] == 0:
-            raise MeshNormalizationError(
-                f"Landmark {name!r} lies outside the segmented garment mask."
-            )
-        landmark_ids[name] = _add_point(points, lookup, (x, y))
+        if 0 <= px < w and 0 <= py < h and binary[py, px] > 0:
+            landmark_ids[name] = _add_point(points, lookup, (x, y))
+        else:
+            # Some semantic landmarks intentionally sit in an opening (for
+            # example the centre of a neckline) or just outside the cloth.
+            # Preserve those coordinates under the global scale; do not force
+            # the triangulation to fill an opening to accommodate them.
+            landmark_ids[name] = None
+            external_landmarks[name] = (x, y)
 
     constraint_ids = []
     for constraint in constraints:
@@ -193,7 +198,7 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
     if np.any(distances > 1e-5):
         raise MeshNormalizationError("Constrained triangulation changed an input anchor coordinate.")
     landmark_ids = {
-        name: int(source_to_mesh[index])
+        name: (None if index is None else int(source_to_mesh[index]))
         for name, index in landmark_ids.items()
     }
     constraint_ids = [
@@ -208,7 +213,7 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
             for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0]))
         )
     edge_array = np.asarray(sorted(edges), dtype=np.int32)
-    return source, triangles, edge_array, landmark_ids, constraint_ids
+    return source, triangles, edge_array, landmark_ids, constraint_ids, external_landmarks
 
 
 def _triangle_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
@@ -300,7 +305,7 @@ def normalize_garment_mesh(
             "max_local_deformation_fraction must be finite and in (0, 0.25]."
         )
 
-    source, triangles, edges, landmark_ids, constraint_ids = _build_mesh(
+    source, triangles, edges, landmark_ids, constraint_ids, external_landmarks = _build_mesh(
         image_rgba[:, :, 3], landmarks, constraints
     )
     if len(triangles) == 0 or len(edges) == 0:
@@ -449,13 +454,17 @@ def normalize_garment_mesh(
     warped, offset = _rasterize_mesh(
         image_rgba, source, target_vertices, triangles
     )
-    normalized_landmarks = {
-        name: (
-            float(target_vertices[index, 0] - offset[0]),
-            float(target_vertices[index, 1] - offset[1]),
+    normalized_landmarks = {}
+    for name, index in landmark_ids.items():
+        if index is not None:
+            point = target_vertices[index]
+        else:
+            original_point = np.asarray(external_landmarks[name], dtype=np.float64)
+            point = (original_point - centre) * global_scale + centre
+        normalized_landmarks[name] = (
+            float(point[0] - offset[0]),
+            float(point[1] - offset[1]),
         )
-        for name, index in landmark_ids.items()
-    }
 
     report = []
     for constraint, ids in path_data:

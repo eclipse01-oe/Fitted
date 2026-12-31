@@ -89,7 +89,11 @@ def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
     ], dtype=np.int32)
     cv2.fillPoly(image[:, :, 3], [polygon], 255)
     cv2.circle(image[:, :, 3], (70, 28), 9, 0, thickness=-1)
-    landmarks = {"left": (20.0, 90.0), "right": (120.0, 90.0)}
+    landmarks = {
+        "left": (20.0, 90.0),
+        "right": (120.0, 90.0),
+        "neck_center": (70.0, 28.0),  # semantic anchor inside the transparent neckline
+    }
     constraints = [_constraint("hem_width", landmarks["left"], landmarks["right"], 100.0)]
 
     result = normalize_garment_mesh(
@@ -104,6 +108,7 @@ def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
     cx = np.clip(np.rint(centroids[:, 0]).astype(int), 0, image.shape[1] - 1)
     cy = np.clip(np.rint(centroids[:, 1]).astype(int), 0, image.shape[0] - 1)
     assert np.all(image[cy, cx, 3] > 0)
+    assert "neck_center" in result.landmarks
     triangle_area = np.abs(
         (triangles[:, 1, 0] - triangles[:, 0, 0]) * (triangles[:, 2, 1] - triangles[:, 0, 1])
         - (triangles[:, 1, 1] - triangles[:, 0, 1]) * (triangles[:, 2, 0] - triangles[:, 0, 0])
