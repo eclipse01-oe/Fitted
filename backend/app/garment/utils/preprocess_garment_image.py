@@ -118,8 +118,8 @@ class PreprocessGarmentImage:
         front_original = self._detect_original(front_rgb, "front", profile_name)
         front_rgba, front_crop = self._segment_and_crop(front_rgb)
         front_points = self._crop_landmarks(front_original, front_crop)
-        front_points = self._anchor_body_length_hem(
-            front_rgba, front_points, view="front"
+        front_points = self._anchor_high_point_shoulder_center(
+            front_points, view="front"
         )
         front_points = self._anchor_hem_corners(
             front_rgba, front_points, view="front"
@@ -139,8 +139,8 @@ class PreprocessGarmentImage:
             back_original = self._detect_original(back_rgb, "back", profile_name)
             back_rgba, back_crop = self._segment_and_crop(back_rgb)
             back_points = self._crop_landmarks(back_original, back_crop)
-            back_points = self._anchor_body_length_hem(
-                back_rgba, back_points, view="back"
+            back_points = self._anchor_high_point_shoulder_center(
+                back_points, view="back"
             )
             back_points = self._anchor_hem_corners(
                 back_rgba, back_points, view="back"
@@ -248,63 +248,27 @@ class PreprocessGarmentImage:
             raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
 
     @staticmethod
-    def _anchor_body_length_hem(rgba, landmarks, *, view):
-        """Project the named outer-neckline point to the CV2 bottom-hem boundary.
-
-        GarmentIQ's short-sleeve-top class names the outer neckline point but
-        does not name the hem. The detector's neckline X coordinate is retained;
-        CV2 supplies the bottommost garment-mask Y at that same column.
-        """
-        required = ("collar_l",)
+    def _anchor_high_point_shoulder_center(landmarks, *, view):
+        """Derive the body-length start from both outer neckline landmarks."""
+        required = ("collar_l", "collar_r")
         missing = [name for name in required if name not in landmarks]
         if missing:
             if view == "back":
-                # A real back remains usable even when its optional semantic
-                # anchors are unavailable; the constraint builder will report
-                # and skip that independent back-view measurement.
                 return dict(landmarks)
             raise GarmentInputError(
-                f"{view} body-length normalization requires landmarks {missing}."
+                f"{view} body-length normalization requires neckline landmarks {missing}."
             )
-
-        alpha = rgba[:, :, 3]
-        height, width = alpha.shape
-        hem_x = float(landmarks["collar_l"][0])
-        neckline_y = float(landmarks["collar_l"][1])
-        if not (0 <= hem_x < width):
-            raise GarmentInputError(
-                f"{view} outer-neckline landmark lies outside the segmented crop."
-            )
-
-        center_column = int(round(hem_x))
-        search_radius = max(2, int(round(width * 0.015)))
-        first = max(0, center_column - search_radius)
-        last = min(width - 1, center_column + search_radius)
-        candidates = []
-        for column in range(first, last + 1):
-            foreground_rows = np.flatnonzero(alpha[:, column] > 0)
-            if foreground_rows.size:
-                candidates.append((abs(column - hem_x), column, int(foreground_rows[-1])))
-
-        if not candidates:
-            raise GarmentInputError(
-                f"CV2 could not find the {view} bottom-hem boundary below collar_l."
-            )
-
-        _, boundary_column, boundary_y = min(candidates, key=lambda item: item[0])
-        if boundary_y <= neckline_y:
-            raise GarmentInputError(
-                f"Detected {view} bottom hem is not below the outer neckline landmark."
-            )
-        if height - boundary_y > max(8, int(height * 0.08)):
-            raise GarmentInputError(
-                f"Detected {view} bottom hem is too far above the crop bottom; "
-                "check the garment segmentation mask."
-            )
-
+        left = np.asarray(landmarks["collar_l"], dtype=np.float64)
+        right = np.asarray(landmarks["collar_r"], dtype=np.float64)
+        if left.shape != (2,) or right.shape != (2,) or not np.all(np.isfinite([left, right])):
+            raise GarmentInputError(f"{view} neckline landmarks must be finite 2D points.")
+        if right[0] <= left[0]:
+            raise GarmentInputError(f"{view} neckline landmarks are not ordered left-to-right.")
         anchored = dict(landmarks)
-        # This is a derived measurement anchor, not a fabricated HRNet point.
-        anchored["body_length_hem"] = (float(boundary_column), float(boundary_y))
+        anchored["high_point_shoulder_center"] = (
+            float((left[0] + right[0]) / 2.0),
+            float((left[1] + right[1]) / 2.0),
+        )
         return anchored
 
     @staticmethod
