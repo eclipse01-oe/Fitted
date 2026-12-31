@@ -108,3 +108,4 @@ jobs:
           if status.get("status") != "passed":
               raise SystemExit("Garment reconstruction did not pass validation.")
           PY
+# Re-run reconstruction against the 30 cm sleeve measurement in my-shirt-input.json.
