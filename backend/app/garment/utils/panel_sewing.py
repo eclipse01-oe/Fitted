@@ -345,7 +345,7 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
         projected, positions, progress, start_position, direction = (
             _project_seam_path_monotonically(
                 sampled, contour, max_projection_error,
-                view_name=view.view, seam_name=name,
+                view_name=getattr(view, "view", "panel"), seam_name=name,
             )
         )
         projected_paths[name] = projected
