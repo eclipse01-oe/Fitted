@@ -97,7 +97,10 @@ def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
         "right": (120.0, 90.0),
         "neck_center": (70.0, 28.0),  # semantic anchor inside the transparent neckline
     }
-    constraints = [_constraint("hem_width", landmarks["left"], landmarks["right"], 100.0)]
+    constraints = [
+        _constraint("hem_width", landmarks["left"], landmarks["right"], 100.0),
+        _constraint("shoulder_width", (10.0, 60.0), (130.0, 60.0), 120.0),
+    ]
 
     result = normalize_garment_mesh(
         image,

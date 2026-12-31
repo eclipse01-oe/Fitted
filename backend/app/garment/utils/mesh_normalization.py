@@ -155,11 +155,14 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
         for point in constraint.path:
             x, y = float(point[0]), float(point[1])
             px, py = int(np.rint(x)), int(np.rint(y))
-            if not (0 <= px < w and 0 <= py < h) or binary[py, px] == 0:
-                raise MeshNormalizationError(
-                    f"{constraint.constraint_id}: measurement path leaves the garment mask."
-                )
-            ids.append(_add_point(points, lookup, (x, y)))
+            if 0 <= px < w and 0 <= py < h and binary[py, px] > 0:
+                ids.append(_add_point(points, lookup, (x, y)))
+            else:
+                # Measurement endpoints may legitimately lie just outside the
+                # segmented cloth (for example shoulder tips). Keep them as
+                # fixed, globally scaled semantic points instead of extending
+                # the garment mask or rejecting the whole measurement.
+                ids.append(None)
         if len(ids) < 2:
             raise MeshNormalizationError(
                 f"{constraint.constraint_id}: path needs at least two points."
@@ -202,7 +205,10 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
         for name, index in landmark_ids.items()
     }
     constraint_ids = [
-        (constraint, [int(source_to_mesh[index]) for index in ids])
+        (
+            constraint,
+            [None if index is None else int(source_to_mesh[index]) for index in ids],
+        )
         for constraint, ids in constraint_ids
     ]
 
@@ -344,11 +350,11 @@ def normalize_garment_mesh(
 
     path_data = []
     for constraint, ids in constraint_ids:
-        if any(index < 0 or index >= len(source) for index in ids):
+        if any(index is not None and (index < 0 or index >= len(source)) for index in ids):
             raise MeshNormalizationError(f"{constraint.constraint_id}: invalid mesh path indices.")
         if len(ids) < 2:
             raise MeshNormalizationError(f"{constraint.constraint_id}: path needs at least two vertices.")
-        path_data.append((constraint, np.asarray(ids, dtype=np.int64)))
+        path_data.append((constraint, ids, np.asarray(constraint.path, dtype=np.float64)))
 
     vertex_count = len(source)
     edge_count = len(edges)
@@ -357,9 +363,9 @@ def normalize_garment_mesh(
     residual_count = measurement_count + edge_count + 2 * edge_count + 2 * vertex_count + triangle_count
     sparsity = lil_matrix((residual_count, 2 * vertex_count), dtype=np.int8)
     row = 0
-    for _, ids in path_data:
-        for index in np.unique(ids):
-            sparsity[row, 2 * int(index):2 * int(index) + 2] = 1
+    for _, ids, _ in path_data:
+        for index in sorted({int(item) for item in ids if item is not None}):
+            sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
     for a, b in edges:
         for index in (int(a), int(b)):
@@ -390,8 +396,13 @@ def normalize_garment_mesh(
         values = []
         # Measurement paths are the primary constraints. Normalize by target
         # length so centimetre-scale paths and shorter sleeve paths are balanced.
-        for constraint, ids in path_data:
-            path = vertices[ids]
+        for constraint, ids, original_path in path_data:
+            path = np.asarray([
+                vertices[index]
+                if index is not None
+                else (point - centre) * global_scale + centre
+                for index, point in zip(ids, original_path)
+            ], dtype=np.float64)
             actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             target = float(constraint.target_pixels)
             values.append((actual - target) / max(target, 1.0) * 250.0 * math_sqrt_weight(constraint.weight))
@@ -467,8 +478,14 @@ def normalize_garment_mesh(
         )
 
     report = []
-    for constraint, ids in path_data:
-        actual = float(np.linalg.norm(np.diff(target_vertices[ids], axis=0), axis=1).sum())
+    for constraint, ids, original_path in path_data:
+        path = np.asarray([
+            target_vertices[index]
+            if index is not None
+            else (point - centre) * global_scale + centre
+            for index, point in zip(ids, original_path)
+        ], dtype=np.float64)
+        actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
         target = float(constraint.target_pixels)
         error_px = actual - target
         error_mm = error_px / target_pixels_per_mm
