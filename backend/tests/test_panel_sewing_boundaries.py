@@ -90,7 +90,9 @@ def test_missing_profile_landmark_fails_instead_of_inventing_boundary():
 
 def test_boundary_projection_rejects_landmark_far_from_silhouette():
     garment = _garment()
-    garment.front.landmarks["armpit_l"] = (1.0, 1.0)
+    # cuff_l is a true outer-contour anchor; armpit_l is an internal
+    # construction junction and is intentionally not projection-validated.
+    garment.front.landmarks["cuff_l"] = (1.0, 1.0)
 
     with pytest.raises(PanelBoundaryError, match="silhouette"):
         build_two_panel_geometry(garment, max_projection_px=5.0)
