@@ -1,0 +1,89 @@
+"""Render an OBJ mesh to a PNG using Blender in background mode."""
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Vector
+
+
+def main() -> None:
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    parser = argparse.ArgumentParser()
+    parser.add_argument("obj", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args(argv)
+    if not args.obj.is_file():
+        raise FileNotFoundError(args.obj)
+
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    bpy.ops.wm.obj_import(filepath=str(args.obj))
+
+    objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if not objects:
+        raise RuntimeError(f"No mesh objects imported from {args.obj}")
+
+    bpy.context.view_layer.update()
+    corners = [obj.matrix_world @ Vector(corner) for obj in objects for corner in obj.bound_box]
+    minimum = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
+    maximum = Vector((max(v.x for v in corners), max(v.y for v in corners), max(v.z for v in corners)))
+    center = (minimum + maximum) * 0.5
+    span = maximum - minimum
+    extent = max(span.x, span.y, span.z, 1.0)
+
+    material = bpy.data.materials.new("FITTED_preview_material")
+    material.diffuse_color = (0.18, 0.42, 0.72, 1.0)
+    material.use_nodes = True
+    bsdf = material.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (0.18, 0.42, 0.72, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.68
+    for obj in objects:
+        obj.data.materials.clear()
+        obj.data.materials.append(material)
+
+    scene = bpy.context.scene
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE"
+    scene.eevee.taa_render_samples = 32 if hasattr(scene, "eevee") else 16
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    scene.world.color = (0.055, 0.055, 0.055)
+
+    def aim(obj, point):
+        obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+    bpy.ops.object.camera_add(location=center + Vector((extent * 1.5, -extent * 1.8, extent * 1.5)))
+    camera = bpy.context.object
+    camera.name = "FITTED_preview_camera"
+    aim(camera, center)
+    camera.data.type = "ORTHO"
+    camera.data.ortho_scale = extent * 2.35
+    scene.camera = camera
+
+    for location, energy, size in [
+        (center + Vector((extent, -extent, extent * 1.8)), 1800, extent * 1.2),
+        (center + Vector((-extent, -extent * 0.3, extent)), 900, extent),
+        (center + Vector((0, extent, extent * 0.8)), 1200, extent),
+    ]:
+        bpy.ops.object.light_add(type="AREA", location=location)
+        light = bpy.context.object
+        light.data.energy = energy
+        light.data.shape = "DISK"
+        light.data.size = size
+        aim(light, center)
+
+    scene.render.filepath = str(args.output.resolve())
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.render.render(write_still=True)
+    print(f"Rendered {args.obj} -> {args.output}")
+
+
+if __name__ == "__main__":
+    main()
