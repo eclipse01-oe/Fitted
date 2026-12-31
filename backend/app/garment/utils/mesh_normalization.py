@@ -411,7 +411,7 @@ def normalize_garment_mesh(
         "flat_chest_width", "chest_width", "waist_width", "hem_width",
     }
     for constraint, ids in constraint_ids:
-        if constraint.measurement_name in regional_measurements:
+        if getattr(constraint, "measurement_name", "") in regional_measurements:
             for index in ids:
                 if index is not None:
                     per_vertex_fraction[int(index)] = max(
