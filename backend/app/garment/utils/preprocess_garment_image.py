@@ -122,6 +122,9 @@ class PreprocessGarmentImage:
             front_points, view="front"
         )
         front_points = self._anchor_sleeve_centres(front_points, view="front")
+        front_points = self._anchor_underarm_junctions(
+            front_rgba, front_points, view="front"
+        )
         front_points = self._anchor_hem_corners(
             front_rgba, front_points, view="front"
         )
@@ -144,6 +147,9 @@ class PreprocessGarmentImage:
                 back_points, view="back"
             )
             back_points = self._anchor_sleeve_centres(back_points, view="back")
+            back_points = self._anchor_underarm_junctions(
+                back_rgba, back_points, view="back"
+            )
             back_points = self._anchor_hem_corners(
                 back_rgba, back_points, view="back"
             )
@@ -338,6 +344,79 @@ class PreprocessGarmentImage:
             centre = (outer + inner) / 2.0
             anchored[f"cuff_{side}_center"] = (float(centre[0]), float(centre[1]))
         return anchored
+
+    @staticmethod
+    def _anchor_underarm_junctions(rgba, landmarks, *, view):
+        """Refine detector underarm points using concavities in the cloth mask.
+
+        The detector coordinates are search hints, not accepted blindly as
+        chest-width endpoints. Convexity defects identify inward silhouette
+        corners; the nearest credible defect on each garment side is used.
+        If the mask has no reliable pair (for example a test fixture or a
+        genuinely convex/occluded silhouette), preserve the detector points
+        rather than inventing an offset.
+        """
+        required = ("armpit_l", "armpit_r")
+        if any(name not in landmarks for name in required):
+            return dict(landmarks)
+
+        image = np.asarray(rgba)
+        if image.ndim != 3 or image.shape[2] != 4 or image.dtype != np.uint8:
+            raise GarmentInputError(
+                f"{view} underarm detection requires an RGBA uint8 segmentation."
+            )
+        mask = np.where(image[:, :, 3] > 0, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(
+            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+        )
+        if not contours:
+            return dict(landmarks)
+        contour = max(contours, key=cv2.contourArea)
+        if len(contour) < 8:
+            return dict(landmarks)
+        hull = cv2.convexHull(contour, returnPoints=False)
+        if hull is None or len(hull) < 4:
+            return dict(landmarks)
+        defects = cv2.convexityDefects(contour, hull)
+        if defects is None:
+            return dict(landmarks)
+
+        height, width = mask.shape
+        centre_x = width / 2.0
+        max_distance = max(12.0, min(height, width) * 0.22)
+        min_depth = max(3.0, min(height, width) * 0.015)
+        candidates = []
+        for defect in defects[:, 0, :]:
+            start_i, end_i, far_i, depth_fixed = (int(value) for value in defect)
+            point = contour[far_i, 0].astype(np.float64)
+            depth = float(depth_fixed) / 256.0
+            if depth < min_depth:
+                continue
+            candidates.append((point, depth))
+
+        refined = dict(landmarks)
+        for side, is_left in (("l", True), ("r", False)):
+            name = f"armpit_{side}"
+            hint = np.asarray(landmarks[name], dtype=np.float64)
+            side_candidates = [
+                (point, depth)
+                for point, depth in candidates
+                if (point[0] < centre_x if is_left else point[0] > centre_x)
+                and np.linalg.norm(point - hint) <= max_distance
+            ]
+            if not side_candidates:
+                continue
+            # Prefer a defect close to the detector's semantic prediction;
+            # depth breaks ties in favour of a genuine inward junction.
+            point, _ = min(
+                side_candidates,
+                key=lambda item: (
+                    np.linalg.norm(item[0] - hint) / max_distance
+                    - 0.15 * min(item[1] / max(min(height, width) * 0.08, 1.0), 1.0)
+                ),
+            )
+            refined[name] = (float(point[0]), float(point[1]))
+        return refined
 
     @staticmethod
     def _anchor_hem_corners(rgba, landmarks, *, view):
