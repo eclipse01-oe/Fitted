@@ -123,8 +123,14 @@ def _normalized_shape(points: Sequence[Sequence[float]], samples: int = 21) -> n
 
 def _shape_difference(a: TracedBoundary, b: TracedBoundary) -> float:
     first = _normalized_shape(a.points)
-    second = _normalized_shape(b.points)
-    return float(np.sqrt(np.mean(np.sum((first - second) ** 2, axis=1))))
+    # A paired seam may be stored in either traversal direction. Compare
+    # both representations and keep the lower endpoint-aligned residual.
+    candidates = (b.points, tuple(reversed(b.points)))
+    differences = []
+    for points in candidates:
+        second = _normalized_shape(points)
+        differences.append(float(np.sqrt(np.mean(np.sum((first - second) ** 2, axis=1)))))
+    return min(differences)
 
 
 def _open_edge_names(profile, view_name: str) -> tuple[str, ...]:
