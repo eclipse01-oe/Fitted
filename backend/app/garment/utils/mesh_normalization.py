@@ -229,6 +229,19 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
         for constraint, ids in constraint_ids
     ]
 
+    # Cuff centres are derived geometry, not independent landmarks. Keep each
+    # optimized centre tied to the midpoint of its two cuff-opening endpoints.
+    cuff_midpoint_triplets = []
+    for side in ("l", "r"):
+        centre_id = landmark_ids.get(f"cuff_{side}_center")
+        outer_id = landmark_ids.get(f"cuff_{side}")
+        inner_id = landmark_ids.get(f"cuff_{side}_inner")
+        if centre_id is not None and outer_id is not None and inner_id is not None:
+            if len({int(centre_id), int(outer_id), int(inner_id)}) == 3:
+                cuff_midpoint_triplets.append(
+                    (int(centre_id), int(outer_id), int(inner_id))
+                )
+
     edges = set()
     for tri in triangles:
         edges.update(
@@ -368,10 +381,10 @@ def normalize_garment_mesh(
     # tightly constrained. A distance-based transition softens the shared
     # boundaries so adjacent regions move together instead of shearing apart.
     default_region_fractions = {
-        1: 0.18,  # chest: enough freedom for the underarm width constraint
-        2: 0.04,  # left sleeve: preserve the observed sleeve/armhole silhouette
-        3: 0.04,  # right sleeve
-        4: 0.06,  # shoulder bridge: small, smooth transition allowance
+        1: 0.14,  # chest: bounded correction, not an oversized independent zone
+        2: 0.06,  # left sleeve: allow a little coordinated armhole movement
+        3: 0.06,  # right sleeve
+        4: 0.12,  # upper chest / shoulder bridge: follow chest correction smoothly
         5: 0.035, # waist/lower torso: preserve natural taper and hem shape
     }
     if regional_deformation_fractions is not None:
@@ -387,24 +400,37 @@ def normalize_garment_mesh(
         px = np.clip(np.rint(source[:, 0]).astype(int), 0, w - 1)
         py = np.clip(np.rint(source[:, 1]).astype(int), 0, h - 1)
         vertex_regions = labels[py, px].astype(int)
+
+        # Region labels describe where measurements act; they must not create
+        # hard displacement boundaries. Blur the per-pixel allowance over the
+        # garment mask, then sample that continuous field at mesh vertices.
+        # This blends chest, upper-chest, sleeve and lower-torso influence
+        # instead of letting adjacent labels receive unrelated motion limits.
+        assigned = labels > 0
+        fraction_image = np.zeros(labels.shape, dtype=np.float32)
         for region, fraction in default_region_fractions.items():
-            per_vertex_fraction[vertex_regions == region] = fraction
-        # Fade chest and lower-torso allowances at their shared boundaries.
-        # This avoids a hard deformation crease at the side-seam midpoint and
-        # keeps the armhole/shoulder bridge from inheriting chest-wide motion.
-        transition = max(6.0, min(labels.shape) * 0.025)
-        for region in (1, 5):
-            region_mask = (labels == region).astype(np.uint8)
-            if not np.any(region_mask):
-                continue
-            distance = cv2.distanceTransform(region_mask, cv2.DIST_L2, 3)
-            blend = np.clip(distance[py, px] / transition, 0.0, 1.0)
-            selected = vertex_regions == region
-            base_fraction = float(max_local_deformation_fraction)
-            region_fraction = default_region_fractions.get(region, base_fraction)
-            per_vertex_fraction[selected] = (
-                base_fraction + (region_fraction - base_fraction) * blend[selected]
-            )
+            fraction_image[labels == region] = float(fraction)
+        transition_sigma = max(2.0, min(labels.shape) * 0.012)
+        support = cv2.GaussianBlur(
+            assigned.astype(np.float32), (0, 0), sigmaX=transition_sigma,
+            sigmaY=transition_sigma,
+        )
+        weighted = cv2.GaussianBlur(
+            fraction_image, (0, 0), sigmaX=transition_sigma,
+            sigmaY=transition_sigma,
+        )
+        smoothed_fraction = np.divide(
+            weighted,
+            support,
+            out=np.full_like(weighted, float(max_local_deformation_fraction)),
+            where=support > 1e-6,
+        )
+        on_garment = vertex_regions > 0
+        per_vertex_fraction[on_garment] = np.clip(
+            smoothed_fraction[py[on_garment], px[on_garment]],
+            0.0,
+            0.25,
+        )
 
     # Keep measurement anchors local to the dimension they actually measure.
     # In particular, flat chest width may move the two underarm anchors in X,
@@ -412,8 +438,8 @@ def normalize_garment_mesh(
     per_vertex_shift_x = mesh_span * per_vertex_fraction
     per_vertex_shift_y = mesh_span * per_vertex_fraction
     measurement_axis_fractions = {
-        "flat_chest_width": (0.18, 0.04),
-        "chest_width": (0.18, 0.04),
+        "flat_chest_width": (0.14, 0.025),
+        "chest_width": (0.14, 0.025),
         "waist_width": (0.12, 0.04),
         "hem_width": (0.10, 0.04),
     }
@@ -447,13 +473,25 @@ def normalize_garment_mesh(
     edge_count = len(edges)
     triangle_count = len(triangles)
     measurement_count = len(path_data)
-    residual_count = measurement_count + edge_count + 2 * edge_count + 2 * vertex_count + triangle_count
+    residual_count = (
+        measurement_count
+        + 2 * len(cuff_midpoint_triplets)
+        + edge_count
+        + 2 * edge_count
+        + 2 * vertex_count
+        + triangle_count
+    )
     sparsity = lil_matrix((residual_count, 2 * vertex_count), dtype=np.int8)
     row = 0
     for _, ids, _ in path_data:
         for index in sorted({int(item) for item in ids if item is not None}):
             sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
+    for centre_id, outer_id, inner_id in cuff_midpoint_triplets:
+        for index in (centre_id, outer_id, inner_id):
+            sparsity[row, 2 * index:2 * index + 2] = 1
+            sparsity[row + 1, 2 * index:2 * index + 2] = 1
+        row += 2
     for a, b in edges:
         for index in (int(a), int(b)):
             sparsity[row, 2 * index:2 * index + 2] = 1
@@ -493,6 +531,15 @@ def normalize_garment_mesh(
             actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             target = float(constraint.target_pixels)
             values.append((actual - target) / max(target, 1.0) * 250.0 * math_sqrt_weight(constraint.weight))
+
+        # A cuff centre must stay on the midpoint of the two cuff-opening
+        # endpoints while the mesh deforms. Without this relation, the solver
+        # can move the centre as a free interior vertex and report a correct
+        # sleeve length that does not correspond to the visible cuff.
+        for centre_id, outer_id, inner_id in cuff_midpoint_triplets:
+            midpoint = (vertices[outer_id] + vertices[inner_id]) * 0.5
+            relation_error = (vertices[centre_id] - midpoint) / max(mesh_span, 1.0)
+            values.extend((relation_error * 2500.0).tolist())
 
         # Preserve the original local edge-length distribution around the
         # measurement-derived global initialization.
@@ -564,14 +611,38 @@ def normalize_garment_mesh(
             float(point[1] - offset[1]),
         )
 
+    # Publish cuff centres from the transformed endpoints, not from a free
+    # mesh vertex. This keeps the landmark semantics exact for downstream
+    # sleeve construction and seam diagnostics.
+    for side in ("l", "r"):
+        outer_name = f"cuff_{side}"
+        inner_name = f"cuff_{side}_inner"
+        centre_name = f"cuff_{side}_center"
+        if outer_name in normalized_landmarks and inner_name in normalized_landmarks:
+            outer_point = np.asarray(normalized_landmarks[outer_name], dtype=np.float64)
+            inner_point = np.asarray(normalized_landmarks[inner_name], dtype=np.float64)
+            midpoint = (outer_point + inner_point) * 0.5
+            normalized_landmarks[centre_name] = (
+                float(midpoint[0]), float(midpoint[1])
+            )
+
+    midpoint_endpoints_by_centre = {
+        centre_id: (outer_id, inner_id)
+        for centre_id, outer_id, inner_id in cuff_midpoint_triplets
+    }
     report = []
     for constraint, ids, original_path in path_data:
-        path = np.asarray([
-            target_vertices[index]
-            if index is not None
-            else (point - centre) * global_scale + centre
-            for index, point in zip(ids, original_path)
-        ], dtype=np.float64)
+        path_points = []
+        for index, point in zip(ids, original_path):
+            if index is None:
+                resolved = (point - centre) * global_scale + centre
+            elif index in midpoint_endpoints_by_centre:
+                outer_id, inner_id = midpoint_endpoints_by_centre[index]
+                resolved = (target_vertices[outer_id] + target_vertices[inner_id]) * 0.5
+            else:
+                resolved = target_vertices[index]
+            path_points.append(resolved)
+        path = np.asarray(path_points, dtype=np.float64)
         actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
         target = float(constraint.target_pixels)
         error_px = actual - target
