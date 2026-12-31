@@ -84,12 +84,14 @@ def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_mo
 
 def test_constrained_triangulation_preserves_concavity_and_neckline_hole():
     image = np.zeros((120, 140, 4), dtype=np.uint8)
+    alpha = np.zeros((120, 140), dtype=np.uint8)
     polygon = np.asarray([
         [20, 15], [120, 15], [120, 105], [20, 105],
         [20, 75], [45, 75], [45, 45], [20, 45],
     ], dtype=np.int32)
-    cv2.fillPoly(image[:, :, 3], [polygon], 255)
-    cv2.circle(image[:, :, 3], (70, 28), 9, 0, thickness=-1)
+    cv2.fillPoly(alpha, [polygon], 255)
+    cv2.circle(alpha, (70, 28), 9, 0, thickness=-1)
+    image[:, :, 3] = alpha
     landmarks = {
         "left": (20.0, 90.0),
         "right": (120.0, 90.0),
