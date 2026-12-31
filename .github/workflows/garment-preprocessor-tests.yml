@@ -39,5 +39,5 @@ jobs:
             tests/test_preprocess_garment_image.py \
             tests/test_garmentiq_landmark_detector.py \
             tests/test_measurement_landmark_schema.py \
-            tests/test_panel_sewing_boundaries.py \\
+            tests/test_panel_sewing_boundaries.py \
             tests/test_panel_sewing.py
