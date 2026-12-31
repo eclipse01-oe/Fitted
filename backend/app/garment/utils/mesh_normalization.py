@@ -3,8 +3,8 @@
 The solver applies a global measurement-derived scale, then permits only
 bounded local corrections around that baseline. It does not apply independent
 X/Y image scaling or allow contradictory measurements to drag the mesh without
-limit. Landmark and measurement paths are explicit mesh vertices so
-constraints attach to the detected garment geometry.
+limit. Outer contours and enclosed openings are constrained PSLG boundaries;
+landmark and measurement paths attach to the detected garment geometry.
 """
 from __future__ import annotations
 
