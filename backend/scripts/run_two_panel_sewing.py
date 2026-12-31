@@ -121,8 +121,24 @@ def main() -> int:
         mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")
         _draw_sewn_wireframe(mesh, args.output_dir / "two-panel-sewn-wireframe.png")
 
+        measurements_pass = all(
+            item.within_tolerance
+            for values in garment.normalization_residuals.values()
+            for item in values
+        )
+        topology_pass = (
+            mesh.seam_boundary_edges_present == mesh.seam_boundary_edges_total
+            and mesh.nonmanifold_edge_count == 0
+            and mesh.zero_area_face_count == 0
+        )
         report = {
-            "status": mesh.status,
+            "status": "passed" if (
+                mesh.connected_component_count == 1
+                and geometry.status == "pass"
+                and topology_pass
+                and measurements_pass
+            ) else "failed",
+            "mesh_status": mesh.status,
             "boundary_compatibility": geometry.status,
             "synthetic_back": garment.synthetic_back,
             "seams": [
@@ -171,9 +187,9 @@ def main() -> int:
             return 2
         if geometry.status != "pass":
             return 3
-        if mesh.seam_boundary_edges_present != mesh.seam_boundary_edges_total:
+        if not topology_pass:
             return 4
-        if mesh.nonmanifold_edge_count or mesh.zero_area_face_count:
+        if not measurements_pass:
             return 5
         return 0
     except Exception as exc:
