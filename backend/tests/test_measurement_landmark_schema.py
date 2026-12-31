@@ -26,14 +26,14 @@ def test_schema_maps_flat_chest_and_shoulder_but_defers_sleeve_length():
     assert "cuff-centre" in sleeves[0].reason
 
 
-def test_body_length_uses_named_neckline_and_cv2_hem_projection():
+def test_body_length_uses_high_shoulder_centre_and_hem_centre():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
     mappings = schema.for_measurement("body_length", group="finished_garment")
 
     assert {mapping.view for mapping in mappings} == {"front", "back"}
     assert all(mapping.status == "mapped" for mapping in mappings)
-    assert all(mapping.start.landmarks == ("collar_l",) for mapping in mappings)
-    assert all(mapping.end.landmarks == ("body_length_hem",) for mapping in mappings)
+    assert all(mapping.start.landmarks == ("high_point_shoulder_center",) for mapping in mappings)
+    assert all(mapping.end.landmarks == ("hem_center",) for mapping in mappings)
 
 
 def test_circumference_is_not_duplicated_as_a_flat_width_constraint():
