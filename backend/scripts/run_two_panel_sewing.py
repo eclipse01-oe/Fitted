@@ -82,6 +82,25 @@ def main() -> int:
         garment = preprocessor.process(args.input)
         save_array_png(garment.front.image_rgba, args.output_dir / "front-normalized.png", color_order="RGBA")
         save_array_png(garment.back.image_rgba, args.output_dir / "back-normalized.png", color_order="RGBA")
+        landmark_report = {}
+        for view_name, view in (("front", garment.front), ("back", garment.back)):
+            landmark_report[view_name] = {
+                name: [round(float(point[0]), 2), round(float(point[1]), 2)]
+                for name, point in view.landmarks.items()
+            }
+            overlay = cv2.cvtColor(view.image_rgba[:, :, :3].copy(), cv2.COLOR_RGB2BGR)
+            for name, (x, y) in view.landmarks.items():
+                px, py = int(round(x)), int(round(y))
+                if 0 <= px < overlay.shape[1] and 0 <= py < overlay.shape[0]:
+                    cv2.circle(overlay, (px, py), 5, (0, 0, 255), -1, cv2.LINE_AA)
+                    cv2.putText(overlay, name, (px + 6, py - 6),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.34, (0, 0, 0), 2, cv2.LINE_AA)
+                    cv2.putText(overlay, name, (px + 6, py - 6),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.imwrite(str(args.output_dir / f"{view_name}-landmark-diagnostics.png"), overlay)
+        (args.output_dir / "normalized-landmarks.json").write_text(
+            json.dumps(landmark_report, indent=2) + "\\n", encoding="utf-8"
+        )
 
         geometry = build_two_panel_geometry(garment)
         _draw_panel(garment.front, geometry.front,
