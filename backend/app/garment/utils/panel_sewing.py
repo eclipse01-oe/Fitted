@@ -83,6 +83,10 @@ class SewnGarmentMesh:
             "seam_bridge_faces": self.seam_face_count,
             "seam_vertex_pairs": self.seam_vertex_pairs,
             "open_edges": list(self.open_edges),
+            "neckline_selection": {
+                "front": "inner_neckline_landmarks",
+                "back": "outer_neckline_landmarks",
+            },
             "connected_components": self.connected_component_count,
             "topology": {
                 "seam_boundary_edges_present": self.seam_boundary_edges_present,

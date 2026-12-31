@@ -50,6 +50,34 @@ def test_uniform_measurement_scale_warps_rgba_and_landmarks_without_xy_resize():
     assert result.evaluations > 0
 
 
+
+def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_motion():
+    image = np.zeros((100, 120, 4), dtype=np.uint8)
+    image[20:80, 20:100, 3] = 255
+    landmarks = {"left": (20.0, 50.0), "right": (99.0, 50.0)}
+    constraints = [
+        _constraint("width", landmarks["left"], landmarks["right"], 200.0),
+    ]
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks=landmarks,
+        constraints=constraints,
+        target_pixels_per_mm=1.0,
+        max_local_deformation_fraction=0.02,
+    )
+
+    global_scale = 200.0 / 79.0
+    centre = result.source_vertices.mean(axis=0)
+    baseline = (result.source_vertices - centre) * global_scale + centre
+    maximum_shift = float(np.max(np.abs(result.target_vertices - baseline)))
+    mesh_span = max(float(np.ptp(baseline[:, 0])), float(np.ptp(baseline[:, 1])), 1.0)
+
+    assert maximum_shift <= mesh_span * 0.0201
+    assert not all(item.within_tolerance for item in result.residuals)
+
+
+
 def test_solver_rejects_empty_constraints():
     image = np.zeros((40, 40, 4), dtype=np.uint8)
     image[5:35, 5:35, 3] = 255

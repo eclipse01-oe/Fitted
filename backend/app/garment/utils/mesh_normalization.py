@@ -222,6 +222,7 @@ def normalize_garment_mesh(
     edge_preservation_weight: float = 1.0,
     anchor_weight: float = 0.025,
     max_nfev: int = 120,
+    max_local_deformation_fraction: float = 0.04,
 ) -> MeshNormalizationResult:
     """Fit a smooth 2D garment mesh to all supplied measurement paths.
 
@@ -241,6 +242,10 @@ def normalize_garment_mesh(
         raise MeshNormalizationError("target_pixels_per_mm must be positive and finite.")
     if max_nfev < 1:
         raise MeshNormalizationError("max_nfev must be positive.")
+    if not isfinite(max_local_deformation_fraction) or not 0 < max_local_deformation_fraction <= 0.25:
+        raise MeshNormalizationError(
+            "max_local_deformation_fraction must be finite and in (0, 0.25]."
+        )
 
     source, triangles, edges, landmark_ids, constraint_ids = _build_mesh(
         image_rgba[:, :, 3], landmarks, constraints
@@ -270,6 +275,14 @@ def normalize_garment_mesh(
         raise MeshNormalizationError("Source triangulation contains zero-area faces.")
     baseline_areas = np.abs(source_areas) * global_scale * global_scale
     mesh_span = max(float(np.ptp(baseline[:, 0])), float(np.ptp(baseline[:, 1])), 1.0)
+    # Measurements may establish global scale, but local optimization must not
+    # freely drag distant vertices to satisfy contradictory dimensions. Keep
+    # every local correction inside a small, explicit envelope around the
+    # globally scaled source; unsatisfied constraints remain visible as
+    # residuals and cause the pipeline's measurement validation to fail.
+    max_local_shift = mesh_span * float(max_local_deformation_fraction)
+    lower_bounds = (baseline - max_local_shift).reshape(-1)
+    upper_bounds = (baseline + max_local_shift).reshape(-1)
 
     path_data = []
     for constraint, ids in constraint_ids:
@@ -360,6 +373,7 @@ def normalize_garment_mesh(
             jac_sparsity=sparsity.tocsr(),
             method="trf",
             loss="linear",
+            bounds=(lower_bounds, upper_bounds),
             max_nfev=int(max_nfev),
             x_scale="jac",
             ftol=1e-7,
