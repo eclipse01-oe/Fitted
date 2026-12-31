@@ -88,7 +88,10 @@ def main() -> None:
     def aim(obj, point):
         obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
 
-    bpy.ops.object.camera_add(location=center + Vector((extent * 1.5, -extent * 1.8, extent * 1.5)))
+    # Garment coordinates are image-space XY with garment depth on Z.
+    # A diagonal elevated camera foreshortens the shirt and hides its silhouette;
+    # inspect the shell head-on first, with the front panel facing +Z.
+    bpy.ops.object.camera_add(location=center + Vector((0.0, 0.0, extent * 2.5)))
     camera = bpy.context.object
     camera.name = "FITTED_preview_camera"
     aim(camera, center)
