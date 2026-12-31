@@ -85,18 +85,20 @@ def main() -> None:
     scene.view_settings.exposure = 1.0
     scene.view_settings.gamma = 1.0
 
-    def aim(obj, point):
-        obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", "Y").to_euler()
+    def aim(obj, point, up_axis="Y"):
+        obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", up_axis).to_euler()
 
-    # Garment coordinates are image-space XY with garment depth on Z.
-    # A diagonal elevated camera foreshortens the shirt and hides its silhouette;
-    # inspect the shell head-on first, with the front panel facing +Z.
-    bpy.ops.object.camera_add(location=center + Vector((0.0, 0.0, extent * 2.5)))
+    # The OBJ is authored in image-space XY (Y is vertical, Z is depth).
+    # Blender's default OBJ importer converts its Y-up coordinates to Blender
+    # Z-up, so the source Z/depth axis becomes Blender's Y axis. Looking along
+    # Blender Z therefore produces a top-down view of the torso cross-section.
+    # View from the converted front side instead, with Blender Z as camera up.
+    bpy.ops.object.camera_add(location=center + Vector((0.0, -extent * 2.5, 0.0)))
     camera = bpy.context.object
     camera.name = "FITTED_preview_camera"
-    aim(camera, center)
+    aim(camera, center, up_axis="Z")
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = extent * 2.35
+    camera.data.ortho_scale = extent * 1.1
     # OBJ coordinates are image-space pixels, not metres. Blender's default
     # camera far clip (1000 units) can exclude the whole garment.
     camera.data.clip_start = max(extent * 0.001, 0.001)
@@ -104,8 +106,8 @@ def main() -> None:
     scene.camera = camera
 
     for location, energy, size in [
-        (center + Vector((extent, -extent, extent * 1.8)), 4200, extent * 1.2),
-        (center + Vector((-extent, -extent * 0.3, extent)), 2600, extent),
+        (center + Vector((extent, -extent, extent)), 4200, extent * 1.2),
+        (center + Vector((-extent, -extent, -extent * 0.3)), 2600, extent),
         (center + Vector((0, extent, extent * 0.8)), 3200, extent),
     ]:
         bpy.ops.object.light_add(type="AREA", location=location)
