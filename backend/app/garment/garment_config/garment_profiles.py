@@ -378,6 +378,7 @@ SHORT_SLEEVE_SHIRT = _profile(
         "hem_l_corner",
         "hem_center",
         "body_length_hem",
+        "high_point_shoulder_center",
         "hem_r_corner",
         "side_seam_r_mid",
         "side_seam_r_upper",
