@@ -56,13 +56,15 @@ def test_high_point_shoulder_center_is_derived_from_outer_neckline_midpoint():
     landmarks = {
         "collar_l": (30.0, 18.0),
         "collar_r": (70.0, 20.0),
+        "shoulder_l": (20.0, 30.0),
+        "shoulder_r": (80.0, 30.0),
     }
 
     anchored = PreprocessGarmentImage._anchor_high_point_shoulder_center(
         landmarks, view="front"
     )
 
-    assert anchored["high_point_shoulder_center"] == (50.0, 19.0)
+    assert anchored["high_point_shoulder_center"] == (50.0, 24.5)
     assert "high_point_shoulder_center" not in landmarks
 
 
