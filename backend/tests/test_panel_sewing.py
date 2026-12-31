@@ -97,6 +97,7 @@ def test_3d_torso_uses_independent_shoulder_width_measurement():
         garment.front.landmarks,
         chest_circumference_px=1180.0,
         shoulder_width_px=shoulder_width_px,
+        sleeve_length_px=40.0,
     )
 
     front = mesh.vertices[:mesh.front_vertex_count]
@@ -109,6 +110,16 @@ def test_3d_torso_uses_independent_shoulder_width_measurement():
     expected_span = 2.0 * radius * np.sin((shoulder_width_px / 2.0) / radius)
 
     assert projected_span == pytest.approx(expected_span, abs=2.0)
+
+    cuff = np.asarray(garment.front.landmarks["cuff_l_center"], dtype=np.float64)
+    shoulder_index = left_index
+    cuff_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([cuff[0], -cuff[1]]), axis=1)))
+    source_dx = float(left[0] - cuff[0])
+    source_length = float(np.hypot(source_dx, left[1] - cuff[1]))
+    expected_sleeve_dx = 40.0 * source_dx / source_length
+    assert abs(float(shaped.vertices[shoulder_index, 0] - shaped.vertices[cuff_index, 0])) == pytest.approx(
+        expected_sleeve_dx, abs=2.0
+    )
 
 
 

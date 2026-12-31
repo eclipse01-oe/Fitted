@@ -27,6 +27,7 @@ def shape_garment_3d(
     *,
     chest_circumference_px: float,
     shoulder_width_px: float | None = None,
+    sleeve_length_px: float | None = None,
     sleeve_depth_ratio: float = 0.28,
     sleeve_blend_px: float = 55.0,
 ) -> SewnGarmentMesh:
@@ -48,6 +49,10 @@ def shape_garment_3d(
         not np.isfinite(shoulder_width_px) or shoulder_width_px <= 0
     ):
         raise PanelSewingError("Finished shoulder width must be positive and finite.")
+    if sleeve_length_px is not None and (
+        not np.isfinite(sleeve_length_px) or sleeve_length_px <= 0
+    ):
+        raise PanelSewingError("Finished sleeve length must be positive and finite.")
     if not 0 < sleeve_depth_ratio < 1 or sleeve_blend_px <= 0:
         raise PanelSewingError("Sleeve depth ratio and blend width must be positive and valid.")
 
@@ -110,8 +115,29 @@ def shape_garment_3d(
     )
     left_shoulder_x = center - shoulder_span / 2.0
     right_shoulder_x = center + shoulder_span / 2.0
-    left_cuff_x = left_shoulder_x - (shoulder_l - cuff_l)
-    right_cuff_x = right_shoulder_x + (cuff_r - shoulder_r)
+    left_cuff_y = (
+        float(landmarks["cuff_l_center"][1])
+        if "cuff_l_center" in landmarks
+        else float((landmarks["cuff_l"][1] + landmarks["cuff_l_inner"][1]) / 2.0)
+    )
+    right_cuff_y = (
+        float(landmarks["cuff_r_center"][1])
+        if "cuff_r_center" in landmarks
+        else float((landmarks["cuff_r"][1] + landmarks["cuff_r_inner"][1]) / 2.0)
+    )
+    left_shoulder_y = float(landmarks["shoulder_l"][1])
+    right_shoulder_y = float(landmarks["shoulder_r"][1])
+    left_sleeve_dx = shoulder_l - cuff_l
+    right_sleeve_dx = cuff_r - shoulder_r
+    if sleeve_length_px is not None:
+        left_source_length = float(np.hypot(left_sleeve_dx, left_shoulder_y - left_cuff_y))
+        right_source_length = float(np.hypot(right_sleeve_dx, right_cuff_y - right_shoulder_y))
+        if left_source_length <= 1e-6 or right_source_length <= 1e-6:
+            raise PanelSewingError("Sleeve shoulder-to-cuff chord is degenerate.")
+        left_sleeve_dx = float(sleeve_length_px) * left_sleeve_dx / left_source_length
+        right_sleeve_dx = float(sleeve_length_px) * right_sleeve_dx / right_source_length
+    left_cuff_x = left_shoulder_x - left_sleeve_dx
+    right_cuff_x = right_shoulder_x + right_sleeve_dx
     source_anchors = np.asarray(
         [cuff_l, shoulder_l, center, shoulder_r, cuff_r],
         dtype=np.float64,

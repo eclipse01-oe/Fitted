@@ -153,6 +153,17 @@ def main() -> int:
                 ),
                 None,
             ),
+            sleeve_length_px=next(
+                (
+                    float(item["value"])
+                    * (10.0 if item.get("unit") == "cm" else 1.0)
+                    * args.target_pixels_per_mm
+                    for item in finished
+                    if item.get("name") == "sleeve_length"
+                    and item.get("apply_to_geometry", False)
+                ),
+                None,
+            ),
         )
         mesh.write_obj(args.output_dir / "two-panel-sewn-garment.obj")
         mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")
