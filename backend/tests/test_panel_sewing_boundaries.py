@@ -20,6 +20,7 @@ def _view():
     cv2.fillPoly(image, [polygon], (120, 120, 120, 255))
     landmarks = {
         "collar_l": (48, 22), "collar_r": (92, 22),
+        "collar_center_outer": (70, 18),
         "collar_inner_edge_anchor_1": (56, 28),
         "collar_center_inner": (70, 32),
         "collar_inner_edge_anchor_2": (84, 28),
@@ -78,6 +79,23 @@ def test_traces_profile_defined_sewing_boundaries_for_two_panels():
     assert all(pair.status == "pass" for pair in result.sewing_pairs)
     assert result.front.open_edges == ("neckline", "left_cuff", "right_cuff", "hem")
     assert result.back.open_edges == ("neckline", "left_cuff", "right_cuff", "hem")
+
+
+
+def test_front_uses_inner_neckline_while_back_uses_outer_neckline():
+    from app.garment.utils.panel_sewing import _neckline_landmark_path
+
+    garment = _garment()
+    front = _neckline_landmark_path(garment.front, view_name="front")
+    back = _neckline_landmark_path(garment.back, view_name="back")
+
+    assert front.shape[1] == back.shape[1] == 2
+    assert front[0, 0] == pytest.approx(back[0, 0])
+    assert front[-1, 0] == pytest.approx(back[-1, 0])
+    assert front[len(front) // 2, 1] > back[len(back) // 2, 1]
+    assert len(front) >= 24
+    assert len(back) >= 24
+
 
 
 def test_missing_profile_landmark_fails_instead_of_inventing_boundary():

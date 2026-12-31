@@ -16,6 +16,7 @@ from typing import Sequence
 
 import cv2
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 from scipy.spatial import cKDTree
 import triangle as tr
 
@@ -280,6 +281,109 @@ def _extract_simple_silhouette(mask: np.ndarray, *, view_name: str) -> np.ndarra
         ) from raw_error
 
 
+
+def _neckline_landmark_path(view, *, view_name: str, mirror_x: bool = False) -> np.ndarray:
+    """Build the selected neckline boundary for this panel before triangulation.
+
+    The front panel follows the inner neckline anchors. The back panel follows
+    the outer neckline centre. These are alternative boundaries, not two lines
+    to be overlaid on a filled panel.
+    """
+    if view_name == "front":
+        names = (
+            "collar_l",
+            "collar_inner_edge_anchor_1",
+            "collar_center_inner",
+            "collar_inner_edge_anchor_2",
+            "collar_r",
+        )
+    elif view_name == "back":
+        names = ("collar_l", "collar_center_outer", "collar_r")
+    else:
+        raise PanelSewingError(f"Unsupported panel view for neckline selection: {view_name!r}.")
+
+    landmarks = getattr(view, "landmarks", {})
+    missing = [name for name in names if name not in landmarks]
+    if missing:
+        raise PanelSewingError(
+            f"{view_name} panel cannot select its neckline; missing landmarks: {', '.join(missing)}."
+        )
+    points = np.asarray([landmarks[name] for name in names], dtype=np.float64)
+    if points.shape != (len(names), 2) or not np.isfinite(points).all():
+        raise PanelSewingError(f"{view_name} neckline landmarks must be finite 2D points.")
+    if mirror_x:
+        points[:, 0] = float(view.image_rgba.shape[1] - 1) - points[:, 0]
+
+    order = np.argsort(points[:, 0])
+    points = points[order]
+    anchor_x = points[:, 0]
+    if np.any(np.diff(anchor_x) <= 1e-5):
+        raise PanelSewingError(
+            f"{view_name} neckline anchors are not ordered left-to-right after mirroring."
+        )
+    sample_count = max(24, int(np.ceil(float(anchor_x[-1] - anchor_x[0]) * 0.75)))
+    sample_x = np.linspace(anchor_x[0], anchor_x[-1], sample_count)
+    sample_y = PchipInterpolator(anchor_x, points[:, 1])(sample_x)
+    path = np.column_stack((sample_x, sample_y))
+    if not np.isfinite(path).all():
+        raise PanelSewingError(f"{view_name} neckline interpolation produced non-finite points.")
+    return path
+
+
+def _replace_neckline_boundary(
+    contour: np.ndarray,
+    view,
+    *,
+    view_name: str,
+    mirror_x: bool = False,
+) -> np.ndarray:
+    """Replace the external top-neck arc with the selected front/back neckline."""
+    ring = np.asarray(contour, dtype=np.float64)
+    path = _neckline_landmark_path(view, view_name=view_name, mirror_x=mirror_x)
+    start = int(np.argmin(np.linalg.norm(ring - path[0], axis=1)))
+    end = int(np.argmin(np.linalg.norm(ring - path[-1], axis=1)))
+    path[0] = ring[start]
+    path[-1] = ring[end]
+
+    count = len(ring)
+    forward = [start]
+    index = start
+    while index != end:
+        index = (index + 1) % count
+        forward.append(index)
+        if len(forward) > count:
+            raise PanelSewingError(f"{view_name} neckline contour traversal did not terminate.")
+    backward = [start]
+    index = start
+    while index != end:
+        index = (index - 1) % count
+        backward.append(index)
+        if len(backward) > count:
+            raise PanelSewingError(f"{view_name} neckline contour traversal did not terminate.")
+
+    forward_length = float(np.linalg.norm(np.diff(ring[np.asarray(forward)], axis=0), axis=1).sum())
+    backward_length = float(np.linalg.norm(np.diff(ring[np.asarray(backward)], axis=0), axis=1).sum())
+    if forward_length <= backward_length:
+        replacement = path
+        tail = []
+        index = (end + 1) % count
+        while index != start:
+            tail.append(ring[index])
+            index = (index + 1) % count
+    else:
+        replacement = path[::-1]
+        tail = []
+        index = (start + 1) % count
+        while index != end:
+            tail.append(ring[index])
+            index = (index + 1) % count
+
+    updated = np.vstack((replacement, np.asarray(tail, dtype=np.float64).reshape(-1, 2)))
+    _validate_simple_outline(updated)
+    return updated
+
+
+
 def _isotonic_positions(values: np.ndarray, end_position: float) -> np.ndarray:
     """Fit nondecreasing contour progress while keeping both seam endpoints fixed."""
     values = np.asarray(values, dtype=np.float64)
@@ -368,7 +472,7 @@ def _project_seam_path_monotonically(
         direction,
     )
 
-def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False):
+def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False, view_name: str = "front"):
     """Triangulate a polygon while preserving every sampled sewing edge.
 
     Seam samples are projected onto the extracted silhouette and inserted into
@@ -382,10 +486,13 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     if mirror_x:
         mask = cv2.flip(mask, 1)
     contour = _extract_simple_silhouette(
-        mask, view_name=getattr(view, "view", "panel")
+        mask, view_name=getattr(view, "view", view_name)
     )
     if len(contour) < 3:
-        raise PanelSewingError(f"{view.view} panel silhouette has fewer than three boundary points.")
+        raise PanelSewingError(f"{view_name} panel silhouette has fewer than three boundary points.")
+    contour = _replace_neckline_boundary(
+        contour, view, view_name=view_name, mirror_x=mirror_x
+    )
 
     sampled_paths = {}
     for name, path in seam_paths.items():
@@ -598,10 +705,10 @@ def sew_two_panels(
     front_paths = {pair.name: pair.front.points for pair in geometry.sewing_pairs}
     back_paths = {pair.name: pair.back.points for pair in geometry.sewing_pairs}
     front_vertices, front_faces, front_seams = _panel_surface(
-        front_view, front_paths, panel_separation_px / 2.0, grid_step, seam_samples
+        front_view, front_paths, panel_separation_px / 2.0, grid_step, seam_samples, view_name="front"
     )
     back_vertices, back_faces_local, back_seams = _panel_surface(
-        back_view, back_paths, -panel_separation_px / 2.0, grid_step, seam_samples, mirror_x=True
+        back_view, back_paths, -panel_separation_px / 2.0, grid_step, seam_samples, mirror_x=True, view_name="back"
     )
     offset = len(front_vertices)
     back_faces = back_faces_local + offset
