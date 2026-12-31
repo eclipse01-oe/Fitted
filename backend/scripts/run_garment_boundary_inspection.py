@@ -17,6 +17,7 @@ from PIL import Image
 
 from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
+from app.garment.utils.garment_region_segmentation import build_garment_region_map
 from app.garment.utils.preprocess_garment_image import preprocess_garment_image
 
 
@@ -181,6 +182,44 @@ def _draw_panel_overlay(path: Path, view, panel, pairs) -> None:
         raise OSError(f"Could not write boundary overlay: {path}")
 
 
+
+def _draw_region_overlay(path: Path, view) -> None:
+    """Show semantic fit zones over the normalized garment without altering it."""
+    region_map = build_garment_region_map(view.image_rgba, view.landmarks)
+    rgba = np.asarray(view.image_rgba, dtype=np.uint8)
+    alpha = rgba[:, :, 3:4].astype(np.float32) / 255.0
+    base = np.full(rgba.shape[:2] + (3,), 246, dtype=np.float32)
+    base = rgba[:, :, :3].astype(np.float32) * alpha + base * (1.0 - alpha)
+    colors = {
+        1: (235, 145, 95),   # chest
+        2: (80, 125, 220),   # left sleeve
+        3: (100, 190, 105),  # right sleeve
+        4: (205, 155, 205),  # shoulder bridge
+        5: (225, 205, 135),  # lower torso
+    }
+    overlay = base.copy()
+    for region, color in colors.items():
+        mask = region_map.labels == region
+        if np.any(mask):
+            overlay[mask] = 0.48 * overlay[mask] + 0.52 * np.asarray(color, dtype=np.float32)
+    canvas = cv2.cvtColor(np.clip(overlay, 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+    names = {
+        1: "CHEST", 2: "LEFT SLEEVE", 3: "RIGHT SLEEVE",
+        4: "SHOULDER BRIDGE", 5: "WAIST / LOWER TORSO",
+    }
+    for region, label in names.items():
+        ys, xs = np.where(region_map.labels == region)
+        if len(xs):
+            point = (int(np.median(xs)), int(np.median(ys)))
+            cv2.putText(canvas, label, point, cv2.FONT_HERSHEY_SIMPLEX,
+                        0.38, (20, 20, 20), 2, cv2.LINE_AA)
+            cv2.putText(canvas, label, point, cv2.FONT_HERSHEY_SIMPLEX,
+                        0.38, (250, 250, 250), 1, cv2.LINE_AA)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not cv2.imwrite(str(path), canvas):
+        raise OSError(f"Could not write region overlay: {path}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -223,6 +262,10 @@ def main() -> None:
             view,
             detection,
         )
+        _draw_region_overlay(
+            output_dir / f"{view_name}-region-segmentation.png",
+            view,
+        )
 
     diagnostic_report = {
         "phase": "preprocessed_landmarks_captured",
@@ -260,6 +303,8 @@ def main() -> None:
             "normalized-back.png",
             "front-landmark-diagnostics.png",
             "back-landmark-diagnostics.png",
+            "front-region-segmentation.png",
+            "back-region-segmentation.png",
         ],
     }
     report_path = output_dir / "sewing-boundary-report.json"
