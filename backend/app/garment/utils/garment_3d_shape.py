@@ -29,6 +29,7 @@ def shape_garment_3d(
     shoulder_width_px: float | None = None,
     sleeve_length_px: float | None = None,
     sleeve_depth_ratio: float = 0.28,
+    torso_depth_ratio: float = 0.18,
     sleeve_blend_px: float = 55.0,
 ) -> SewnGarmentMesh:
     """Curve sewn panels into a measured torso and sleeve shell."""
@@ -53,8 +54,8 @@ def shape_garment_3d(
         not np.isfinite(sleeve_length_px) or sleeve_length_px <= 0
     ):
         raise PanelSewingError("Finished sleeve length must be positive and finite.")
-    if not 0 < sleeve_depth_ratio < 1 or sleeve_blend_px <= 0:
-        raise PanelSewingError("Sleeve depth ratio and blend width must be positive and valid.")
+    if not 0 < sleeve_depth_ratio < 1 or not 0 < torso_depth_ratio < 0.5 or sleeve_blend_px <= 0:
+        raise PanelSewingError("Torso/sleeve depth ratios and blend width must be positive and valid.")
 
     # Armpits are internal torso/sleeve construction junctions, not cuff
     # landmarks and not necessarily between the shoulder x coordinates. They
@@ -85,7 +86,6 @@ def shape_garment_3d(
     left, right = float(landmarks["armpit_l"][0]), float(landmarks["armpit_r"][0])
     if right <= left:
         raise PanelSewingError("Torso armpit landmarks are not ordered left-to-right.")
-    radius = chest_circumference_px / (2.0 * np.pi)
     center = (left + right) / 2.0
     original = np.asarray(mesh.vertices, dtype=np.float64)
     shaped = original.copy()
@@ -166,18 +166,37 @@ def shape_garment_3d(
         * (target_anchors[-1] - target_anchors[-2])
         / (source_anchors[-1] - source_anchors[-2])
     )
-    # Use the shoulder-calibrated pattern coordinate to determine the torso
-    # arc angle. Using raw image x here would bypass the shoulder measurement.
-    theta = np.clip((mapped_x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
-    torso_region = (x >= shoulder_l) & (x <= shoulder_r)
-
-    # A cylindrical surface must be parameterized in both horizontal and
-    # depth coordinates from the same angle. Keeping mapped_x here while only
-    # changing Z creates a cosine-shaped fold over a linear X axis (not a
-    # cylinder), which makes the torso look pinched/rumpled in 3D.
-    torso_x = center + radius * np.sin(theta)
-    shaped[:, 0] = np.where(torso_region, torso_x, mapped_x)
-    shaped[:, 2] = np.where(torso_region, side * radius * np.cos(theta), 0.0)
+    # Keep the measured/image-derived X silhouette. Do not force a circular
+    # cross-section from chest circumference: one circumference does not
+    # determine torso depth. Instead, derive each row's local half-width from
+    # the garment mask and apply a profile-controlled, elliptical depth prior.
+    # This preserves the actual taper from chest to hem while keeping the
+    # front/back panels continuous at their shared side boundaries.
+    binary = mask > 0
+    row_left = np.full(height, np.nan, dtype=np.float64)
+    row_right = np.full(height, np.nan, dtype=np.float64)
+    for row_index in np.flatnonzero(binary.any(axis=1)):
+        columns = np.flatnonzero(binary[row_index])
+        row_left[row_index] = float(columns[0])
+        row_right[row_index] = float(columns[-1])
+    valid_rows = np.flatnonzero(np.isfinite(row_left) & np.isfinite(row_right))
+    if len(valid_rows) < 2:
+        raise PanelSewingError("Could not derive torso depth from garment silhouette rows.")
+    row_left = np.interp(np.arange(height), valid_rows, row_left[valid_rows])
+    row_right = np.interp(np.arange(height), valid_rows, row_right[valid_rows])
+    row_index = np.clip(np.rint(y).astype(np.int64), 0, height - 1)
+    local_left = row_left[row_index]
+    local_width = np.maximum(row_right[row_index] - local_left, 1.0)
+    across = np.clip(2.0 * (x - local_left) / local_width - 1.0, -1.0, 1.0)
+    local_depth = local_width * 0.5 * float(torso_depth_ratio) * np.sqrt(
+        np.maximum(0.0, 1.0 - across * across)
+    )
+    torso_region = (
+        (x >= left) & (x <= right)
+        & (y >= min(left_shoulder_y, right_shoulder_y))
+    )
+    shaped[:, 0] = mapped_x
+    shaped[:, 2] = np.where(torso_region, side * local_depth, 0.0)
 
     # Sleeve cross-sections come from the real normalized silhouette. The
     # front/back panel surfaces meet at the two silhouette edges and bulge
@@ -197,7 +216,8 @@ def shape_garment_3d(
     column = np.clip(np.rint(x).astype(np.int64), 0, width - 1)
     span = np.maximum(bottom[column] - top[column], 1e-6)
     v = np.clip(2.0 * (y - top[column]) / span - 1.0, -1.0, 1.0)
-    sleeve_z = radius * sleeve_depth_ratio * np.sqrt(np.maximum(0.0, 1.0 - v * v))
+    sleeve_depth_base = float(chest_circumference_px) * 0.08
+    sleeve_z = sleeve_depth_base * sleeve_depth_ratio * np.sqrt(np.maximum(0.0, 1.0 - v * v))
     sleeve_region = (x < left) | (x > right)
     distance = np.where(x < left, left - x, np.where(x > right, x - right, 0.0))
     sleeve_z *= _smoothstep(distance / sleeve_blend_px)
