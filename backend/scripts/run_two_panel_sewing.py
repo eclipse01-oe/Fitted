@@ -9,7 +9,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
 
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
@@ -19,10 +18,7 @@ from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetec
 from app.garment.utils.panel_sewing import sew_two_panels
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
-
-
-def _save_rgba(path: Path, rgba: np.ndarray) -> None:
-    Image.fromarray(rgba.astype(np.uint8), mode="RGBA").save(path)
+from scripts.image_output import save_array_png
 
 
 def _draw_panel(view, geometry, path: Path, title: str) -> None:
@@ -84,8 +80,8 @@ def main() -> int:
             cloth_category="upper",
         )
         garment = preprocessor.process(args.input)
-        _save_rgba(args.output_dir / "front-normalized.png", garment.front.image_rgba)
-        _save_rgba(args.output_dir / "back-normalized.png", garment.back.image_rgba)
+        save_array_png(garment.front.image_rgba, args.output_dir / "front-normalized.png", color_order="RGBA")
+        save_array_png(garment.back.image_rgba, args.output_dir / "back-normalized.png", color_order="RGBA")
 
         geometry = build_two_panel_geometry(garment)
         _draw_panel(garment.front, geometry.front,
