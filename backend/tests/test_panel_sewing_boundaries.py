@@ -65,7 +65,7 @@ def test_short_sleeve_profile_defines_two_continuous_panels_and_seams():
 def test_traces_profile_defined_sewing_boundaries_for_two_panels():
     result = build_two_panel_geometry(_garment())
 
-    assert result.status == "pass"
+    assert result.status == "pass", [(pair.name, pair.relative_length_difference, pair.normalized_shape_difference) for pair in result.sewing_pairs]
     assert len(result.front.boundaries) == 4
     assert len(result.back.boundaries) == 4
     assert len(result.sewing_pairs) == 4
