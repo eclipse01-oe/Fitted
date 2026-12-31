@@ -183,7 +183,14 @@ class PreprocessGarmentImage:
             raise GarmentInputError(f"Cannot normalize garment measurements: {exc}") from exc
 
         front_constraints = tuple(c for c in build_report.constraints if c.view == "front")
+        normalization_warnings = list(build_report.warnings + build_report.ignored)
         front_result = self._solve_view(front_rgba, front_points, front_constraints)
+        if front_result.topology_clamped:
+            normalization_warnings.append(
+                "front: measurement deformation was reduced to "
+                f"{front_result.deformation_blend:.1%} of the optimizer proposal "
+                "to preserve triangle topology; inspect the residuals before approval."
+            )
         front = NormalizedGarmentView(
             view="front",
             image_rgba=front_result.image_rgba,
@@ -202,6 +209,12 @@ class PreprocessGarmentImage:
                 back_result = self._solve_view(back_rgba, back_points, back_constraints)
                 back_image, back_landmarks = back_result.image_rgba, back_result.landmarks
                 residuals["back"] = back_result.residuals
+                if back_result.topology_clamped:
+                    normalization_warnings.append(
+                        "back: measurement deformation was reduced to "
+                        f"{back_result.deformation_blend:.1%} of the optimizer proposal "
+                        "to preserve triangle topology; inspect the residuals before approval."
+                    )
             else:
                 # A real back image can still be retained if its optional
                 # landmarks are incomplete; it is never fabricated or mirrored.
@@ -253,7 +266,7 @@ class PreprocessGarmentImage:
             synthetic_back=back.synthetic,
             target_pixels_per_mm=self.target_pixels_per_mm,
             normalization_residuals=residuals,
-            normalization_warnings=build_report.warnings + build_report.ignored,
+            normalization_warnings=tuple(normalization_warnings),
         )
 
     @staticmethod
