@@ -54,12 +54,16 @@ def test_maps_all_fitted_semantic_names_from_one_based_garmentiq_ids():
 
 def test_short_sleeve_inner_cuff_ids_are_not_treated_as_semantic_anchors():
     profile = get_garment_profile("short_sleeve_shirt")
-    by_id = {item.landmark_id: item for item in profile.landmark_mappings if item.view == "front"}
+    mapped_ids = {
+        item.landmark_id
+        for item in profile.landmark_mappings
+        if item.view == "front"
+    }
 
-    assert by_id[10].fitted_name is None
-    assert by_id[22].fitted_name is None
-    assert by_id[10].status == "unmapped"
-    assert by_id[22].status == "unmapped"
+    # Interior HRNet predictions 10/22 are intentionally excluded from
+    # semantic mappings; preprocessing derives these endpoints geometrically.
+    assert 10 not in mapped_ids
+    assert 22 not in mapped_ids
 
 
 def test_preserves_raw_hrnet_scores_above_one_without_probability_filtering():
