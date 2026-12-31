@@ -229,19 +229,6 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
         for constraint, ids in constraint_ids
     ]
 
-    # Cuff centres are derived geometry, not independent landmarks. Keep each
-    # optimized centre tied to the midpoint of its two cuff-opening endpoints.
-    cuff_midpoint_triplets = []
-    for side in ("l", "r"):
-        centre_id = landmark_ids.get(f"cuff_{side}_center")
-        outer_id = landmark_ids.get(f"cuff_{side}")
-        inner_id = landmark_ids.get(f"cuff_{side}_inner")
-        if centre_id is not None and outer_id is not None and inner_id is not None:
-            if len({int(centre_id), int(outer_id), int(inner_id)}) == 3:
-                cuff_midpoint_triplets.append(
-                    (int(centre_id), int(outer_id), int(inner_id))
-                )
-
     edges = set()
     for tri in triangles:
         edges.update(
@@ -346,6 +333,19 @@ def normalize_garment_mesh(
     source, triangles, edges, landmark_ids, constraint_ids, external_landmarks = _build_mesh(
         image_rgba[:, :, 3], landmarks, constraints
     )
+
+    # Cuff centres are derived geometry, not independent landmarks. Keep each
+    # optimized centre tied to the midpoint of its two cuff-opening endpoints.
+    cuff_midpoint_triplets = []
+    for side in ("l", "r"):
+        centre_id = landmark_ids.get(f"cuff_{side}_center")
+        outer_id = landmark_ids.get(f"cuff_{side}")
+        inner_id = landmark_ids.get(f"cuff_{side}_inner")
+        if centre_id is not None and outer_id is not None and inner_id is not None:
+            if len({int(centre_id), int(outer_id), int(inner_id)}) == 3:
+                cuff_midpoint_triplets.append(
+                    (int(centre_id), int(outer_id), int(inner_id))
+                )
     if len(triangles) == 0 or len(edges) == 0:
         raise MeshNormalizationError("The garment mesh has no usable triangles or edges.")
 
