@@ -106,10 +106,9 @@ def test_3d_torso_uses_independent_shoulder_width_measurement():
     left_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([left[0], -left[1]]), axis=1)))
     right_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([right[0], -right[1]]), axis=1)))
     projected_span = abs(float(shaped.vertices[right_index, 0] - shaped.vertices[left_index, 0]))
-    radius = 1180.0 / (2.0 * np.pi)
-    expected_span = 2.0 * radius * np.sin((shoulder_width_px / 2.0) / radius)
-
-    assert projected_span == pytest.approx(expected_span, abs=2.0)
+    # The silhouette-driven shell keeps the measured shoulder chord;
+    # chest circumference no longer compresses it through a circular map.
+    assert projected_span == pytest.approx(shoulder_width_px, abs=2.0)
 
     cuff = np.mean(
         np.asarray([
