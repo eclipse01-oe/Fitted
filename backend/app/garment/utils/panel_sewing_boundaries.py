@@ -167,7 +167,14 @@ def _open_edge_names(profile, view_name: str) -> tuple[str, ...]:
     )
 
 
-def _trace_edge(view_data, view_name: str, edge, contour: np.ndarray, max_projection_px: float) -> TracedBoundary:
+def _trace_edge(
+    view_data,
+    view_name: str,
+    edge,
+    contour: np.ndarray,
+    max_projection_px: float,
+    internal_landmarks: frozenset[str] = frozenset(),
+) -> TracedBoundary:
     landmarks = view_data.landmarks
     missing = [name for name in edge.landmark_path if name not in landmarks]
     if missing:
@@ -177,6 +184,12 @@ def _trace_edge(view_data, view_name: str, edge, contour: np.ndarray, max_projec
     projected = []
     distances = {}
     for name in edge.landmark_path:
+        # Construction junctions and internal seam guides may sit well inside
+        # the filled garment mask. They remain required profile landmarks, but
+        # must not be projected onto the external silhouette. The surrounding
+        # true contour anchors define the corresponding outer-boundary arc.
+        if name in internal_landmarks:
+            continue
         point = np.asarray(landmarks[name], dtype=np.float64)
         if point.shape != (2,) or not np.all(np.isfinite(point)):
             raise PanelBoundaryError(f"{view_name}.{name} is not a finite 2D point.")
@@ -256,8 +269,15 @@ def _trace_view(view_data, view_name: str, panel_definition, profile, max_projec
     else:
         trace_view = copy(view_data)
         trace_view.landmarks = landmarks
+    internal_landmarks = frozenset((
+        *profile.internal_landmarks,
+        *profile.construction_junction_landmarks,
+    ))
     boundaries = tuple(
-        _trace_edge(trace_view, view_name, edge, contour, max_projection_px)
+        _trace_edge(
+            trace_view, view_name, edge, contour, max_projection_px,
+            internal_landmarks,
+        )
         for edge in edges
     )
     return PanelGeometry(
