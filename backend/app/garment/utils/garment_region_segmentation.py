@@ -14,10 +14,12 @@ import numpy as np
 
 
 REGION_BACKGROUND = 0
-REGION_TORSO = 1
+REGION_CHEST = 1
+REGION_TORSO = REGION_CHEST  # Backwards-compatible name for the upper torso.
 REGION_LEFT_SLEEVE = 2
 REGION_RIGHT_SLEEVE = 3
 REGION_UPPER_CHEST = 4
+REGION_LOWER_TORSO = 5
 
 
 @dataclass(frozen=True)
@@ -88,23 +90,34 @@ def build_garment_region_map(
         cv2.fillPoly(result, [polygon], 1)
         return (result > 0) & alpha
 
-    torso = polygon_mask(required["torso"])
+    # Split the body at the two side-seam midpoints. Chest and lower torso
+    # remain one connected garment domain, but receive different fit envelopes:
+    # chest can satisfy the measured underarm width; the waist-to-hem area
+    # otherwise stays close to the observed silhouette.
+    chest = polygon_mask((
+        "armpit_l", "armpit_r", "side_seam_r_mid", "side_seam_l_mid",
+    ))
+    lower_torso = polygon_mask((
+        "side_seam_l_mid", "side_seam_r_mid", "hem_r_corner",
+        "hem_center", "hem_l_corner",
+    ))
     left_sleeve = polygon_mask(required["left_sleeve"])
     right_sleeve = polygon_mask(required["right_sleeve"])
     upper_chest = polygon_mask(required["upper_chest"])
 
-    # Priority resolves overlaps without creating separate geometry:
-    # torso owns the underarm-to-hem body, sleeves own their extensions,
-    # and upper chest fills the shoulder bridge not already assigned.
-    labels[torso] = REGION_TORSO
+    # The sleeve polygons own the actual sleeve extensions. The chest and
+    # lower-torso polygons own the body below the armhole junctions; upper
+    # chest fills the shoulder bridge only where no other region owns pixels.
+    labels[chest] = REGION_CHEST
+    labels[lower_torso & (labels == REGION_BACKGROUND)] = REGION_LOWER_TORSO
     labels[left_sleeve & (labels == REGION_BACKGROUND)] = REGION_LEFT_SLEEVE
     labels[right_sleeve & (labels == REGION_BACKGROUND)] = REGION_RIGHT_SLEEVE
     labels[upper_chest & (labels == REGION_BACKGROUND)] = REGION_UPPER_CHEST
 
     assigned = (labels > REGION_BACKGROUND) & alpha
     coverage = float(np.count_nonzero(assigned) / max(np.count_nonzero(alpha), 1))
-    if not np.any(torso) or not np.any(left_sleeve) or not np.any(right_sleeve):
-        raise ValueError("Region segmentation failed to identify torso and both sleeves.")
+    if not np.any(chest) or not np.any(lower_torso) or not np.any(left_sleeve) or not np.any(right_sleeve):
+        raise ValueError("Region segmentation failed to identify chest, lower torso and both sleeves.")
     return GarmentRegionMap(labels=labels, coverage=coverage)
 
 
@@ -113,6 +126,8 @@ __all__ = [
     "build_garment_region_map",
     "REGION_BACKGROUND",
     "REGION_TORSO",
+    "REGION_CHEST",
+    "REGION_LOWER_TORSO",
     "REGION_LEFT_SLEEVE",
     "REGION_RIGHT_SLEEVE",
     "REGION_UPPER_CHEST",
