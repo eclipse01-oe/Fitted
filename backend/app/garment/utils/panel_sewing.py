@@ -390,22 +390,65 @@ def sew_two_panels(
         )
         if reverse_cost < direct_cost:
             back_ids = back_ids[::-1]
+
         seam_pair_counts[pair.name] = int(min(len(front_ids), len(back_ids)))
-        count = min(len(front_ids), len(back_ids))
+        front_edges = [
+            tuple(sorted((int(front_ids[index]), int(front_ids[index + 1]))))
+            for index in range(len(front_ids) - 1)
+        ]
+        back_edges = [
+            tuple(sorted((int(back_ids[index] + offset), int(back_ids[index + 1] + offset))))
+            for index in range(len(back_ids) - 1)
+        ]
+        seam_boundary_edges_total += len(front_edges) + len(back_edges)
         missing_segments = []
-        for index in range(count - 1):
-            f0, f1 = int(front_ids[index]), int(front_ids[index + 1])
-            b0, b1 = int(back_ids[index] + offset), int(back_ids[index + 1] + offset)
-            seam_boundary_edges_total += 2
-            front_edge_present = tuple(sorted((f0, f1))) in panel_edge_set
-            back_edge_present = tuple(sorted((b0, b1))) in panel_edge_set
-            seam_boundary_edges_present += int(front_edge_present) + int(back_edge_present)
-            if not front_edge_present or not back_edge_present:
+        for index, edge in enumerate(front_edges):
+            if edge in panel_edge_set:
+                seam_boundary_edges_present += 1
+            else:
                 missing_segments.append(index)
-            faces.append([f0, b0, f1])
-            faces.append([f1, b0, b1])
-            seam_face_count += 2
+        for index, edge in enumerate(back_edges):
+            if edge in panel_edge_set:
+                seam_boundary_edges_present += 1
+            else:
+                missing_segments.append(len(front_edges) + index)
         seam_boundary_edge_missing[pair.name] = tuple(missing_segments)
+
+        # Zipper triangulation supports different vertex counts on the two
+        # real boundary chains. Every front and back boundary edge is consumed
+        # exactly once by a seam face; no resampled chord can skip panel edges.
+        front_lengths = np.concatenate((
+            [0.0],
+            np.cumsum(np.linalg.norm(np.diff(front_points, axis=0), axis=1)),
+        ))
+        back_points = back_vertices[back_ids, :2]
+        back_lengths = np.concatenate((
+            [0.0],
+            np.cumsum(np.linalg.norm(np.diff(back_points, axis=0), axis=1)),
+        ))
+        front_total = max(float(front_lengths[-1]), 1e-8)
+        back_total = max(float(back_lengths[-1]), 1e-8)
+        fi = bi = 0
+        while fi < len(front_ids) - 1 or bi < len(back_ids) - 1:
+            next_front = (
+                front_lengths[fi + 1] / front_total
+                if fi < len(front_ids) - 1 else float("inf")
+            )
+            next_back = (
+                back_lengths[bi + 1] / back_total
+                if bi < len(back_ids) - 1 else float("inf")
+            )
+            f0 = int(front_ids[fi])
+            b0 = int(back_ids[bi] + offset)
+            if next_front <= next_back:
+                f1 = int(front_ids[fi + 1])
+                faces.append([f0, b0, f1])
+                fi += 1
+            else:
+                b1 = int(back_ids[bi + 1] + offset)
+                faces.append([f0, b0, b1])
+                bi += 1
+            seam_face_count += 1
 
     vertices = np.vstack((front_vertices, back_vertices))
     face_array = np.asarray(faces, dtype=np.int64)
