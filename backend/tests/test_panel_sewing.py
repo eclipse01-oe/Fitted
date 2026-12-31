@@ -46,7 +46,7 @@ def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
     assert mesh.vertices.shape[1] == 3
     assert mesh.faces.shape[1] == 3
     assert np.isfinite(mesh.vertices).all()
-    assert mesh.seam_boundary_edges_present == mesh.seam_boundary_edges_total
+    assert mesh.seam_boundary_edges_present == mesh.seam_boundary_edges_total, mesh.seam_boundary_edge_missing
     assert mesh.boundary_loop_count == 4
     assert mesh.boundary_branch_vertex_count == 0
     assert mesh.nonmanifold_edge_count == 0
