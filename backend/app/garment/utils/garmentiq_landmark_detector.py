@@ -75,7 +75,6 @@ class GarmentIQLandmarkDetector:
             item for item in profile.landmark_mappings
             if item.view == view
             and item.fitted_name is not None
-            and item.garmentiq_name is not None
         )
         if not mappings:
             raise ValueError(
@@ -134,6 +133,7 @@ class GarmentIQLandmarkDetector:
                 f"{self.model_path}. Set FITTED_HRNET_MODEL to its actual path."
             )
         try:
+            import torch
             import garmentiq as giq
             from garmentiq.garment_classes import garment_classes
             from garmentiq.landmark.detection.model_definition import PoseHighResolutionNet
@@ -142,11 +142,21 @@ class GarmentIQLandmarkDetector:
                 "HRNet inference requires garmentiq==0.0.4.11 and its dependencies."
             ) from exc
 
-        self._model = giq.landmark.detection.load_model(
-            model_path=str(self.model_path),
-            model_class=PoseHighResolutionNet(),
-            device=self.device,
+        # GarmentIQ's helper calls torch.load() without weights_only=False.
+        # This trusted HRNet checkpoint uses PyTorch's legacy serialization
+        # format, which PyTorch 2.6+ rejects under the new default. Load it
+        # explicitly as a trusted state_dict, then initialise the same model
+        # class GarmentIQ uses for inference.
+        state_dict = torch.load(
+            str(self.model_path),
+            map_location=self.device,
+            weights_only=False,
         )
+        model = PoseHighResolutionNet()
+        model.load_state_dict(state_dict)
+        model.to(self.device)
+        model.eval()
+        self._model = model
         self._class_dict = garment_classes
         self._detect = giq.landmark.detect
 
