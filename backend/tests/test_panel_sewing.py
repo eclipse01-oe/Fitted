@@ -111,7 +111,13 @@ def test_3d_torso_uses_independent_shoulder_width_measurement():
 
     assert projected_span == pytest.approx(expected_span, abs=2.0)
 
-    cuff = np.asarray(garment.front.landmarks["cuff_l_center"], dtype=np.float64)
+    cuff = np.mean(
+        np.asarray([
+            garment.front.landmarks["cuff_l"],
+            garment.front.landmarks["cuff_l_inner"],
+        ], dtype=np.float64),
+        axis=0,
+    )
     shoulder_index = left_index
     cuff_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([cuff[0], -cuff[1]]), axis=1)))
     source_dx = float(left[0] - cuff[0])
