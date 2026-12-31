@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from app.garment.utils.mesh_normalization import (
+    _build_edge_regularization_weights,
     _preserve_triangle_areas,
     _triangle_areas,
     normalize_garment_mesh,
@@ -20,6 +21,36 @@ def _constraint(name, start, end, target):
         weight=1.0,
         tolerance_mm=0.5,
     )
+
+
+def test_chest_upper_chest_bridge_smooths_displacement_without_relaxing_anchor():
+    edges = np.asarray([
+        [0, 1],  # chest <-> upper chest
+        [1, 2],  # upper chest <-> chest
+        [2, 3],  # chest <-> lower torso
+        [3, 4],  # lower torso <-> left sleeve (not a priority bridge)
+        [4, 5],  # left sleeve <-> upper chest / armhole bridge
+    ], dtype=np.int32)
+    vertex_regions = np.asarray([1, 4, 1, 5, 2, 4], dtype=np.int16)
+
+    edge_preservation, displacement_smoothing = _build_edge_regularization_weights(
+        edges,
+        vertex_regions,
+        base_edge_weight=1.0,
+    )
+
+    # The chest/upper-chest bridge is deliberately more flexible in edge
+    # length, but more strongly coupled in displacement to avoid a sharp step.
+    assert edge_preservation[0] < 1.0
+    assert edge_preservation[1] < 1.0
+    assert displacement_smoothing[0] > 2.5
+    assert displacement_smoothing[1] > 2.5
+    assert displacement_smoothing[0] == 6.0
+
+    # The waist and sleeve are not given the same freedom as the chest bridge.
+    assert displacement_smoothing[2] == 3.5
+    assert displacement_smoothing[3] == 2.5
+    assert displacement_smoothing[4] == 3.5
 
 
 def test_invalid_mesh_deformation_is_backed_off_before_triangle_flip():
