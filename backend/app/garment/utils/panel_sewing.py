@@ -113,6 +113,110 @@ def _inside(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
     return mask[y, x] > 0
 
 
+
+def _merge_duplicate_points(
+    points: np.ndarray,
+    segments: np.ndarray,
+    *,
+    tolerance: float = 1e-5,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Merge coincident PSLG vertices and remap/deduplicate segment indices."""
+    values = np.asarray(points, dtype=np.float64)
+    edges = np.asarray(segments, dtype=np.int64).reshape(-1, 2)
+    if values.ndim != 2 or values.shape[1] != 2:
+        raise PanelSewingError("Triangulation points must be an Nx2 array.")
+    if not np.isfinite(values).all() or tolerance <= 0:
+        raise PanelSewingError("Triangulation points and merge tolerance must be finite.")
+
+    cell_size = float(tolerance)
+    buckets: dict[tuple[int, int], list[int]] = {}
+    unique: list[np.ndarray] = []
+    remap = np.empty(len(values), dtype=np.int64)
+    for old_index, point in enumerate(values):
+        cell = tuple(np.floor(point / cell_size).astype(np.int64))
+        match = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for candidate in buckets.get((cell[0] + dx, cell[1] + dy), ()):
+                    if np.linalg.norm(unique[candidate] - point) <= tolerance:
+                        match = candidate
+                        break
+                if match is not None:
+                    break
+            if match is not None:
+                break
+        if match is None:
+            match = len(unique)
+            unique.append(point.copy())
+            buckets.setdefault(cell, []).append(match)
+        remap[old_index] = match
+
+    remapped_segments = []
+    seen = set()
+    for a, b in edges:
+        first, second = int(remap[int(a)]), int(remap[int(b)])
+        if first == second:
+            continue
+        edge = tuple(sorted((first, second)))
+        if edge not in seen:
+            seen.add(edge)
+            remapped_segments.append((first, second))
+    return np.asarray(unique, dtype=np.float64).reshape(-1, 2), np.asarray(
+        remapped_segments, dtype=np.int32
+    ).reshape(-1, 2)
+
+
+def _validate_simple_outline(ring: np.ndarray, *, tolerance: float = 1e-8) -> None:
+    """Reject degenerate, self-touching, or crossing polygon outlines."""
+    points = np.asarray(ring, dtype=np.float64)
+    if points.ndim != 2 or points.shape[1] != 2 or len(points) < 3:
+        raise PanelSewingError("Panel outline must contain at least three 2D vertices.")
+    if not np.isfinite(points).all():
+        raise PanelSewingError("Panel outline contains non-finite coordinates.")
+    if abs(float(cv2.contourArea(points.astype(np.float32)))) <= tolerance:
+        raise PanelSewingError("Panel outline has zero area.")
+
+    def orient(a, b, c):
+        return float(np.cross(b - a, c - a))
+
+    def on_segment(a, b, p):
+        return (
+            min(a[0], b[0]) - tolerance <= p[0] <= max(a[0], b[0]) + tolerance
+            and min(a[1], b[1]) - tolerance <= p[1] <= max(a[1], b[1]) + tolerance
+            and abs(orient(a, b, p)) <= tolerance
+        )
+
+    def intersects(a, b, c, d):
+        o1, o2 = orient(a, b, c), orient(a, b, d)
+        o3, o4 = orient(c, d, a), orient(c, d, b)
+        if ((o1 > tolerance and o2 < -tolerance) or
+            (o1 < -tolerance and o2 > tolerance)) and (
+            (o3 > tolerance and o4 < -tolerance) or
+            (o3 < -tolerance and o4 > tolerance)
+        ):
+            return True
+        return (
+            on_segment(a, b, c) or on_segment(a, b, d)
+            or on_segment(c, d, a) or on_segment(c, d, b)
+        )
+
+    count = len(points)
+    for first in range(count):
+        a, b = points[first], points[(first + 1) % count]
+        if np.linalg.norm(a - b) <= tolerance:
+            raise PanelSewingError(f"Panel outline contains a zero-length edge at {first}.")
+        for second in range(first + 1, count):
+            # Adjacent edges share their intended polygon endpoint.
+            if second == first or second == first + 1 or (
+                first == 0 and second == count - 1
+            ):
+                continue
+            c, d = points[second], points[(second + 1) % count]
+            if intersects(a, b, c, d):
+                raise PanelSewingError(
+                    f"Panel outline self-touches or crosses at edges {first} and {second}."
+                )
+
 def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False):
     """Triangulate a polygon while preserving every sampled sewing edge.
 
@@ -215,11 +319,15 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
         [point for point in interior if tuple(np.round(point, 6)) not in ring_keys],
         dtype=np.float64,
     ).reshape(-1, 2)
-    points = np.vstack((ring, interior))
-    segments = np.column_stack((
+    _validate_simple_outline(ring)
+    raw_points = np.vstack((ring, interior))
+    raw_segments = np.column_stack((
         np.arange(len(ring), dtype=np.int32),
         np.roll(np.arange(len(ring), dtype=np.int32), -1),
     ))
+    points, segments = _merge_duplicate_points(raw_points, raw_segments)
+    if len(segments) < 3:
+        raise PanelSewingError(f"{view.view} outline collapsed after duplicate-point merging.")
     try:
         triangulated = tr.triangulate(
             {"vertices": points, "segments": segments},
