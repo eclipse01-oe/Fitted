@@ -61,8 +61,9 @@ def shape_garment_3d(
                 f"{name}={tuple(point)} falls outside the normalized garment image."
             )
         # HRNet junctions can land a few pixels just outside an antialiased
-        # alpha edge. Allow a 5 px local tolerance, but not a point in the
-        # empty background or on the outer sleeve/cuff.
+        # alpha edge. Allow a 5 px local tolerance, but reject points in the
+        # empty background. The profile's sleeve-inner and cuff landmarks are
+        # validated separately by the panel-boundary stage.
         y0, y1 = max(0, py - 5), min(height, py + 6)
         x0, x1 = max(0, px - 5), min(width, px + 6)
         if not np.any(mask[y0:y1, x0:x1] > 0):
