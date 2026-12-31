@@ -19,6 +19,7 @@ from app.garment.utils.panel_sewing import _neckline_landmark_path, sew_two_pane
 from app.garment.utils.garment_3d_shape import shape_garment_3d
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
+from app.garment.utils.garment_region_segmentation import build_garment_region_map
 from scripts.image_output import save_array_png
 
 
@@ -115,6 +116,29 @@ def main() -> int:
         (args.output_dir / "normalized-landmarks.json").write_text(
             json.dumps(landmark_report, indent=2) + "\n", encoding="utf-8"
         )
+
+        # Region labels share the original panel domain; they do not split the
+        # front/back panels or create independent sewing pieces.
+        for view_name, view in (("front", garment.front), ("back", garment.back)):
+            regions = build_garment_region_map(view.image_rgba, view.landmarks)
+            palette = {
+                1: (70, 150, 245),   # torso
+                2: (80, 210, 100),   # left sleeve
+                3: (220, 110, 70),   # right sleeve
+                4: (190, 90, 210),   # upper chest / shoulder bridge
+            }
+            base = cv2.cvtColor(view.image_rgba[:, :, :3].copy(), cv2.COLOR_RGB2BGR)
+            overlay = base.copy()
+            for label, color in palette.items():
+                overlay[regions.labels == label] = color
+            visual = cv2.addWeighted(base, 0.58, overlay, 0.42, 0.0)
+            cv2.putText(
+                visual,
+                f"{view_name.upper()} REGIONS | coverage {regions.coverage:.1%}",
+                (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.58, (20, 20, 20), 2, cv2.LINE_AA,
+            )
+            cv2.imwrite(str(args.output_dir / f"{view_name}-region-segmentation.png"), visual)
+            cv2.imwrite(str(args.output_dir / f"{view_name}-region-labels.png"), regions.labels)
 
         geometry = build_two_panel_geometry(garment)
         _draw_panel(garment.front, geometry.front,
