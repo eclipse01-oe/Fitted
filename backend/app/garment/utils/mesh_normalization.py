@@ -265,6 +265,51 @@ def _triangle_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     return (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 1, 1] - p[:, 0, 1]) * (p[:, 2, 0] - p[:, 0, 0])
 
 
+def _build_edge_regularization_weights(
+    edges: np.ndarray,
+    vertex_regions: np.ndarray,
+    base_edge_weight: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Weight shape preservation and displacement smoothing by semantic edge.
+
+    Chest/upper-chest edges are allowed to change length more easily, while
+    their shared displacement is smoothed more strongly. The chest-to-upper-
+    chest bridge therefore absorbs a measurement adjustment over several mesh
+    cells instead of concentrating it at the chest measurement line.
+    """
+    count = len(edges)
+    edge_preservation = np.full(count, max(0.0, float(base_edge_weight)), dtype=np.float64)
+    displacement_smoothing = np.full(count, 2.5, dtype=np.float64)
+    if count == 0 or len(vertex_regions) == 0:
+        return edge_preservation, displacement_smoothing
+
+    left = np.asarray(vertex_regions, dtype=np.int16)[edges[:, 0]]
+    right = np.asarray(vertex_regions, dtype=np.int16)[edges[:, 1]]
+    chest_or_upper = np.isin(left, (1, 4)) & np.isin(right, (1, 4))
+    chest_upper_bridge = ((left == 1) & (right == 4)) | ((left == 4) & (right == 1))
+    chest_lower_transition = ((left == 1) & (right == 5)) | ((left == 5) & (right == 1))
+    upper_sleeve_transition = (
+        ((left == 4) & np.isin(right, (2, 3)))
+        | ((right == 4) & np.isin(left, (2, 3)))
+    )
+
+    # Let the torso/upper-chest band stretch gradually instead of forcing each
+    # short edge to retain its original length and creating a local kink.
+    edge_preservation[chest_or_upper] *= 0.65
+    displacement_smoothing[chest_or_upper] = 4.5
+
+    # The common chest/upper-chest edge is the principal extension zone.
+    edge_preservation[chest_upper_bridge] *= 0.70
+    displacement_smoothing[chest_upper_bridge] = 6.0
+
+    # Preserve the waist taper and armhole/sleeve transition more conservatively.
+    edge_preservation[chest_lower_transition] *= 0.80
+    displacement_smoothing[chest_lower_transition] = 3.5
+    edge_preservation[upper_sleeve_transition] *= 0.85
+    displacement_smoothing[upper_sleeve_transition] = 3.5
+    return edge_preservation, displacement_smoothing
+
+
 def _preserve_triangle_areas(
     baseline: np.ndarray,
     proposed: np.ndarray,
@@ -474,6 +519,7 @@ def normalize_garment_mesh(
     if any(not np.isfinite(v) or v < 0 or v > 0.25 for v in default_region_fractions.values()):
         raise MeshNormalizationError("Regional deformation fractions must be finite and in [0, 0.25].")
     per_vertex_fraction = np.full(len(source), float(max_local_deformation_fraction), dtype=np.float64)
+    vertex_regions = np.zeros(len(source), dtype=np.int16)
     if region_labels is not None:
         labels = np.asarray(region_labels)
         if labels.shape != image_rgba.shape[:2] or labels.ndim != 2:
@@ -608,6 +654,9 @@ def normalize_garment_mesh(
         row += 1
 
     edge_weight = max(0.0, float(edge_preservation_weight))
+    edge_preservation_weights, deformation_smoothness_weights = (
+        _build_edge_regularization_weights(edges, vertex_regions, edge_weight)
+    )
     anchor_strength = max(0.0, float(anchor_weight))
 
     def residual_function(flat):
@@ -629,13 +678,25 @@ def normalize_garment_mesh(
             path = np.asarray(path_points, dtype=np.float64)
             actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             target = float(constraint.target_pixels)
-            values.append((actual - target) / max(target, 1.0) * 250.0 * math_sqrt_weight(constraint.weight))
+            # Keep supplied measurement paths dominant over the shape
+            # regularizers. When the geometry cannot satisfy both, the
+            # residual report remains out of tolerance rather than hiding it.
+            measurement_constraint_strength = 1000.0
+            values.append(
+                (actual - target) / max(target, 1.0)
+                * measurement_constraint_strength
+                * math_sqrt_weight(constraint.weight)
+            )
 
         # Preserve the original local edge-length distribution around the
         # measurement-derived global initialization.
         current_edge_lengths = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
         values.extend(
-            ((current_edge_lengths - edge_target_lengths) / edge_target_lengths * edge_weight).tolist()
+            (
+                (current_edge_lengths - edge_target_lengths)
+                / edge_target_lengths
+                * edge_preservation_weights
+            ).tolist()
         )
 
         # Neighbouring vertices should undergo similar displacement. This
@@ -643,9 +704,8 @@ def normalize_garment_mesh(
         displacement = vertices - baseline
         edge_scale = np.maximum(edge_target_lengths, 1.0)
         smooth = (displacement[edges[:, 0]] - displacement[edges[:, 1]]) / edge_scale[:, None]
-        deformation_smoothness_weight = 2.5
-        values.extend((smooth[:, 0] * deformation_smoothness_weight).tolist())
-        values.extend((smooth[:, 1] * deformation_smoothness_weight).tolist())
+        values.extend((smooth[:, 0] * deformation_smoothness_weights).tolist())
+        values.extend((smooth[:, 1] * deformation_smoothness_weights).tolist())
 
         # A weak global anchor removes rigid drift while allowing the mesh to
         # adapt locally to independent measurement paths.
