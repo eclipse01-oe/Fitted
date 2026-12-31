@@ -12,6 +12,7 @@ on:
       - "backend/tests/test_measurement_landmark_schema.py"
       - "backend/tests/test_panel_sewing_boundaries.py"
       - "backend/tests/test_panel_sewing.py"
+      - "backend/tests/test_garment_region_segmentation.py"
       - ".github/workflows/garment-preprocessor-tests.yml"
   workflow_dispatch:
 
@@ -40,4 +41,5 @@ jobs:
             tests/test_garmentiq_landmark_detector.py \
             tests/test_measurement_landmark_schema.py \
             tests/test_panel_sewing_boundaries.py \
-            tests/test_panel_sewing.py
+            tests/test_panel_sewing.py \
+            tests/test_garment_region_segmentation.py
