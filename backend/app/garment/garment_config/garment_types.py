@@ -9,7 +9,7 @@ ImageInput: TypeAlias = str | Path | bytes | np.ndarray
 
 GarmentView = Literal["front", "back"]
 ClothCategory = Literal["upper", "lower", "full"]
-PatternPieceKind = Literal["bodice", "sleeve"]
+PatternPieceKind = Literal["bodice", "sleeve", "panel"]
 PatternEdgeRole = Literal[
     "armhole",
     "sleeve_cap",
@@ -20,6 +20,7 @@ PatternEdgeRole = Literal[
     "hem",
     "cuff",
     "outer_sleeve_outline",
+    "panel_seam",
 ]
 PatternEdgeGeometry = Literal["line", "curve"]
 PatternEdgeGeometrySource = Literal[
@@ -367,6 +368,7 @@ class SewingSeamDefinition:
         "shoulder",
         "side",
         "sleeve_underarm",
+        "panel_join",
     ]
 
     def __post_init__(self) -> None:
@@ -417,10 +419,21 @@ class GarmentConstruction:
             sleeve_roles = {
                 "sleeve_cap", "underarm_seam", "outer_sleeve_outline", "cuff"
             }
-            if (edge.role in sleeve_roles) != (piece.kind == "sleeve"):
+            if edge.role in sleeve_roles and piece.kind != "sleeve":
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' role '{edge.role}' requires a sleeve piece."
+                )
+            if piece.kind == "sleeve" and edge.role not in sleeve_roles:
                 raise ValueError(
                     f"Pattern edge '{edge.name}' role '{edge.role}' is incompatible "
-                    f"with piece kind '{piece.kind}'."
+                    "with a sleeve piece."
+                )
+            if piece.kind == "panel" and edge.role not in {
+                "panel_seam", "neckline", "hem", "cuff"
+            }:
+                raise ValueError(
+                    f"Pattern edge '{edge.name}' role '{edge.role}' is incompatible "
+                    "with a continuous panel."
                 )
 
         seam_names = [seam.name for seam in self.seams]
@@ -447,6 +460,7 @@ class GarmentConstruction:
                 "shoulder": {"shoulder_seam"},
                 "side": {"side_seam"},
                 "sleeve_underarm": {"underarm_seam"},
+                "panel_join": {"panel_seam"},
             }[seam.seam_type]
             if {edge_a.role, edge_b.role} != expected_roles:
                 raise ValueError(
@@ -461,7 +475,16 @@ class GarmentConstruction:
 
             piece_a = piece_map[edge_a.piece_name]
             piece_b = piece_map[edge_b.piece_name]
-            if seam.seam_type == "sleeve_underarm":
+            if seam.seam_type == "panel_join":
+                if piece_a.kind != "panel" or piece_b.kind != "panel" or piece_a.name == piece_b.name:
+                    raise ValueError(
+                        f"Panel join '{seam.name}' must connect the distinct front and back panels."
+                    )
+                if {edge_a.source_view, edge_b.source_view} != {"front", "back"}:
+                    raise ValueError(
+                        f"Panel join '{seam.name}' must pair front and back boundary paths."
+                    )
+            elif seam.seam_type == "sleeve_underarm":
                 if piece_a.name != piece_b.name or piece_a.kind != "sleeve":
                     raise ValueError(
                         f"Sleeve underarm seam '{seam.name}' must join two edges "
