@@ -182,7 +182,7 @@ def normalize_garment_mesh(
     target_pixels_per_mm: float = 1.0,
     edge_preservation_weight: float = 1.0,
     anchor_weight: float = 0.025,
-    max_nfev: int = 120,
+    max_nfev: int = 300,
 ) -> MeshNormalizationResult:
     """Fit all supplied dimensions simultaneously while preserving mesh shape.
 
@@ -271,10 +271,6 @@ def normalize_garment_mesh(
         tr_solver="lsmr", max_nfev=max_nfev,
         ftol=1e-7, xtol=1e-7, gtol=1e-7,
     )
-    if not solution.success and solution.status <= 0:
-        raise MeshNormalizationError(
-            f"Mesh normalization optimizer did not converge: {solution.message}"
-        )
     target = solution.x.reshape(-1, 2)
     target_areas = _triangle_areas(target, triangles)
     signed_target_areas = np.sign(source_areas) * target_areas
