@@ -170,11 +170,22 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
     mask_tree = cKDTree(mask_xy)
     snap_tolerance = max(6.0, min(h, w) * 0.01)
 
+    derived_cuff_centre_keys = {
+        _point_key(landmarks[name])
+        for name in ("cuff_l_center", "cuff_r_center")
+        if name in landmarks
+    }
+
     constraint_ids = []
     for constraint in constraints:
         ids = []
         for point in constraint.path:
             x, y = float(point[0]), float(point[1])
+            # A cuff-centre anchor is evaluated from the live endpoint
+            # vertices inside the optimizer. Do not insert it into the mesh.
+            if _point_key((x, y)) in derived_cuff_centre_keys:
+                ids.append(None)
+                continue
             px, py = int(np.rint(x)), int(np.rint(y))
             if 0 <= px < w and 0 <= py < h and binary[py, px] > 0:
                 anchor = (x, y)
