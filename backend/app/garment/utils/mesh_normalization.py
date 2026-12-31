@@ -1,8 +1,10 @@
 """Measurement-constrained, shape-preserving 2D garment mesh normalization.
 
-The solver deforms a triangulated garment mask as one mesh. It does not apply
-independent X/Y image scaling. Landmark and measurement paths are explicit
-mesh vertices so constraints attach to the detected garment geometry.
+The solver applies a global measurement-derived scale, then permits only
+bounded local corrections around that baseline. It does not apply independent
+X/Y image scaling or allow contradictory measurements to drag the mesh without
+limit. Landmark and measurement paths are explicit mesh vertices so
+constraints attach to the detected garment geometry.
 """
 from __future__ import annotations
 
