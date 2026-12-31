@@ -32,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender libegl1 libgl1
           python3 -m pip install --upgrade pip
-          python3 -m pip install garmentiq==0.0.4.11 "rembg[cpu]" opencv-python-headless pillow numpy scipy
+          python3 -m pip install garmentiq==0.0.4.11 "rembg[cpu]" opencv-python-headless pillow numpy scipy triangle
       - name: Download GarmentIQ HRNet checkpoint
         run: |
           mkdir -p app/models/garmentiq
