@@ -64,6 +64,24 @@ def test_cv2_derives_body_length_endpoint_below_outer_neckline():
     assert "body_length_hem" not in landmarks
 
 
+
+def test_cv2_derives_hem_center_from_bottom_silhouette():
+    rgba = np.zeros((120, 100, 4), dtype=np.uint8)
+    rgba[12:109, 22:79, 3] = 255
+    landmarks = {
+        "hem_l_corner": (22.0, 108.0),
+        "hem_r_corner": (78.0, 108.0),
+    }
+
+    anchored = PreprocessGarmentImage._anchor_hem_center(
+        rgba, landmarks, view="front"
+    )
+
+    assert abs(anchored["hem_center"][0] - 50.0) <= 2.0
+    assert anchored["hem_center"][1] == 108.0
+    assert "hem_center" not in landmarks
+
+
 def test_input_validation_requires_front():
     processor = PreprocessGarmentImage(FixedDetector())
     try:
