@@ -102,9 +102,15 @@ def shape_garment_3d(
         * (target_anchors[-1] - target_anchors[-2])
         / (source_anchors[-1] - source_anchors[-2])
     )
-    shaped[:, 0] = mapped_x
     theta = np.clip((x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
     torso_region = (x >= shoulder_l) & (x <= shoulder_r)
+
+    # A cylindrical surface must be parameterized in both horizontal and
+    # depth coordinates from the same angle. Keeping mapped_x here while only
+    # changing Z creates a cosine-shaped fold over a linear X axis (not a
+    # cylinder), which makes the torso look pinched/rumpled in 3D.
+    torso_x = center + radius * np.sin(theta)
+    shaped[:, 0] = np.where(torso_region, torso_x, mapped_x)
     shaped[:, 2] = np.where(torso_region, side * radius * np.cos(theta), 0.0)
 
     # Sleeve cross-sections come from the real normalized silhouette. The
