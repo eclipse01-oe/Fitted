@@ -57,11 +57,11 @@ def test_short_sleeve_inner_cuff_ids_are_not_treated_as_semantic_anchors():
     mapped_ids = {
         item.landmark_id
         for item in profile.landmark_mappings
-        if item.view == "front"
+        if item.view == "front" and item.fitted_name is not None
     }
 
-    # Interior HRNet predictions 10/22 are intentionally excluded from
-    # semantic mappings; preprocessing derives these endpoints geometrically.
+    # Interior HRNet predictions 10/22 remain explicitly unmapped; preprocessing
+    # derives these endpoints geometrically instead of assigning semantic names.
     assert 10 not in mapped_ids
     assert 22 not in mapped_ids
 
