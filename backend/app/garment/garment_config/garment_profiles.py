@@ -58,7 +58,7 @@ def _panels(
 
     Both views currently share the same FITTED landmark
     vocabulary. Their detected coordinates remain separate.
-    Outer-boundary geometry will be defined during reconstruction.
+    The ordered outer-boundary topology is declared by the profile.
     Opening edges are declared separately on GarmentProfile.
     """
 
@@ -77,7 +77,7 @@ def _panels(
             name="back",
             view="back",
             landmark_names=landmark_names,
-            boundary_segments=(),
+            boundary_segments=boundary_segments,
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
             internal_landmarks=internal_landmarks,
