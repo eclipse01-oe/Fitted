@@ -14,6 +14,7 @@ from .garment_types import (
     LandmarkMapping,
     MappingStatus,
     PanelDefinition,
+    PanelBoundarySegment,
 )
 
 from .garmentiq_landmark_profile import (
@@ -50,6 +51,7 @@ def _panels(
     internal_landmarks: tuple[str, ...] = (),
     front_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
     back_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
+    boundary_segments: tuple[PanelBoundarySegment, ...] = (),
 ) -> tuple[PanelDefinition, ...]:
     """
     Create the front and back panel definitions.
@@ -65,7 +67,7 @@ def _panels(
             name="front",
             view="front",
             landmark_names=landmark_names,
-            boundary_segments=(),
+            boundary_segments=boundary_segments,
             outer_boundary_landmarks=outer_boundary_landmarks,
             construction_junction_landmarks=construction_junction_landmarks,
             internal_landmarks=internal_landmarks,
@@ -217,6 +219,7 @@ def _profile(
     internal_landmarks: tuple[str, ...] = (),
     front_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
     back_outer_boundary_correction_limits: tuple[tuple[str, float], ...] = (),
+    boundary_segments: tuple[PanelBoundarySegment, ...] = (),
     construction: GarmentConstruction | None = None,
     seams: tuple[tuple[Edge, Edge], ...],
     segmentation: SegmentationConfig,
@@ -239,6 +242,7 @@ def _profile(
             internal_landmarks=internal_landmarks,
             front_outer_boundary_correction_limits=front_outer_boundary_correction_limits,
             back_outer_boundary_correction_limits=back_outer_boundary_correction_limits,
+            boundary_segments=boundary_segments,
         ),
         landmark_mappings=landmark_mappings,
         seams=seams,
@@ -291,278 +295,67 @@ SLEEVELESS_SHIRT = _profile(
 
 SHORT_SLEEVE_SHIRT_CONSTRUCTION = GarmentConstruction(
     pieces=(
-        PatternPieceDefinition(
-            name="front_bodice",
-            kind="bodice",
-            source_views=("front",),
-            landmark_names=(
-                "collar_l", "collar_r",
-                "collar_inner_edge_anchor_1", "collar_center_inner",
-                "collar_inner_edge_anchor_2",
-                "shoulder_l", "shoulder_r",
-                "armpit_l", "armpit_r",
-                "side_seam_l_upper", "side_seam_l_mid",
-                "side_seam_r_upper", "side_seam_r_mid",
-                "hem_l_corner", "hem_center", "hem_r_corner",
-            ),
-        ),
-        PatternPieceDefinition(
-            name="back_bodice",
-            kind="bodice",
-            source_views=("back",),
-            landmark_names=(
-                "collar_l", "collar_r",
-                "collar_inner_edge_anchor_1", "collar_center_inner",
-                "collar_inner_edge_anchor_2",
-                "shoulder_l", "shoulder_r",
-                "armpit_l", "armpit_r",
-                "side_seam_l_upper", "side_seam_l_mid",
-                "side_seam_r_upper", "side_seam_r_mid",
-                "hem_l_corner", "hem_center", "hem_r_corner",
-            ),
-        ),
-        PatternPieceDefinition(
-            name="left_sleeve",
-            kind="sleeve",
-            source_views=("front", "back"),
-            landmark_names=(
-                "shoulder_l", "armpit_l", "sleeve_l_outer_edge_mid",
-                "sleeve_l_inner_edge", "cuff_l", "cuff_l_inner",
-            ),
-        ),
-        PatternPieceDefinition(
-            name="right_sleeve",
-            kind="sleeve",
-            source_views=("front", "back"),
-            landmark_names=(
-                "shoulder_r", "armpit_r", "sleeve_r_outer_edge_mid",
-                "sleeve_r_inner_edge", "cuff_r", "cuff_r_inner",
-            ),
-        ),
+        PatternPieceDefinition(name="front_panel", kind="panel", source_views=("front",), landmark_names=(
+            "collar_l", "collar_r", "collar_inner_edge_anchor_1", "collar_center_inner",
+            "collar_inner_edge_anchor_2", "shoulder_l", "shoulder_r", "sleeve_l_outer_edge_mid",
+            "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge", "armpit_l", "side_seam_l_upper",
+            "side_seam_l_mid", "hem_l_corner", "hem_center", "hem_r_corner", "side_seam_r_mid",
+            "side_seam_r_upper", "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner", "cuff_r",
+            "sleeve_r_outer_edge_mid",
+        )),
+        PatternPieceDefinition(name="back_panel", kind="panel", source_views=("back",), landmark_names=(
+            "collar_l", "collar_r", "collar_inner_edge_anchor_1", "collar_center_inner",
+            "collar_inner_edge_anchor_2", "shoulder_l", "shoulder_r", "sleeve_l_outer_edge_mid",
+            "cuff_l", "cuff_l_inner", "sleeve_l_inner_edge", "armpit_l", "side_seam_l_upper",
+            "side_seam_l_mid", "hem_l_corner", "hem_center", "hem_r_corner", "side_seam_r_mid",
+            "side_seam_r_upper", "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner", "cuff_r",
+            "sleeve_r_outer_edge_mid",
+        )),
     ),
     edges=(
-        # Front bodice edges.
-        PatternEdgeDefinition(
-            name="front_left_armhole", piece_name="front_bodice",
-            source_view="front", role="armhole",
-            landmark_path=("shoulder_l", "armpit_l"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="front_right_armhole", piece_name="front_bodice",
-            source_view="front", role="armhole",
-            landmark_path=("shoulder_r", "armpit_r"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="front_left_shoulder", piece_name="front_bodice",
-            source_view="front", role="shoulder_seam",
-            landmark_path=("collar_l", "shoulder_l"),
-            geometry="line", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="front_right_shoulder", piece_name="front_bodice",
-            source_view="front", role="shoulder_seam",
-            landmark_path=("shoulder_r", "collar_r"),
-            geometry="line", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="front_left_side", piece_name="front_bodice",
-            source_view="front", role="side_seam",
-            landmark_path=("armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="front_right_side", piece_name="front_bodice",
-            source_view="front", role="side_seam",
-            landmark_path=("armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="front_neckline", piece_name="front_bodice",
-            source_view="front", role="neckline",
-            landmark_path=(
-                "collar_l", "collar_inner_edge_anchor_1",
-                "collar_center_inner", "collar_inner_edge_anchor_2", "collar_r",
-            ),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="front_hem", piece_name="front_bodice",
-            source_view="front", role="hem",
-            landmark_path=("hem_l_corner", "hem_center", "hem_r_corner"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-
-        # Back bodice edges. Their paths are reversed where they mate to
-        # front bodice edges, preserving opposite sewing directions.
-        PatternEdgeDefinition(
-            name="back_left_armhole", piece_name="back_bodice",
-            source_view="back", role="armhole",
-            landmark_path=("shoulder_l", "armpit_l"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="back_right_armhole", piece_name="back_bodice",
-            source_view="back", role="armhole",
-            landmark_path=("shoulder_r", "armpit_r"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="back_left_shoulder", piece_name="back_bodice",
-            source_view="back", role="shoulder_seam",
-            landmark_path=("shoulder_l", "collar_l"),
-            geometry="line", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="back_right_shoulder", piece_name="back_bodice",
-            source_view="back", role="shoulder_seam",
-            landmark_path=("collar_r", "shoulder_r"),
-            geometry="line", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="back_left_side", piece_name="back_bodice",
-            source_view="back", role="side_seam",
-            landmark_path=("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper", "armpit_l"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="back_right_side", piece_name="back_bodice",
-            source_view="back", role="side_seam",
-            landmark_path=("hem_r_corner", "side_seam_r_mid", "side_seam_r_upper", "armpit_r"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="back_neckline", piece_name="back_bodice",
-            source_view="back", role="neckline",
-            landmark_path=(
-                "collar_l", "collar_inner_edge_anchor_1",
-                "collar_center_inner", "collar_inner_edge_anchor_2", "collar_r",
-            ),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="back_hem", piece_name="back_bodice",
-            source_view="back", role="hem",
-            landmark_path=("hem_r_corner", "hem_center", "hem_l_corner"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-
-        # Each sleeve cap is divided into front and back arcs so it can mate
-        # to the corresponding front and back bodice armhole.
-        PatternEdgeDefinition(
-            name="left_sleeve_front_cap", piece_name="left_sleeve",
-            source_view="front", role="sleeve_cap",
-            landmark_path=("armpit_l", "shoulder_l"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_back_cap", piece_name="left_sleeve",
-            source_view="back", role="sleeve_cap",
-            landmark_path=("armpit_l", "shoulder_l"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_front_underarm", piece_name="left_sleeve",
-            source_view="front", role="underarm_seam",
-            landmark_path=("armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_back_underarm", piece_name="left_sleeve",
-            source_view="back", role="underarm_seam",
-            landmark_path=("cuff_l_inner", "sleeve_l_inner_edge", "armpit_l"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_front_outline", piece_name="left_sleeve",
-            source_view="front", role="outer_sleeve_outline",
-            landmark_path=("shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_back_outline", piece_name="left_sleeve",
-            source_view="back", role="outer_sleeve_outline",
-            landmark_path=("shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_front_cuff", piece_name="left_sleeve",
-            source_view="front", role="cuff",
-            landmark_path=("cuff_l", "cuff_l_inner"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="left_sleeve_back_cuff", piece_name="left_sleeve",
-            source_view="back", role="cuff",
-            landmark_path=("cuff_l_inner", "cuff_l"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-
-        PatternEdgeDefinition(
-            name="right_sleeve_front_cap", piece_name="right_sleeve",
-            source_view="front", role="sleeve_cap",
-            landmark_path=("armpit_r", "shoulder_r"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_back_cap", piece_name="right_sleeve",
-            source_view="back", role="sleeve_cap",
-            landmark_path=("armpit_r", "shoulder_r"),
-            geometry="curve", geometry_source="construction_inference",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_front_underarm", piece_name="right_sleeve",
-            source_view="front", role="underarm_seam",
-            landmark_path=("armpit_r", "sleeve_r_inner_edge", "cuff_r_inner"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_back_underarm", piece_name="right_sleeve",
-            source_view="back", role="underarm_seam",
-            landmark_path=("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r"),
-            geometry="curve", geometry_source="landmark_path",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_front_outline", piece_name="right_sleeve",
-            source_view="front", role="outer_sleeve_outline",
-            landmark_path=("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_back_outline", piece_name="right_sleeve",
-            source_view="back", role="outer_sleeve_outline",
-            landmark_path=("shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_front_cuff", piece_name="right_sleeve",
-            source_view="front", role="cuff",
-            landmark_path=("cuff_r", "cuff_r_inner"),
-            geometry="curve", geometry_source="silhouette",
-        ),
-        PatternEdgeDefinition(
-            name="right_sleeve_back_cuff", piece_name="right_sleeve",
-            source_view="back", role="cuff",
-            landmark_path=("cuff_r_inner", "cuff_r"),
-            geometry="curve", geometry_source="silhouette",
-        ),
+        PatternEdgeDefinition("front_left_upper_join", "front_panel", "front", "panel_seam", ("collar_l", "shoulder_l", "sleeve_l_outer_edge_mid", "cuff_l"), "curve", "silhouette"),
+        PatternEdgeDefinition("back_left_upper_join", "back_panel", "back", "panel_seam", ("cuff_l", "sleeve_l_outer_edge_mid", "shoulder_l", "collar_l"), "curve", "silhouette"),
+        PatternEdgeDefinition("front_right_upper_join", "front_panel", "front", "panel_seam", ("collar_r", "shoulder_r", "sleeve_r_outer_edge_mid", "cuff_r"), "curve", "silhouette"),
+        PatternEdgeDefinition("back_right_upper_join", "back_panel", "back", "panel_seam", ("cuff_r", "sleeve_r_outer_edge_mid", "shoulder_r", "collar_r"), "curve", "silhouette"),
+        PatternEdgeDefinition("front_left_lower_join", "front_panel", "front", "panel_seam", ("cuff_l_inner", "sleeve_l_inner_edge", "armpit_l", "side_seam_l_upper", "side_seam_l_mid", "hem_l_corner"), "curve", "silhouette"),
+        PatternEdgeDefinition("back_left_lower_join", "back_panel", "back", "panel_seam", ("hem_l_corner", "side_seam_l_mid", "side_seam_l_upper", "armpit_l", "sleeve_l_inner_edge", "cuff_l_inner"), "curve", "silhouette"),
+        PatternEdgeDefinition("front_right_lower_join", "front_panel", "front", "panel_seam", ("cuff_r_inner", "sleeve_r_inner_edge", "armpit_r", "side_seam_r_upper", "side_seam_r_mid", "hem_r_corner"), "curve", "silhouette"),
+        PatternEdgeDefinition("back_right_lower_join", "back_panel", "back", "panel_seam", ("hem_r_corner", "side_seam_r_mid", "side_seam_r_upper", "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner"), "curve", "silhouette"),
     ),
     seams=(
-        SewingSeamDefinition("left_front_armhole", "front_left_armhole", "left_sleeve_front_cap", "armhole"),
-        SewingSeamDefinition("left_back_armhole", "back_left_armhole", "left_sleeve_back_cap", "armhole"),
-        SewingSeamDefinition("right_front_armhole", "front_right_armhole", "right_sleeve_front_cap", "armhole"),
-        SewingSeamDefinition("right_back_armhole", "back_right_armhole", "right_sleeve_back_cap", "armhole"),
-        SewingSeamDefinition("left_shoulder", "front_left_shoulder", "back_left_shoulder", "shoulder"),
-        SewingSeamDefinition("right_shoulder", "front_right_shoulder", "back_right_shoulder", "shoulder"),
-        SewingSeamDefinition("left_side", "front_left_side", "back_left_side", "side"),
-        SewingSeamDefinition("right_side", "front_right_side", "back_right_side", "side"),
-        SewingSeamDefinition("left_sleeve_underarm", "left_sleeve_front_underarm", "left_sleeve_back_underarm", "sleeve_underarm"),
-        SewingSeamDefinition("right_sleeve_underarm", "right_sleeve_front_underarm", "right_sleeve_back_underarm", "sleeve_underarm"),
+        SewingSeamDefinition("left_upper_panel_join", "front_left_upper_join", "back_left_upper_join", "panel_join"),
+        SewingSeamDefinition("right_upper_panel_join", "front_right_upper_join", "back_right_upper_join", "panel_join"),
+        SewingSeamDefinition("left_lower_panel_join", "front_left_lower_join", "back_left_lower_join", "panel_join"),
+        SewingSeamDefinition("right_lower_panel_join", "front_right_lower_join", "back_right_lower_join", "panel_join"),
     ),
 )
 
-
+_SHORT_SLEEVE_PANEL_BOUNDARY = (
+    PanelBoundarySegment("collar_l", "shoulder_l", "silhouette"),
+    PanelBoundarySegment("shoulder_l", "sleeve_l_outer_edge_mid", "silhouette"),
+    PanelBoundarySegment("sleeve_l_outer_edge_mid", "cuff_l", "silhouette"),
+    PanelBoundarySegment("cuff_l", "cuff_l_inner", "silhouette"),
+    PanelBoundarySegment("cuff_l_inner", "sleeve_l_inner_edge", "silhouette"),
+    PanelBoundarySegment("sleeve_l_inner_edge", "armpit_l", "silhouette"),
+    PanelBoundarySegment("armpit_l", "side_seam_l_upper", "silhouette"),
+    PanelBoundarySegment("side_seam_l_upper", "side_seam_l_mid", "silhouette"),
+    PanelBoundarySegment("side_seam_l_mid", "hem_l_corner", "silhouette"),
+    PanelBoundarySegment("hem_l_corner", "hem_center", "silhouette"),
+    PanelBoundarySegment("hem_center", "hem_r_corner", "silhouette"),
+    PanelBoundarySegment("hem_r_corner", "side_seam_r_mid", "silhouette"),
+    PanelBoundarySegment("side_seam_r_mid", "side_seam_r_upper", "silhouette"),
+    PanelBoundarySegment("side_seam_r_upper", "armpit_r", "silhouette"),
+    PanelBoundarySegment("armpit_r", "sleeve_r_inner_edge", "silhouette"),
+    PanelBoundarySegment("sleeve_r_inner_edge", "cuff_r_inner", "silhouette"),
+    PanelBoundarySegment("cuff_r_inner", "cuff_r", "silhouette"),
+    PanelBoundarySegment("cuff_r", "sleeve_r_outer_edge_mid", "silhouette"),
+    PanelBoundarySegment("sleeve_r_outer_edge_mid", "shoulder_r", "silhouette"),
+    PanelBoundarySegment("shoulder_r", "collar_r", "silhouette"),
+    PanelBoundarySegment("collar_r", "collar_inner_edge_anchor_2", "silhouette"),
+    PanelBoundarySegment("collar_inner_edge_anchor_2", "collar_center_inner", "silhouette"),
+    PanelBoundarySegment("collar_center_inner", "collar_inner_edge_anchor_1", "silhouette"),
+    PanelBoundarySegment("collar_inner_edge_anchor_1", "collar_l", "silhouette"),
+)
 SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
     segmentation=UPPER_CLOTHING_SEGMENTATION,
@@ -602,6 +395,7 @@ SHORT_SLEEVE_SHIRT = _profile(
     # Armpits are internal construction junctions, not silhouette anchors.
     construction_junction_landmarks=("armpit_l", "armpit_r"),
     construction=SHORT_SLEEVE_SHIRT_CONSTRUCTION,
+    boundary_segments=_SHORT_SLEEVE_PANEL_BOUNDARY,
     # Only anchors that describe the visible outer contour belong here.
     # The disputed collar_center_outer mapping remains excluded pending validation.
     outer_boundary_landmarks=(
