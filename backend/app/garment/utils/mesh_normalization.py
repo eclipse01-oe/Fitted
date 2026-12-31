@@ -221,16 +221,16 @@ def normalize_garment_mesh(
     target_pixels_per_mm: float = 1.0,
     edge_preservation_weight: float = 1.0,
     anchor_weight: float = 0.025,
-    max_nfev: int = 300,
+    max_nfev: int = 120,
 ) -> MeshNormalizationResult:
-    """Normalize by one global similarity scale without deforming garment shape.
+    """Fit a smooth 2D garment mesh to all supplied measurement paths.
 
-    Measurement constraints determine a single uniform scale. The RGBA image
-    is transformed as a whole with an affine map; no mesh vertex is optimized
-    independently. Incompatible measurements are reported in residuals rather
-    than being forced into the silhouette.
+    Measurement paths are explicit mesh vertices and are optimized together.
+    Edge-length and displacement-smoothness terms preserve local shape, while
+    an area barrier prevents triangle inversion. This is deliberately not an
+    unconstrained per-vertex fit: measurement residuals dominate regularizers,
+    and the solver rejects folded or invalid meshes.
     """
-    del edge_preservation_weight, anchor_weight, max_nfev
     if not isinstance(image_rgba, np.ndarray) or image_rgba.ndim != 3 or image_rgba.shape[2] != 4:
         raise MeshNormalizationError("image_rgba must be an HxWx4 uint8 array.")
     if image_rgba.dtype != np.uint8:
@@ -239,71 +239,186 @@ def normalize_garment_mesh(
         raise MeshNormalizationError("At least one measurement constraint is required.")
     if not isfinite(target_pixels_per_mm) or target_pixels_per_mm <= 0:
         raise MeshNormalizationError("target_pixels_per_mm must be positive and finite.")
+    if max_nfev < 1:
+        raise MeshNormalizationError("max_nfev must be positive.")
 
-    scales = [float(c.target_pixels) / float(c.source_pixels)
-              for c in constraints if float(c.source_pixels) > 0]
+    source, triangles, edges, landmark_ids, constraint_ids = _build_mesh(
+        image_rgba[:, :, 3], landmarks, constraints
+    )
+    if len(triangles) == 0 or len(edges) == 0:
+        raise MeshNormalizationError("The garment mesh has no usable triangles or edges.")
+
+    scales = [
+        float(constraint.target_pixels) / float(constraint.source_pixels)
+        for constraint in constraints
+        if float(constraint.source_pixels) > 0
+    ]
     if not scales or not np.all(np.isfinite(scales)):
         raise MeshNormalizationError("Constraints do not contain valid source lengths.")
-    scale = float(np.median(scales))
-    if scale <= 0:
-        raise MeshNormalizationError("Measurement-derived uniform scale is invalid.")
+    global_scale = float(np.median(scales))
+    if global_scale <= 0:
+        raise MeshNormalizationError("Measurement-derived initial scale is invalid.")
 
-    h, w = image_rgba.shape[:2]
-    centre = np.asarray(((w - 1) / 2.0, (h - 1) / 2.0), dtype=np.float64)
-    corners = np.asarray(((0, 0), (w - 1, 0), (w - 1, h - 1), (0, h - 1)), dtype=np.float64)
-    transformed_corners = (corners - centre) * scale
-    minimum = transformed_corners.min(axis=0)
-    maximum = transformed_corners.max(axis=0)
-    output_size = np.ceil(maximum - minimum + 1).astype(int)
-    if np.any(output_size < 2) or int(output_size[0]) * int(output_size[1]) > 80_000_000:
-        raise MeshNormalizationError("Uniformly scaled garment dimensions exceed the raster safety limit.")
+    centre = source.mean(axis=0)
+    baseline = (source - centre) * global_scale + centre
+    edge_source = source[edges[:, 0]] - source[edges[:, 1]]
+    edge_target_lengths = np.linalg.norm(edge_source, axis=1) * global_scale
+    edge_target_lengths = np.maximum(edge_target_lengths, 1e-6)
+    source_areas = _triangle_areas(source, triangles)
+    orientation = np.sign(source_areas)
+    if np.any(np.abs(source_areas) <= 1e-8):
+        raise MeshNormalizationError("Source triangulation contains zero-area faces.")
+    baseline_areas = np.abs(source_areas) * global_scale * global_scale
+    mesh_span = max(float(np.ptp(baseline[:, 0])), float(np.ptp(baseline[:, 1])), 1.0)
 
-    translation = -minimum
-    affine = np.asarray(((scale, 0.0, translation[0] - scale * centre[0]),
-                         (0.0, scale, translation[1] - scale * centre[1])), dtype=np.float64)
-    output = cv2.warpAffine(
-        image_rgba, affine, (int(output_size[0]), int(output_size[1])),
-        flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT,
-        borderValue=(0, 0, 0, 0),
+    path_data = []
+    for constraint, ids in constraint_ids:
+        if any(index < 0 or index >= len(source) for index in ids):
+            raise MeshNormalizationError(f"{constraint.constraint_id}: invalid mesh path indices.")
+        if len(ids) < 2:
+            raise MeshNormalizationError(f"{constraint.constraint_id}: path needs at least two vertices.")
+        path_data.append((constraint, np.asarray(ids, dtype=np.int64)))
+
+    vertex_count = len(source)
+    edge_count = len(edges)
+    triangle_count = len(triangles)
+    measurement_count = len(path_data)
+    residual_count = measurement_count + edge_count + 2 * edge_count + 2 * vertex_count + triangle_count
+    sparsity = lil_matrix((residual_count, 2 * vertex_count), dtype=np.int8)
+    row = 0
+    for _, ids in path_data:
+        for index in np.unique(ids):
+            sparsity[row, 2 * int(index):2 * int(index) + 2] = 1
+        row += 1
+    for a, b in edges:
+        for index in (int(a), int(b)):
+            sparsity[row, 2 * index:2 * index + 2] = 1
+        row += 1
+    for a, b in edges:
+        for index in (int(a), int(b)):
+            sparsity[row, 2 * index:2 * index + 2] = 1
+        row += 1
+        for index in (int(a), int(b)):
+            sparsity[row, 2 * index:2 * index + 2] = 1
+        row += 1
+    for index in range(vertex_count):
+        sparsity[row, 2 * index:2 * index + 2] = 1
+        row += 2
+    for triangle in triangles:
+        for index in triangle:
+            sparsity[row, 2 * int(index):2 * int(index) + 2] = 1
+        row += 1
+
+    edge_weight = max(0.0, float(edge_preservation_weight))
+    anchor_strength = max(0.0, float(anchor_weight))
+
+    def residual_function(flat):
+        vertices = flat.reshape((-1, 2))
+        values = []
+        # Measurement paths are the primary constraints. Normalize by target
+        # length so centimetre-scale paths and shorter sleeve paths are balanced.
+        for constraint, ids in path_data:
+            path = vertices[ids]
+            actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
+            target = float(constraint.target_pixels)
+            values.append((actual - target) / max(target, 1.0) * 250.0 * math_sqrt_weight(constraint.weight))
+
+        # Preserve the original local edge-length distribution around the
+        # measurement-derived global initialization.
+        current_edge_lengths = np.linalg.norm(vertices[edges[:, 0]] - vertices[edges[:, 1]], axis=1)
+        values.extend(
+            ((current_edge_lengths - edge_target_lengths) / edge_target_lengths * edge_weight).tolist()
+        )
+
+        # Neighbouring vertices should undergo similar displacement. This
+        # penalizes spikes without forcing every vertex to remain fixed.
+        displacement = vertices - baseline
+        edge_scale = np.maximum(edge_target_lengths, 1.0)
+        smooth = (displacement[edges[:, 0]] - displacement[edges[:, 1]]) / edge_scale[:, None]
+        values.extend((smooth[:, 0] * 0.8).tolist())
+        values.extend((smooth[:, 1] * 0.8).tolist())
+
+        # A weak global anchor removes rigid drift while allowing the mesh to
+        # adapt locally to independent measurement paths.
+        anchor = (vertices - baseline) / mesh_span * anchor_strength
+        values.extend(anchor.reshape(-1).tolist())
+
+        # Penalize triangle inversion/collapse. The barrier is zero while a
+        # triangle keeps its source orientation and at least 2% of its scaled area.
+        signed_areas = _triangle_areas(vertices, triangles) * orientation
+        minimum_areas = np.maximum(baseline_areas * 0.02, 1e-5)
+        area_penalty = np.maximum(minimum_areas - signed_areas, 0.0) / np.maximum(baseline_areas, 1.0)
+        values.extend((area_penalty * 25.0).tolist())
+        return np.asarray(values, dtype=np.float64)
+
+    try:
+        optimized = least_squares(
+            residual_function,
+            baseline.reshape(-1),
+            jac_sparsity=sparsity.tocsr(),
+            method="trf",
+            loss="linear",
+            max_nfev=int(max_nfev),
+            x_scale="jac",
+            ftol=1e-7,
+            xtol=1e-7,
+            gtol=1e-7,
+        )
+    except (ValueError, FloatingPointError) as exc:
+        raise MeshNormalizationError(f"Measurement-constrained mesh optimization failed: {exc}") from exc
+    if not np.all(np.isfinite(optimized.x)):
+        raise MeshNormalizationError("Mesh optimizer returned non-finite vertex coordinates.")
+
+    target_vertices = optimized.x.reshape((-1, 2))
+    target_areas = _triangle_areas(target_vertices, triangles) * orientation
+    if np.any(target_areas <= np.maximum(baseline_areas * 0.005, 1e-7)):
+        raise MeshNormalizationError(
+            "Measurement constraints would fold or collapse the garment mesh; "
+            "reduce conflicting constraints or improve landmark placement."
+        )
+
+    warped, offset = _rasterize_mesh(
+        image_rgba, source, target_vertices, triangles
     )
     normalized_landmarks = {
-        name: (float(point[0] * scale + affine[0, 2]),
-               float(point[1] * scale + affine[1, 2]))
-        for name, point in landmarks.items()
+        name: (
+            float(target_vertices[index, 0] - offset[0]),
+            float(target_vertices[index, 1] - offset[1]),
+        )
+        for name, index in landmark_ids.items()
     }
 
     report = []
-    for constraint in constraints:
-        source_length = float(np.linalg.norm(np.diff(np.asarray(constraint.path, dtype=np.float64), axis=0), axis=1).sum())
-        actual = source_length * scale
-        error_px = actual - float(constraint.target_pixels)
+    for constraint, ids in path_data:
+        actual = float(np.linalg.norm(np.diff(target_vertices[ids], axis=0), axis=1).sum())
+        target = float(constraint.target_pixels)
+        error_px = actual - target
         error_mm = error_px / target_pixels_per_mm
         report.append(MeasurementResidual(
             constraint_id=constraint.constraint_id,
-            target_pixels=float(constraint.target_pixels),
+            target_pixels=target,
             actual_pixels=actual,
             error_pixels=error_px,
             error_mm=error_mm,
             within_tolerance=abs(error_mm) <= float(constraint.tolerance_mm),
         ))
 
-    alpha = output[:, :, 3]
-    contours, _ = cv2.findContours(
-        np.where(alpha > 0, 255, 0).astype(np.uint8),
-        cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE,
-    )
-    contour_points = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64) if contours else np.empty((0, 2), dtype=np.float64)
     return MeshNormalizationResult(
-        image_rgba=output,
+        image_rgba=warped,
         landmarks=normalized_landmarks,
-        source_vertices=contour_points.copy(),
-        target_vertices=contour_points.copy(),
-        triangles=np.empty((0, 3), dtype=np.int32),
+        source_vertices=source.copy(),
+        target_vertices=target_vertices.copy(),
+        triangles=triangles.copy(),
         residuals=tuple(report),
         target_pixels_per_mm=float(target_pixels_per_mm),
-        optimizer_cost=0.0,
-        evaluations=0,
+        optimizer_cost=float(optimized.cost),
+        evaluations=int(optimized.nfev),
     )
+
+
+def math_sqrt_weight(value: float) -> float:
+    """Return a finite, non-negative measurement weight multiplier."""
+    return float(np.sqrt(max(float(value), 0.0)))
 
 
 __all__ = [
