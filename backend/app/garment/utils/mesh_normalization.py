@@ -371,6 +371,7 @@ def normalize_garment_mesh(
         float(constraint.target_pixels) / float(constraint.source_pixels)
         for constraint in constraints
         if float(constraint.source_pixels) > 0
+        and bool(getattr(constraint, "scale_reference", True))
     ]
     if not scales or not np.all(np.isfinite(scales)):
         raise MeshNormalizationError("Constraints do not contain valid source lengths.")
