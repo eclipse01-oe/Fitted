@@ -220,7 +220,9 @@ def normalize_garment_mesh(
     # Sparse dependency pattern: every edge residual touches two vertices,
     # each anchor residual touches one vertex, and each measurement residual
     # touches only the vertices on its own landmark path.
-    residual_count = len(edges) + 2 * len(source) + len(constraint_ids)
+    # Triangle-orientation residuals prevent the optimizer from folding the
+    # garment mesh while satisfying competing measurement constraints.
+    residual_count = len(edges) + 2 * len(source) + len(constraint_ids) + len(triangles)
     jac_sparsity = lil_matrix((residual_count, 2 * len(source)), dtype=np.int8)
     row = 0
     for a, b in edges:
@@ -236,6 +238,16 @@ def normalize_garment_mesh(
         for vertex in set(ids):
             jac_sparsity[row, 2 * vertex:2 * vertex + 2] = 1
         row += 1
+    for tri in triangles:
+        for vertex in tri:
+            jac_sparsity[row, 2 * int(vertex):2 * int(vertex) + 2] = 1
+        row += 1
+
+    # Preserve each triangle's original winding and at least 2% of its
+    # initialized area. This is a soft barrier during optimization; a final
+    # hard check below remains the safety gate.
+    triangle_signs = np.sign(source_areas)
+    minimum_areas = np.abs(source_areas) * 0.02
 
     def residual(vector):
         points = vector.reshape(-1, 2)
@@ -249,17 +261,28 @@ def normalize_garment_mesh(
             path = points[ids]
             actual = np.linalg.norm(np.diff(path, axis=0), axis=1).sum()
             measurement_res.append((actual - constraint.target_pixels) * np.sqrt(constraint.weight))
-        return np.concatenate((edge_res, anchor_res, np.asarray(measurement_res)))
+        signed_areas = triangle_signs * _triangle_areas(points, triangles)
+        area_res = np.maximum(0.0, minimum_areas - signed_areas)
+        area_res = (area_res / np.sqrt(np.maximum(np.abs(source_areas), 1e-8))) * 25.0
+        return np.concatenate((edge_res, anchor_res, np.asarray(measurement_res), area_res))
 
     solution = least_squares(
         residual, initial.ravel(), method="trf", jac_sparsity=jac_sparsity,
         tr_solver="lsmr", max_nfev=max_nfev,
         ftol=1e-7, xtol=1e-7, gtol=1e-7,
     )
+    if not solution.success and solution.status <= 0:
+        raise MeshNormalizationError(
+            f"Mesh normalization optimizer did not converge: {solution.message}"
+        )
     target = solution.x.reshape(-1, 2)
     target_areas = _triangle_areas(target, triangles)
-    if np.any(target_areas * source_areas <= 1e-8):
-        raise MeshNormalizationError("Measurement fit folds or inverts mesh triangles; refusing corrupted output.")
+    signed_target_areas = np.sign(source_areas) * target_areas
+    if np.any(signed_target_areas <= 1e-8):
+        raise MeshNormalizationError(
+            "Measurement fit still folds mesh triangles after orientation-constrained optimization; "
+            "refusing corrupted output."
+        )
 
     output, offset = _rasterize_mesh(image_rgba, source, target, triangles)
     normalized_landmarks = {
