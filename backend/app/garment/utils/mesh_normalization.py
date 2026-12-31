@@ -47,6 +47,8 @@ class MeshNormalizationResult:
     target_pixels_per_mm: float
     optimizer_cost: float
     evaluations: int
+    topology_clamped: bool = False
+    deformation_blend: float = 1.0
 
 
 def _point_key(point: Sequence[float], precision: int = 4) -> tuple[float, float]:
@@ -261,6 +263,67 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
 def _triangle_areas(vertices: np.ndarray, triangles: np.ndarray) -> np.ndarray:
     p = vertices[triangles]
     return (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 1, 1] - p[:, 0, 1]) * (p[:, 2, 0] - p[:, 0, 0])
+
+
+def _preserve_triangle_areas(
+    baseline: np.ndarray,
+    proposed: np.ndarray,
+    triangles: np.ndarray,
+    orientation: np.ndarray,
+    minimum_areas: np.ndarray,
+) -> tuple[np.ndarray, float, bool]:
+    """Back off an invalid deformation without ever returning folded faces."""
+    displacement = proposed - baseline
+
+    def valid_at(blend: float) -> bool:
+        candidate = baseline + displacement * blend
+        areas = _triangle_areas(candidate, triangles) * orientation
+        return bool(np.all(areas > minimum_areas))
+
+    if valid_at(1.0):
+        return proposed, 1.0, False
+    if not valid_at(0.0):
+        raise MeshNormalizationError(
+            "The globally scaled baseline already contains collapsed garment faces."
+        )
+
+    # Find a valid/invalid bracket from the baseline toward the proposed mesh.
+    # Sampling first avoids assuming that each triangle's area is monotonic
+    # over the entire deformation path.
+    lower = 0.0
+    upper = 1.0
+    bracketed = False
+    for blend in np.linspace(1.0 / 128.0, 1.0, 128):
+        if valid_at(float(blend)):
+            lower = float(blend)
+        else:
+            upper = float(blend)
+            bracketed = True
+            break
+    if not bracketed:
+        return proposed, 1.0, False
+
+    # Refine the last known safe point. The final check below is authoritative.
+    for _ in range(48):
+        middle = (lower + upper) * 0.5
+        if valid_at(middle):
+            lower = middle
+        else:
+            upper = middle
+
+    blend = max(0.0, lower * (1.0 - 1e-4))
+    candidate = baseline + displacement * blend
+    for _ in range(16):
+        areas = _triangle_areas(candidate, triangles) * orientation
+        if np.all(areas > minimum_areas):
+            return candidate, blend, True
+        blend *= 0.99
+        candidate = baseline + displacement * blend
+
+    raise MeshNormalizationError(
+        "Could not find a non-folded intermediate garment mesh while "
+        "backing off the measurement deformation."
+    )
 
 
 def _rasterize_mesh(source_rgba, source_vertices, target_vertices, triangles):
@@ -616,12 +679,20 @@ def normalize_garment_mesh(
     if not np.all(np.isfinite(optimized.x)):
         raise MeshNormalizationError("Mesh optimizer returned non-finite vertex coordinates.")
 
-    target_vertices = optimized.x.reshape((-1, 2))
+    proposed_vertices = optimized.x.reshape((-1, 2))
+    minimum_valid_areas = np.maximum(baseline_areas * 0.005, 1e-7)
+    target_vertices, deformation_blend, topology_clamped = _preserve_triangle_areas(
+        baseline,
+        proposed_vertices,
+        triangles,
+        orientation,
+        minimum_valid_areas,
+    )
     target_areas = _triangle_areas(target_vertices, triangles) * orientation
-    if np.any(target_areas <= np.maximum(baseline_areas * 0.005, 1e-7)):
+    if np.any(target_areas <= minimum_valid_areas):
         raise MeshNormalizationError(
-            "Measurement constraints would fold or collapse the garment mesh; "
-            "reduce conflicting constraints or improve landmark placement."
+            "Measurement deformation still collapses the garment mesh after "
+            "topology-preserving backoff."
         )
 
     warped, offset = _rasterize_mesh(
@@ -690,6 +761,8 @@ def normalize_garment_mesh(
         target_pixels_per_mm=float(target_pixels_per_mm),
         optimizer_cost=float(optimized.cost),
         evaluations=int(optimized.nfev),
+        topology_clamped=bool(topology_clamped),
+        deformation_blend=float(deformation_blend),
     )
 
 
