@@ -11,6 +11,7 @@ class FixedDetector:
         height, width = image_rgb.shape[:2]
         return {
             "collar_l": (width * 0.4, height * 0.12),
+            "collar_r": (width * 0.6, height * 0.12),
             "armpit_l": (width * 0.2, height * 0.45),
             "armpit_r": (width * 0.8, height * 0.45),
             "shoulder_l": (width * 0.28, height * 0.2),
@@ -48,20 +49,18 @@ def _input(front_path, back_path=None):
     }
 
 
-def test_cv2_derives_body_length_endpoint_below_outer_neckline():
-    rgba = np.zeros((120, 100, 4), dtype=np.uint8)
-    rgba[10:112, 20:81, 3] = 255
+def test_high_point_shoulder_center_is_derived_from_outer_neckline_midpoint():
     landmarks = {
-        "collar_l": (50.0, 18.0),
+        "collar_l": (30.0, 18.0),
+        "collar_r": (70.0, 20.0),
     }
 
-    anchored = PreprocessGarmentImage._anchor_body_length_hem(
-        rgba, landmarks, view="front"
+    anchored = PreprocessGarmentImage._anchor_high_point_shoulder_center(
+        landmarks, view="front"
     )
 
-    assert anchored["body_length_hem"] == (50.0, 111.0)
-    assert anchored["collar_l"] == (50.0, 18.0)
-    assert "body_length_hem" not in landmarks
+    assert anchored["high_point_shoulder_center"] == (50.0, 19.0)
+    assert "high_point_shoulder_center" not in landmarks
 
 
 
