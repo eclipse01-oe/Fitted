@@ -237,6 +237,18 @@ def build_two_panel_geometry(
     panel_by_view = {panel.view: panel for panel in profile.panels}
     if set(panel_by_view) != {"front", "back"}:
         raise PanelBoundaryError("Two-panel tracing requires front and back panel definitions.")
+    if len(construction.pieces) != 2 or any(piece.kind != "panel" for piece in construction.pieces):
+        raise PanelBoundaryError(
+            f"Profile '{profile.name}' must define exactly two continuous panel pieces."
+        )
+    if {piece.source_views[0] for piece in construction.pieces} != {"front", "back"}:
+        raise PanelBoundaryError(
+            f"Profile '{profile.name}' must assign one continuous panel to each view."
+        )
+    if any(not panel.boundary_segments for panel in panel_by_view.values()):
+        raise PanelBoundaryError(
+            f"Profile '{profile.name}' must define an ordered outer boundary for each panel."
+        )
 
     if max_projection_px is None:
         width = max(preprocessed_garment.front.image_rgba.shape[1], preprocessed_garment.back.image_rgba.shape[1])
