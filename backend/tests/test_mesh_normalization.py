@@ -162,7 +162,7 @@ def test_semantic_torso_region_allows_local_fit_without_releasing_sleeves():
     labels[15:105, 20:140] = 1
     labels[15:105, 20:55] = 2
     labels[15:105, 105:140] = 3
-    landmarks = {"left": (55.0, 60.0), "right": (105.0, 60.0)}
+    landmarks = {"left": (60.0, 60.0), "right": (100.0, 60.0)}
     constraints = [
         _constraint("flat_chest_width", landmarks["left"], landmarks["right"], 82.0),
         _constraint("body_length", (80.0, 15.0), (80.0, 104.0), 89.0),
