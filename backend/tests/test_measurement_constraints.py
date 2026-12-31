@@ -55,13 +55,12 @@ def test_builds_constraints_from_group_qualified_measurements():
         synthetic_views=("back",),
     )
 
-    assert len(report.constraints) == 6
+    assert len(report.constraints) == 5
     assert {item.measurement_name for item in report.constraints} == {
         "flat_chest_width",
         "shoulder_width",
         "body_length",
         "sleeve_length",
-        "upper_chest_width",
     }
 
     chest = next(item for item in report.constraints if item.measurement_name == "flat_chest_width")
@@ -69,15 +68,14 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert chest.target_pixels == 1180.0
     assert chest.source_pixels == 600.0
 
-    upper_chest = next(
-        item for item in report.constraints if item.measurement_name == "upper_chest_width"
+    # No independent upper-chest width is invented. The chest adjustment
+    # reaches this region through mesh-edge smoothing.
+    assert not any(
+        item.measurement_name == "upper_chest_width"
+        for item in report.constraints
     )
-    assert upper_chest.target_mm == 535.0
-    assert upper_chest.start == (35.0, 200.0)
-    assert upper_chest.end == (585.0, 200.0)
-    assert upper_chest.scale_reference is False
-    assert report.derived_measurements["finished_garment.upper_chest_width"] == 53.5
-    assert any("interpolated between" in warning for warning in report.warnings)
+    assert "finished_garment.upper_chest_width" not in report.derived_measurements
+    assert not any("interpolated between" in warning for warning in report.warnings)
 
     assert report.derived_measurements["finished_garment.chest_circumference"] == 118.0
     body_length = next(item for item in report.constraints if item.measurement_name == "body_length")
