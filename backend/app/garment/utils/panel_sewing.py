@@ -16,7 +16,8 @@ from typing import Sequence
 
 import cv2
 import numpy as np
-from scipy.spatial import Delaunay, QhullError
+from scipy.spatial import cKDTree
+import triangle as tr
 
 from app.garment.utils.panel_sewing_boundaries import (
     PanelBoundaryError,
@@ -107,6 +108,12 @@ def _inside(mask: np.ndarray, points: np.ndarray) -> np.ndarray:
 
 
 def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count: int, mirror_x: bool = False):
+    """Triangulate a polygon while preserving every sampled sewing edge.
+
+    Seam samples are projected onto the extracted silhouette and inserted into
+    its ordered boundary ring. Triangle's PSLG triangulator then guarantees
+    that consecutive ring vertices remain actual mesh edges.
+    """
     rgba = np.asarray(view.image_rgba)
     if rgba.ndim != 3 or rgba.shape[2] != 4:
         raise PanelSewingError(f"{view.view} panel image must be RGBA.")
@@ -117,44 +124,98 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
     if not contours:
         raise PanelSewingError(f"{view.view} panel has no silhouette.")
     contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+    if len(contour) < 3:
+        raise PanelSewingError(f"{view.view} panel silhouette has fewer than three boundary points.")
 
-    samples = [contour]
-    seam_counts = {}
+    sampled_paths = {}
     for name, path in seam_paths.items():
-        count = seam_sample_count
-        sampled = _resample_path(path, count)
+        sampled = _resample_path(path, seam_sample_count)
         if mirror_x:
             sampled[:, 0] = rgba.shape[1] - 1 - sampled[:, 0]
-        samples.append(sampled)
-        seam_counts[name] = sampled
+        sampled_paths[name] = sampled
+
+    # Project each seam sample onto the closest contour segment and insert it
+    # into that segment in perimeter order. This converts profile samples into
+    # genuine polygon boundary vertices instead of unconstrained Delaunay points.
+    insertions = [[] for _ in range(len(contour))]
+    projected_paths = {}
+    for name, sampled in sampled_paths.items():
+        projected = []
+        for point in sampled:
+            best = None
+            for edge_index in range(len(contour)):
+                a = contour[edge_index]
+                b = contour[(edge_index + 1) % len(contour)]
+                delta = b - a
+                denom = float(np.dot(delta, delta))
+                t = 0.0 if denom <= 1e-12 else float(np.clip(np.dot(point - a, delta) / denom, 0.0, 1.0))
+                candidate = a + t * delta
+                distance = float(np.linalg.norm(point - candidate))
+                if best is None or distance < best[0]:
+                    best = (distance, edge_index, t, candidate)
+            distance, edge_index, t, candidate = best
+            if distance > max(3.0, grid_step * 0.35):
+                raise PanelSewingError(
+                    f"{view.view}.{name}: seam sample is {distance:.2f}px from the "
+                    "segmented silhouette; refusing to fabricate a sewing edge."
+                )
+            projected.append(candidate)
+            if 1e-6 < t < 1.0 - 1e-6:
+                insertions[edge_index].append((t, candidate))
+        projected_paths[name] = np.asarray(projected, dtype=np.float64)
+
+    ring = []
+    for edge_index, point in enumerate(contour):
+        ring.append(point)
+        for _, inserted in sorted(insertions[edge_index], key=lambda item: item[0]):
+            if np.linalg.norm(inserted - ring[-1]) > 1e-5:
+                ring.append(inserted)
+    # Remove adjacent duplicates while retaining perimeter order.
+    clean_ring = []
+    for point in ring:
+        if not clean_ring or np.linalg.norm(point - clean_ring[-1]) > 1e-5:
+            clean_ring.append(point)
+    if len(clean_ring) > 1 and np.linalg.norm(clean_ring[0] - clean_ring[-1]) <= 1e-5:
+        clean_ring.pop()
+    ring = np.asarray(clean_ring, dtype=np.float64)
 
     yy, xx = np.mgrid[grid_step // 2:mask.shape[0]:grid_step,
                       grid_step // 2:mask.shape[1]:grid_step]
-    grid = np.column_stack((xx.ravel(), yy.ravel())).astype(np.float64)
-    grid = grid[_inside(mask, grid)]
-    samples.append(grid)
-    points = np.vstack(samples)
-    points = np.unique(np.round(points, 6), axis=0)
-    if len(points) < 4:
-        raise PanelSewingError(f"{view.view} panel has too few mesh points.")
-
+    interior = np.column_stack((xx.ravel(), yy.ravel())).astype(np.float64)
+    interior = interior[_inside(mask, interior)]
+    ring_keys = {tuple(np.round(point, 6)) for point in ring}
+    interior = np.asarray(
+        [point for point in interior if tuple(np.round(point, 6)) not in ring_keys],
+        dtype=np.float64,
+    ).reshape(-1, 2)
+    points = np.vstack((ring, interior))
+    segments = np.column_stack((
+        np.arange(len(ring), dtype=np.int32),
+        np.roll(np.arange(len(ring), dtype=np.int32), -1),
+    ))
     try:
-        triangles = Delaunay(points).simplices.astype(np.int64)
-    except QhullError as exc:
-        raise PanelSewingError(f"{view.view} panel triangulation failed: {exc}") from exc
-    centroids = points[triangles].mean(axis=1)
-    keep = _inside(mask, centroids)
-    triangles = triangles[keep]
+        triangulated = tr.triangulate(
+            {"vertices": points, "segments": segments},
+            "pQ",
+        )
+    except Exception as exc:
+        raise PanelSewingError(f"{view.view} constrained triangulation failed: {exc}") from exc
+    if "triangles" not in triangulated or "vertices" not in triangulated:
+        raise PanelSewingError(f"{view.view} constrained triangulation returned no faces.")
+    mesh_points = np.asarray(triangulated["vertices"], dtype=np.float64)
+    triangles = np.asarray(triangulated["triangles"], dtype=np.int64)
     if len(triangles) == 0:
-        raise PanelSewingError(f"{view.view} panel triangulation produced no interior faces.")
+        raise PanelSewingError(f"{view.view} constrained triangulation produced no interior faces.")
 
-    # Map each resampled seam coordinate back to its exact triangulation vertex.
-    lookup = {tuple(point): index for index, point in enumerate(points)}
-    seam_indices = {
-        name: np.asarray([lookup[tuple(np.round(point, 6))] for point in sampled], dtype=np.int64)
-        for name, sampled in seam_counts.items()
-    }
-    vertices = np.column_stack((points[:, 0], -points[:, 1], np.full(len(points), z)))
+    tree = cKDTree(mesh_points)
+    seam_indices = {}
+    for name, projected in projected_paths.items():
+        distances, indices = tree.query(projected, k=1)
+        if np.any(distances > 1e-4):
+            raise PanelSewingError(f"{view.view}.{name}: constrained seam vertices were not retained.")
+        seam_indices[name] = np.asarray(indices, dtype=np.int64)
+
+    vertices = np.column_stack((mesh_points[:, 0], -mesh_points[:, 1], np.full(len(mesh_points), z)))
     return vertices, triangles, seam_indices
 
 
