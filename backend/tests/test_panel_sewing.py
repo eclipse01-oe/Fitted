@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 
@@ -5,6 +6,18 @@ from app.garment.utils.panel_sewing import PanelSewingError, sew_two_panels
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 
 from test_panel_sewing_boundaries import _garment
+
+
+def _garment_with_synthetic_back():
+    garment = _garment_with_synthetic_back()
+    back = garment.back
+    width = back.image_rgba.shape[1]
+    back.image_rgba = cv2.flip(back.image_rgba, 1)
+    back.landmarks = {
+        name: (float(width - 1 - point[0]), float(point[1]))
+        for name, point in back.landmarks.items()
+    }
+    return garment
 
 
 def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
