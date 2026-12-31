@@ -192,6 +192,7 @@ class PreprocessGarmentImage:
                 # landmarks are incomplete; it is never fabricated or mirrored.
                 back_image, back_landmarks = back_rgba, dict(back_points)
                 residuals["back"] = ()
+            back_image = self._remove_inner_neckline_trace(back_image, back_landmarks)
             back = NormalizedGarmentView(
                 view="back",
                 image_rgba=back_image,
