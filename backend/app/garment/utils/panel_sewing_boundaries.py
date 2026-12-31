@@ -65,6 +65,7 @@ class TwoPanelGeometry:
     back: PanelGeometry
     sewing_pairs: tuple[SewingBoundaryPair, ...]
     length_tolerance: float
+    shape_tolerance: float
     status: str
 
 
@@ -252,6 +253,7 @@ def build_two_panel_geometry(
         back=back,
         sewing_pairs=tuple(pairs),
         length_tolerance=float(length_tolerance),
+        shape_tolerance=float(shape_tolerance),
         status=status,
     )
 
