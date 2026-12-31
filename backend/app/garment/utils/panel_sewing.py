@@ -239,23 +239,69 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
         tuple(np.round(point, 6)): index
         for index, point in enumerate(mesh_points)
     }
+
+    # Build the actual boundary graph from triangulated panel edges. Each
+    # profile seam is represented by the complete boundary-vertex chain
+    # between its endpoints, including any contour vertices between samples.
+    edge_incidence = {}
+    for face in triangles:
+        for a, b in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
+            edge = tuple(sorted((int(a), int(b))))
+            edge_incidence[edge] = edge_incidence.get(edge, 0) + 1
+    boundary_adjacency = {}
+    for (a, b), incidence in edge_incidence.items():
+        if incidence == 1:
+            boundary_adjacency.setdefault(a, set()).add(b)
+            boundary_adjacency.setdefault(b, set()).add(a)
+
+    def boundary_route(start_id, first_step, end_id):
+        route = [int(start_id)]
+        previous, current = int(start_id), int(first_step)
+        for _ in range(len(boundary_adjacency) + 1):
+            route.append(current)
+            if current == int(end_id):
+                return route
+            neighbours = boundary_adjacency.get(current, set()) - {previous}
+            if len(neighbours) != 1:
+                return []
+            previous, current = current, next(iter(neighbours))
+        return []
+
     seam_indices = {}
     for name, projected in projected_paths.items():
-        positions = projected_positions[name]
-        unwrapped = np.unwrap(positions * (2.0 * np.pi / len(contour))) * (len(contour) / (2.0 * np.pi))
-        order = np.argsort(unwrapped) if unwrapped[-1] >= unwrapped[0] else np.argsort(-unwrapped)
-        ordered_points = projected[order]
-        indices = []
-        for point in ordered_points:
-            key = tuple(np.round(point, 6))
-            if key in output_lookup:
-                indices.append(output_lookup[key])
-                continue
-            distance, index = tree.query(point, k=1)
+        start_point, end_point = projected[0], projected[-1]
+        start_key = tuple(np.round(start_point, 6))
+        end_key = tuple(np.round(end_point, 6))
+        start_id = output_lookup.get(start_key)
+        end_id = output_lookup.get(end_key)
+        if start_id is None:
+            distance, start_id = tree.query(start_point, k=1)
             if distance > 1e-4:
-                raise PanelSewingError(f"{view.view}.{name}: constrained seam vertices were not retained.")
-            indices.append(int(index))
-        seam_indices[name] = np.asarray(indices, dtype=np.int64)
+                raise PanelSewingError(f"{view.view}.{name}: first seam endpoint was not retained.")
+        if end_id is None:
+            distance, end_id = tree.query(end_point, k=1)
+            if distance > 1e-4:
+                raise PanelSewingError(f"{view.view}.{name}: last seam endpoint was not retained.")
+        neighbours = boundary_adjacency.get(int(start_id), set())
+        routes = [
+            boundary_route(start_id, neighbour, end_id)
+            for neighbour in neighbours
+        ]
+        routes = [route for route in routes if len(route) >= 2]
+        if not routes:
+            raise PanelSewingError(f"{view.view}.{name}: could not trace a real panel boundary chain.")
+        expected_length = float(np.linalg.norm(np.diff(projected, axis=0), axis=1).sum())
+
+        def route_length(route):
+            return float(np.linalg.norm(np.diff(mesh_points[np.asarray(route, dtype=np.int64)], axis=0), axis=1).sum())
+
+        selected = min(routes, key=lambda route: abs(route_length(route) - expected_length))
+        if abs(route_length(selected) - expected_length) > max(8.0, expected_length * 0.12):
+            raise PanelSewingError(
+                f"{view.view}.{name}: traced boundary chain differs from the profile seam "
+                f"length by {abs(route_length(selected) - expected_length):.2f}px."
+            )
+        seam_indices[name] = np.asarray(selected, dtype=np.int64)
 
     vertices = np.column_stack((mesh_points[:, 0], -mesh_points[:, 1], np.full(len(mesh_points), z)))
     return vertices, triangles, seam_indices
