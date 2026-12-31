@@ -149,6 +149,19 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
             landmark_ids[name] = None
             external_landmarks[name] = (x, y)
 
+    # Measurement anchors can fall a few pixels outside the binary alpha
+    # mask even when the semantic landmark is on the physical cloth edge.
+    # A fixed outside point cannot be optimized, so it makes the measurement
+    # impossible to satisfy. Snap only near-edge measurement anchors to the
+    # nearest foreground pixel; reject distant anchors rather than inventing
+    # a path through background.
+    mask_yx = np.argwhere(binary > 0)
+    if len(mask_yx) == 0:
+        raise MeshNormalizationError("The garment mask contains no foreground pixels.")
+    mask_xy = mask_yx[:, ::-1].astype(np.float64)
+    mask_tree = cKDTree(mask_xy)
+    snap_tolerance = max(6.0, min(h, w) * 0.01)
+
     constraint_ids = []
     for constraint in constraints:
         ids = []
@@ -156,13 +169,17 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
             x, y = float(point[0]), float(point[1])
             px, py = int(np.rint(x)), int(np.rint(y))
             if 0 <= px < w and 0 <= py < h and binary[py, px] > 0:
-                ids.append(_add_point(points, lookup, (x, y)))
+                anchor = (x, y)
             else:
-                # Measurement endpoints may legitimately lie just outside the
-                # segmented cloth (for example shoulder tips). Keep them as
-                # fixed, globally scaled semantic points instead of extending
-                # the garment mask or rejecting the whole measurement.
-                ids.append(None)
+                distance, nearest = mask_tree.query((x, y), k=1)
+                if float(distance) > snap_tolerance:
+                    raise MeshNormalizationError(
+                        f"{constraint.constraint_id}: measurement anchor "
+                        f"({x:.1f}, {y:.1f}) is {float(distance):.1f}px outside "
+                        f"the segmented garment (snap limit {snap_tolerance:.1f}px)."
+                    )
+                anchor = tuple(float(value) for value in mask_xy[int(nearest)])
+            ids.append(_add_point(points, lookup, anchor))
         if len(ids) < 2:
             raise MeshNormalizationError(
                 f"{constraint.constraint_id}: path needs at least two points."

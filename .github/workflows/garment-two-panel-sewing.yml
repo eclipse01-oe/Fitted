@@ -65,7 +65,7 @@ jobs:
         run: |
           OBJ="image/test/two-panel-sewing/two-panel-sewn-garment.obj"
           STATUS="image/test/two-panel-sewing/sewing-status.json"
-          if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "success"' "$STATUS"; then
+          if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "passed"' "$STATUS"; then
             blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png"
             test -s "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
           else
@@ -92,3 +92,19 @@ jobs:
             backend/image/test/two-panel-sewing/
           if-no-files-found: warn
           retention-days: 14
+      - name: Enforce reconstruction result
+        if: always()
+        run: |
+          STATUS="image/test/two-panel-sewing/sewing-status.json"
+          if [ ! -f "$STATUS" ]; then
+            echo "Missing sewing-status.json; reconstruction did not produce a result."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          status = json.loads(Path("image/test/two-panel-sewing/sewing-status.json").read_text())
+          print(json.dumps(status, indent=2))
+          if status.get("status") != "passed":
+              raise SystemExit("Garment reconstruction did not pass validation.")
+          PY
