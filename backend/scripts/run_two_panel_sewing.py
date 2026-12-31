@@ -15,7 +15,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
-from app.garment.utils.panel_sewing import sew_two_panels
+from app.garment.utils.panel_sewing import _neckline_landmark_path, sew_two_panels
 from app.garment.utils.garment_3d_shape import shape_garment_3d
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
@@ -34,6 +34,16 @@ def _draw_panel(view, geometry, path: Path, title: str) -> None:
             cv2.putText(canvas, boundary.name, (int(x), int(y) - 5),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.38, colors[index % len(colors)], 1,
                         cv2.LINE_AA)
+    view_name = getattr(view, "view", "front")
+    neckline = _neckline_landmark_path(view, view_name=view_name)
+    neckline_points = np.rint(neckline).astype(np.int32).reshape(-1, 1, 2)
+    cv2.polylines(canvas, [neckline_points], False, (0, 165, 255), 4, cv2.LINE_AA)
+    neckline_label = "INNER FRONT NECKLINE" if view_name == "front" else "OUTER BACK NECKLINE"
+    midpoint = neckline_points[len(neckline_points) // 2, 0]
+    cv2.putText(
+        canvas, neckline_label, (int(midpoint[0]) - 75, int(midpoint[1]) - 12),
+        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 165, 255), 1, cv2.LINE_AA,
+    )
     cv2.putText(canvas, title, (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7,
                 (255, 255, 255), 2, cv2.LINE_AA)
     cv2.imwrite(str(path), canvas)
