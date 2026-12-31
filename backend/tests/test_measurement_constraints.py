@@ -55,18 +55,29 @@ def test_builds_constraints_from_group_qualified_measurements():
         synthetic_views=("back",),
     )
 
-    assert len(report.constraints) == 5
+    assert len(report.constraints) == 6
     assert {item.measurement_name for item in report.constraints} == {
         "flat_chest_width",
         "shoulder_width",
         "body_length",
         "sleeve_length",
+        "upper_chest_width",
     }
 
     chest = next(item for item in report.constraints if item.measurement_name == "flat_chest_width")
     assert chest.target_mm == 590.0
     assert chest.target_pixels == 1180.0
     assert chest.source_pixels == 600.0
+
+    upper_chest = next(
+        item for item in report.constraints if item.measurement_name == "upper_chest_width"
+    )
+    assert upper_chest.target_mm == 535.0
+    assert upper_chest.start == (35.0, 200.0)
+    assert upper_chest.end == (585.0, 200.0)
+    assert upper_chest.scale_reference is False
+    assert report.derived_measurements["finished_garment.upper_chest_width"] == 53.5
+    assert any("interpolated between" in warning for warning in report.warnings)
 
     assert report.derived_measurements["finished_garment.chest_circumference"] == 118.0
     body_length = next(item for item in report.constraints if item.measurement_name == "body_length")
@@ -154,3 +165,24 @@ def test_duplicate_measurement_in_same_group_is_rejected():
             landmarks_by_view={"front": _front_landmarks()},
             synthetic_views=("back",),
         )
+
+
+def test_explicit_upper_chest_measurement_overrides_interpolated_transition():
+    measurements = _measurements()
+    measurements["finished_garment"].append(
+        {"name": "upper_chest_width", "value": 52, "unit": "cm"}
+    )
+    report = build_measurement_constraints(
+        measurement_data=measurements,
+        schema=get_measurement_landmark_schema("short_sleeve_shirt"),
+        landmarks_by_view={"front": _front_landmarks()},
+        synthetic_views=("back",),
+    )
+
+    upper_chest = next(
+        item for item in report.constraints if item.measurement_name == "upper_chest_width"
+    )
+    assert upper_chest.target_mm == 520.0
+    assert upper_chest.scale_reference is True
+    assert "finished_garment.upper_chest_width" not in report.derived_measurements
+    assert not any("interpolated between" in warning for warning in report.warnings)
