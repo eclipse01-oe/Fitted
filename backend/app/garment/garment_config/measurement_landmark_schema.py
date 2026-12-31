@@ -254,7 +254,7 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
         ),
         MeasurementLandmarkMapping(
             "body_length", "finished_garment", "back", "mapped",
-            "straight_line", _point("collar_l"), _point("body_length_hem"),
+            "straight_line", _point("high_point_shoulder_center"), _point("hem_center"),
             required=False, weight=2.5, tolerance_mm=4.0,
             reason="Apply independently when a real back image is supplied.",
         ),
