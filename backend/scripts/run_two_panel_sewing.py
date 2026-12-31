@@ -115,7 +115,7 @@ def main() -> int:
             panel_separation_px=36.0,
             grid_step=10,
             seam_samples=64,
-            require_compatible_seams=False,
+            require_compatible_seams=True,
         )
         mesh.write_obj(args.output_dir / "two-panel-sewn-garment.obj")
         mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")
@@ -141,12 +141,30 @@ def main() -> int:
             "vertices": int(len(mesh.vertices)),
             "faces": int(len(mesh.faces)),
             "seam_bridge_faces": mesh.seam_face_count,
+            "normalization": {
+                view: [
+                    {
+                        "constraint_id": item.constraint_id,
+                        "target_pixels": item.target_pixels,
+                        "actual_pixels": item.actual_pixels,
+                        "error_mm": item.error_mm,
+                        "within_tolerance": item.within_tolerance,
+                    }
+                    for item in values
+                ]
+                for view, values in garment.normalization_residuals.items()
+            },
+            "normalization_warnings": list(garment.normalization_warnings),
             "mannequin_fitted": False,
             "note": "This is a sewn image-space shell preview, not a mannequin-draped garment.",
         }
         status_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report, indent=2))
-        return 0 if mesh.connected_component_count == 1 else 2
+        if mesh.connected_component_count != 1:
+            return 2
+        if geometry.status != "pass":
+            return 3
+        return 0
     except Exception as exc:
         failure = {
             "status": "failed",
