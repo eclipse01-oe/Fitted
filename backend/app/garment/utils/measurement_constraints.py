@@ -43,6 +43,7 @@ class MeasurementConstraint:
     source_pixels: float
     weight: float
     tolerance_mm: float
+    scale_reference: bool = True
 
     @property
     def source_mm_at_target_scale(self) -> float:
@@ -143,6 +144,7 @@ def _constraint_from_mapping(
     value_mm: float,
     landmarks_by_view: Mapping[str, Mapping[str, tuple[float, float]]],
     target_pixels_per_mm: float,
+    scale_reference: bool = True,
 ) -> MeasurementConstraint:
     view = mapping.view
     if view not in landmarks_by_view:
@@ -200,6 +202,7 @@ def _constraint_from_mapping(
         source_pixels=source_pixels,
         weight=float(mapping.weight),
         tolerance_mm=float(mapping.tolerance_mm),
+        scale_reference=bool(scale_reference),
     )
 
 
@@ -313,6 +316,53 @@ def build_measurement_constraints(
             warnings.append(str(exc))
             continue
         constraints.append(constraint)
+
+    # If the user has not supplied a separate upper-chest measurement,
+    # create a geometric transition constraint halfway between the measured
+    # shoulder and chest widths. This is an interpolation for shape continuity,
+    # not a claimed physical measurement. It must not influence global scale a
+    # second time because its target is derived from two existing dimensions.
+    upper_chest_key = ("finished_garment", "upper_chest_width")
+    shoulder_key = ("finished_garment", "shoulder_width")
+    chest_key = ("finished_garment", "flat_chest_width")
+    if upper_chest_key not in indexed and shoulder_key in indexed and chest_key in indexed:
+        shoulder_value, shoulder_unit = indexed[shoulder_key]
+        chest_value, chest_unit = indexed[chest_key]
+        shoulder_mm = shoulder_value * UNIT_TO_MM[shoulder_unit]
+        chest_mm = chest_value * UNIT_TO_MM[chest_unit]
+        upper_chest_mm = (shoulder_mm + chest_mm) * 0.5
+        for view in ("front", "back"):
+            if view in synthetic or view not in landmarks_by_view:
+                continue
+            mapping = next((
+                item for item in schema.mappings
+                if item.measurement_group == "finished_garment"
+                and item.measurement_name == "upper_chest_width"
+                and item.view == view
+                and item.status == "mapped"
+            ), None)
+            if mapping is None:
+                continue
+            try:
+                constraint = _constraint_from_mapping(
+                    mapping,
+                    value_mm=upper_chest_mm,
+                    landmarks_by_view=landmarks_by_view,
+                    target_pixels_per_mm=target_pixels_per_mm,
+                    scale_reference=False,
+                )
+            except MeasurementConstraintError as exc:
+                warnings.append(str(exc))
+                continue
+            constraints.append(constraint)
+            derived["finished_garment.upper_chest_width"] = (
+                upper_chest_mm / UNIT_TO_MM[default_unit]
+            )
+            warnings.append(
+                f"finished_garment.upper_chest_width/{view}: interpolated between "
+                "shoulder_width and flat_chest_width for a continuous upper-body "
+                "shape; this is not an independent physical measurement."
+            )
 
     if not constraints:
         raise MeasurementConstraintError(
