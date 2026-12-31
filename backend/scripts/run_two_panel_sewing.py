@@ -141,6 +141,13 @@ def main() -> int:
             "vertices": int(len(mesh.vertices)),
             "faces": int(len(mesh.faces)),
             "seam_bridge_faces": mesh.seam_face_count,
+            "topology": {
+                "seam_boundary_edges_present": mesh.seam_boundary_edges_present,
+                "seam_boundary_edges_total": mesh.seam_boundary_edges_total,
+                "boundary_edge_count": mesh.boundary_edge_count,
+                "nonmanifold_edge_count": mesh.nonmanifold_edge_count,
+                "zero_area_face_count": mesh.zero_area_face_count,
+            },
             "normalization": {
                 view: [
                     {
@@ -164,6 +171,10 @@ def main() -> int:
             return 2
         if geometry.status != "pass":
             return 3
+        if mesh.seam_boundary_edges_present != mesh.seam_boundary_edges_total:
+            return 4
+        if mesh.nonmanifold_edge_count or mesh.zero_area_face_count:
+            return 5
         return 0
     except Exception as exc:
         failure = {
