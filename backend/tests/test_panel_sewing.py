@@ -80,3 +80,30 @@ def test_refuses_incompatible_seams_when_strict_sewing_requested():
             geometry, garment.front, garment.back,
             require_compatible_seams=True,
         )
+
+
+def test_duplicate_pslg_points_are_merged_and_segments_remapped():
+    from app.garment.utils.panel_sewing import _merge_duplicate_points
+
+    points = np.asarray([
+        [0.0, 0.0], [1.0, 0.0], [1.0 + 1e-7, 0.0],
+        [1.0, 1.0], [0.0, 1.0], [0.5, 0.5],
+    ])
+    segments = np.asarray([[0, 1], [2, 3], [3, 4], [4, 0]], dtype=np.int32)
+
+    merged, remapped = _merge_duplicate_points(points, segments, tolerance=1e-5)
+
+    assert len(merged) == 5
+    assert remapped.tolist() == [[0, 1], [1, 2], [2, 3], [3, 0]]
+    assert len({tuple(sorted(edge)) for edge in remapped.tolist()}) == len(remapped)
+
+
+@pytest.mark.parametrize("outline", [
+    np.asarray([[0, 0], [2, 2], [0, 2], [2, 0]], dtype=float),
+    np.asarray([[0, 0], [2, 0], [1, 0], [2, 2], [0, 2]], dtype=float),
+])
+def test_rejects_self_crossing_or_self_touching_panel_outline(outline):
+    from app.garment.utils.panel_sewing import _validate_simple_outline
+
+    with pytest.raises(PanelSewingError, match="self-touches or crosses"):
+        _validate_simple_outline(outline)
