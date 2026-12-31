@@ -17,6 +17,9 @@ class FixedDetector:
             "shoulder_l": (width * 0.28, height * 0.2),
             "shoulder_r": (width * 0.72, height * 0.2),
             "cuff_r": (width * 0.88, height * 0.404),
+            "cuff_l": (width * 0.12, height * 0.404),
+            "cuff_l_inner": (width * 0.18, height * 0.45),
+            "cuff_r_inner": (width * 0.82, height * 0.45),
         }
 
 
