@@ -30,7 +30,7 @@ def shape_garment_3d(
     shoulder_width_px: float | None = None,
     sleeve_length_px: float | None = None,
     sleeve_depth_ratio: float = 0.28,
-    torso_depth_ratio: float = 0.18,
+    torso_depth_ratio: float = 0.72,
     sleeve_blend_px: float = 55.0,
 ) -> SewnGarmentMesh:
     """Curve sewn panels into a measured torso and sleeve shell."""
@@ -55,7 +55,7 @@ def shape_garment_3d(
         not np.isfinite(sleeve_length_px) or sleeve_length_px <= 0
     ):
         raise PanelSewingError("Finished sleeve length must be positive and finite.")
-    if not 0 < sleeve_depth_ratio < 1 or not 0 < torso_depth_ratio < 0.5 or sleeve_blend_px <= 0:
+    if not 0 < sleeve_depth_ratio < 1 or not 0 < torso_depth_ratio < 1.0 or sleeve_blend_px <= 0:
         raise PanelSewingError("Torso/sleeve depth ratios and blend width must be positive and valid.")
 
     # Armpits are internal torso/sleeve construction junctions, not cuff
@@ -170,7 +170,9 @@ def shape_garment_3d(
     # Keep the measured/image-derived X silhouette. Do not force a circular
     # cross-section from chest circumference: one circumference does not
     # determine torso depth. Instead, derive each row's local half-width from
-    # the garment mask and apply a profile-controlled, elliptical depth prior.
+    # the garment mask and apply a profile-controlled, elliptical depth prior. The default is deliberately
+    # configurable; it is a construction prior, not a value inferred from
+    # circumference alone.
     # This preserves the actual taper from chest to hem while keeping the
     # front/back panels continuous at their shared side boundaries.
     binary = mask > 0
