@@ -43,9 +43,11 @@ def test_uniform_measurement_scale_warps_rgba_and_landmarks_without_xy_resize():
     assert result.image_rgba[:, :, 3].max() == 255
     assert result.image_rgba[:, :, 3].sum() > 0
     assert set(result.landmarks) == set(landmarks)
-    assert result.triangles.shape == (0, 3)  # affine normalization does not deform a mesh
+    assert result.triangles.ndim == 2 and result.triangles.shape[1] == 3
+    assert len(result.triangles) > 0
     assert all(abs(item.error_mm) < 0.1 for item in result.residuals)
     assert np.isfinite(result.target_vertices).all()
+    assert result.evaluations > 0
 
 
 def test_solver_rejects_empty_constraints():
