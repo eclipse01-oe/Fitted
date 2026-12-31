@@ -233,15 +233,26 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
         raise PanelSewingError(f"{view.view} constrained triangulation produced no interior faces.")
 
     tree = cKDTree(mesh_points)
+    output_lookup = {
+        tuple(np.round(point, 6)): index
+        for index, point in enumerate(mesh_points)
+    }
     seam_indices = {}
     for name, projected in projected_paths.items():
         positions = projected_positions[name]
         unwrapped = np.unwrap(positions * (2.0 * np.pi / len(contour))) * (len(contour) / (2.0 * np.pi))
         order = np.argsort(unwrapped) if unwrapped[-1] >= unwrapped[0] else np.argsort(-unwrapped)
         ordered_points = projected[order]
-        distances, indices = tree.query(ordered_points, k=1)
-        if np.any(distances > 1e-4):
-            raise PanelSewingError(f"{view.view}.{name}: constrained seam vertices were not retained.")
+        indices = []
+        for point in ordered_points:
+            key = tuple(np.round(point, 6))
+            if key in output_lookup:
+                indices.append(output_lookup[key])
+                continue
+            distance, index = tree.query(point, k=1)
+            if distance > 1e-4:
+                raise PanelSewingError(f"{view.view}.{name}: constrained seam vertices were not retained.")
+            indices.append(int(index))
         seam_indices[name] = np.asarray(indices, dtype=np.int64)
 
     vertices = np.column_stack((mesh_points[:, 0], -mesh_points[:, 1], np.full(len(mesh_points), z)))
