@@ -185,6 +185,35 @@ def test_semantic_torso_region_allows_local_fit_without_releasing_sleeves():
     py = np.clip(np.rint(result.source_vertices[:, 1]).astype(int), 0, 119)
     vertex_regions = labels[py, px]
 
-    assert displacement[vertex_regions == 1].max() <= span * 0.2201
+    assert displacement[vertex_regions == 1].max() <= span * 0.1801
     assert displacement[vertex_regions == 2].max() <= span * 0.0501
     assert displacement[vertex_regions == 3].max() <= span * 0.0501
+
+
+
+def test_flat_chest_width_anchor_moves_horizontally_without_lifting_armhole():
+    image = np.zeros((100, 140, 4), dtype=np.uint8)
+    image[10:90, 20:120, 3] = 255
+    labels = np.zeros((100, 140), dtype=np.uint8)
+    labels[10:90, 20:120] = 1
+    start, end = (30.0, 50.0), (110.0, 50.0)
+    chest = _constraint("flat_chest_width", start, end, 104.0)
+    chest.measurement_name = "flat_chest_width"
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks={"armpit_l": start, "armpit_r": end},
+        constraints=[chest],
+        region_labels=labels,
+        max_local_deformation_fraction=0.04,
+    )
+
+    centre = result.source_vertices.mean(axis=0)
+    baseline = (result.source_vertices - centre) * (104.0 / 80.0) + centre
+    start_index = int(np.argmin(np.linalg.norm(result.source_vertices - start, axis=1)))
+    end_index = int(np.argmin(np.linalg.norm(result.source_vertices - end, axis=1)))
+    vertical_shift = np.abs(result.target_vertices[[start_index, end_index], 1] - baseline[[start_index, end_index], 1])
+    horizontal_shift = np.abs(result.target_vertices[[start_index, end_index], 0] - baseline[[start_index, end_index], 0])
+
+    assert float(vertical_shift.max()) <= max(np.ptp(baseline[:, 0]), np.ptp(baseline[:, 1])) * 0.0401
+    assert float(horizontal_shift.max()) <= max(np.ptp(baseline[:, 0]), np.ptp(baseline[:, 1])) * 0.1801
