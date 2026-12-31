@@ -121,6 +121,9 @@ class PreprocessGarmentImage:
         front_points = self._anchor_body_length_hem(
             front_rgba, front_points, view="front"
         )
+        front_points = self._anchor_hem_corners(
+            front_rgba, front_points, view="front"
+        )
         front_points = self._anchor_hem_center(
             front_rgba, front_points, view="front"
         )
@@ -137,6 +140,9 @@ class PreprocessGarmentImage:
             back_rgba, back_crop = self._segment_and_crop(back_rgb)
             back_points = self._crop_landmarks(back_original, back_crop)
             back_points = self._anchor_body_length_hem(
+                back_rgba, back_points, view="back"
+            )
+            back_points = self._anchor_hem_corners(
                 back_rgba, back_points, view="back"
             )
             back_points = self._anchor_hem_center(
@@ -299,6 +305,33 @@ class PreprocessGarmentImage:
         anchored = dict(landmarks)
         # This is a derived measurement anchor, not a fabricated HRNet point.
         anchored["body_length_hem"] = (float(boundary_column), float(boundary_y))
+        return anchored
+
+    @staticmethod
+    def _anchor_hem_corners(rgba, landmarks, *, view):
+        """Derive missing hem-corner anchors from the lower silhouette contour.
+
+        HRNet's hem-corner predictions are retained when available. If a
+        detector/test fixture omits them, the lower contour supplies the two
+        outer hem endpoints; no image pixels are moved to create these anchors.
+        """
+        if {"hem_l_corner", "hem_r_corner"} <= set(landmarks):
+            return dict(landmarks)
+        mask = np.where(np.asarray(rgba)[:, :, 3] > 0, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if not contours:
+            raise GarmentInputError(f"{view} segmentation has no contour for hem-corner derivation.")
+        contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+        lower = contour[contour[:, 1] >= np.percentile(contour[:, 1], 78)]
+        if len(lower) < 2:
+            raise GarmentInputError(f"{view} segmentation has insufficient lower contour for hem-corner derivation.")
+        left = lower[int(np.argmin(lower[:, 0]))]
+        right = lower[int(np.argmax(lower[:, 0]))]
+        if right[0] - left[0] < max(8.0, rgba.shape[1] * 0.15):
+            raise GarmentInputError(f"{view} derived hem corners are too close to define the garment hem.")
+        anchored = dict(landmarks)
+        anchored.setdefault("hem_l_corner", (float(left[0]), float(left[1])))
+        anchored.setdefault("hem_r_corner", (float(right[0]), float(right[1])))
         return anchored
 
     @staticmethod
