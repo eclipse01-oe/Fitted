@@ -47,6 +47,7 @@ class SewingBoundaryPair:
     front: TracedBoundary
     back: TracedBoundary
     relative_length_difference: float
+    normalized_shape_difference: float
     status: str
 
 
@@ -96,6 +97,39 @@ def _shortest_contour_arc(contour: np.ndarray, start: int, end: int) -> list[np.
     forward = _forward_arc(contour, start, end)
     backward = list(reversed(_forward_arc(contour, end, start)))
     return forward if _polyline_length(forward) <= _polyline_length(backward) else backward
+
+
+def _normalized_shape(points: Sequence[Sequence[float]], samples: int = 21) -> np.ndarray:
+    """Resample a path and express it in a unit-length endpoint-aligned frame."""
+    values = np.asarray(points, dtype=np.float64)
+    segment_lengths = np.linalg.norm(np.diff(values, axis=0), axis=1)
+    cumulative = np.concatenate(([0.0], np.cumsum(segment_lengths)))
+    total = float(cumulative[-1])
+    if total <= 1e-9:
+        raise PanelBoundaryError("Cannot compare a zero-length sewing boundary.")
+    targets = np.linspace(0.0, total, samples)
+    sampled = np.column_stack((
+        np.interp(targets, cumulative, values[:, 0]),
+        np.interp(targets, cumulative, values[:, 1]),
+    ))
+    axis = sampled[-1] - sampled[0]
+    axis_length = float(np.linalg.norm(axis))
+    if axis_length <= 1e-9:
+        raise PanelBoundaryError("Sewing boundary endpoints coincide.")
+    angle = math.atan2(axis[1], axis[0])
+    rotation = np.array([
+        [math.cos(angle), math.sin(angle)],
+        [-math.sin(angle), math.cos(angle)],
+    ])
+    return ((sampled - sampled[0]) @ rotation.T) / total
+
+
+def _shape_difference(a: TracedBoundary, b: TracedBoundary) -> float:
+    first = _normalized_shape(a.points)
+    second = _normalized_shape(b.points)
+    if first.shape != second.shape:
+        raise PanelBoundaryError("Cannot compare sewing paths with different sample counts.")
+    return float(np.sqrt(np.mean(np.sum((first - second) ** 2, axis=1))))
 
 
 def _trace_view(view_data, view_name: str, max_projection_px: float) -> PanelGeometry:
@@ -167,6 +201,7 @@ def build_two_panel_geometry(
     *,
     length_tolerance: float = 0.03,
     max_projection_px: float | None = None,
+    shape_tolerance: float = 0.08,
 ) -> TwoPanelGeometry:
     """Trace and pair the front/back sewing boundaries from preprocessed views.
 
@@ -176,6 +211,8 @@ def build_two_panel_geometry(
     """
     if not 0 <= length_tolerance < 1:
         raise ValueError("length_tolerance must be in [0, 1).")
+    if not 0 <= shape_tolerance < 1:
+        raise ValueError("shape_tolerance must be in [0, 1).")
     if max_projection_px is None:
         width = max(
             preprocessed_garment.front.image_rgba.shape[1],
@@ -197,12 +234,17 @@ def build_two_panel_geometry(
     for name in _SEWING_PATHS:
         a, b = front_by_name[name], back_by_name[name]
         relative = abs(a.length_px - b.length_px) / max((a.length_px + b.length_px) / 2.0, 1e-9)
+        shape_difference = _shape_difference(a, b)
         pairs.append(SewingBoundaryPair(
             name=name,
             front=a,
             back=b,
             relative_length_difference=relative,
-            status="pass" if relative <= length_tolerance else "review",
+            normalized_shape_difference=shape_difference,
+            status=(
+                "pass" if relative <= length_tolerance and shape_difference <= shape_tolerance
+                else "review"
+            ),
         ))
     status = "pass" if all(pair.status == "pass" for pair in pairs) else "review"
     return TwoPanelGeometry(
