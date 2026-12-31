@@ -221,9 +221,24 @@ def _trace_view(view_data, view_name: str, panel_definition, profile, max_projec
     if len(contour) < 12:
         raise PanelBoundaryError(f"{view_name} garment contour is too small to trace.")
 
+    # The hem centre is a geometric construction anchor, not a detector
+    # landmark. Re-derive it from the normalized silhouette when it is absent
+    # from the normalized landmark map (for example after a mesh warp).
+    landmarks = dict(view_data.landmarks)
+    if "hem_center" not in landmarks and {"hem_l_corner", "hem_r_corner"} <= set(landmarks):
+        left = np.asarray(landmarks["hem_l_corner"], dtype=np.float64)
+        right = np.asarray(landmarks["hem_r_corner"], dtype=np.float64)
+        if left.shape == (2,) and right.shape == (2,) and right[0] > left[0]:
+            centre_x = float((left[0] + right[0]) / 2.0)
+            lower_band = contour[contour[:, 1] >= np.percentile(contour[:, 1], 70)]
+            if len(lower_band):
+                candidate = lower_band[int(np.argmin(np.abs(lower_band[:, 0] - centre_x)))]
+                if candidate[1] >= max(left[1], right[1]) - max(4.0, rgba.shape[0] * 0.03):
+                    landmarks["hem_center"] = (float(candidate[0]), float(candidate[1]))
+
     for segment in panel_definition.boundary_segments:
         for name in (segment.start_landmark, segment.end_landmark, *segment.control_landmarks):
-            if name not in view_data.landmarks:
+            if name not in landmarks:
                 raise PanelBoundaryError(
                     f"{view_name} panel outline is missing profile landmark '{name}'."
                 )
@@ -233,8 +248,12 @@ def _trace_view(view_data, view_name: str, panel_definition, profile, max_projec
         edge for edge in construction.edges
         if edge.source_view == view_name and edge.role == "panel_seam"
     ]
+    # Trace using the complete, validated landmark set including any
+    # silhouette-derived construction anchors above.
+    from dataclasses import replace
+    trace_view = replace(view_data, landmarks=landmarks)
     boundaries = tuple(
-        _trace_edge(view_data, view_name, edge, contour, max_projection_px)
+        _trace_edge(trace_view, view_name, edge, contour, max_projection_px)
         for edge in edges
     )
     return PanelGeometry(
