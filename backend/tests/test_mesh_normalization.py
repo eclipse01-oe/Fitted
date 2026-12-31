@@ -52,6 +52,7 @@ def test_uniform_measurement_scale_warps_rgba_and_landmarks_without_xy_resize():
 
 
 def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_motion():
+    # Width and height deliberately demand incompatible scale factors.
     image = np.zeros((100, 120, 4), dtype=np.uint8)
     image[20:80, 20:100, 3] = 255
     landmarks = {"left": (20.0, 50.0), "right": (99.0, 50.0)}
