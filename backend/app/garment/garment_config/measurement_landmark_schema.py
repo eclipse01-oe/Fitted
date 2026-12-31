@@ -187,6 +187,10 @@ def _point(name: str) -> MeasurementAnchor:
     return MeasurementAnchor("landmark", (name,))
 
 
+def _midpoint(left: str, right: str) -> MeasurementAnchor:
+    return MeasurementAnchor("midpoint", (left, right))
+
+
 
 SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
     profile_name="short_sleeve_shirt",
@@ -218,16 +222,29 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             required=False, weight=2.0,
             reason="Apply only when a real back image is supplied.",
         ),
-        # GarmentIQ names only the right outer cuff corner. FITTED's
-        # sleeve_length is measured to the cuff centre, so the named corner
-        # cannot be substituted. Keep this measurement visible but do not use
-        # it until the opposite cuff endpoint is derived from the silhouette.
+        # Sleeve length is the straight shoulder-to-cuff-centre chord.
+        # Cuff centres are derived from the detected inner/outer cuff corners.
         MeasurementLandmarkMapping(
-            "sleeve_length", "finished_garment", None, "unsupported",
-            reason=(
-                "Only the outer right cuff corner is named by HRNet; "
-                "the cuff-centre endpoint must be derived from the silhouette."
-            ),
+            "sleeve_length", "finished_garment", "front", "mapped",
+            "straight_line", _point("shoulder_l"), _point("cuff_l_center"),
+            required=True, weight=1.5, tolerance_mm=3.0,
+        ),
+        MeasurementLandmarkMapping(
+            "sleeve_length", "finished_garment", "front", "mapped",
+            "straight_line", _point("shoulder_r"), _point("cuff_r_center"),
+            required=True, weight=1.5, tolerance_mm=3.0,
+        ),
+        MeasurementLandmarkMapping(
+            "sleeve_length", "finished_garment", "back", "mapped",
+            "straight_line", _point("shoulder_l"), _point("cuff_l_center"),
+            required=False, weight=1.5, tolerance_mm=3.0,
+            reason="Apply to a real back image; synthetic backs are excluded.",
+        ),
+        MeasurementLandmarkMapping(
+            "sleeve_length", "finished_garment", "back", "mapped",
+            "straight_line", _point("shoulder_r"), _point("cuff_r_center"),
+            required=False, weight=1.5, tolerance_mm=3.0,
+            reason="Apply to a real back image; synthetic backs are excluded.",
         ),
         # Body length follows the declared high-point shoulder centre to hem-centre path.
         MeasurementLandmarkMapping(
