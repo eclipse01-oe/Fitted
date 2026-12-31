@@ -47,8 +47,9 @@ def main() -> None:
         obj.data.materials.append(material)
 
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items.keys() else "BLENDER_EEVEE"
-    scene.eevee.taa_render_samples = 32 if hasattr(scene, "eevee") else 16
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if hasattr(scene, "eevee_next") else "BLENDER_EEVEE"
+    if hasattr(scene, "eevee"):
+        scene.eevee.taa_render_samples = 32
     scene.render.resolution_x = 1200
     scene.render.resolution_y = 1200
     scene.render.resolution_percentage = 100
