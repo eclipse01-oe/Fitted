@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import math
 import sys
 from pathlib import Path
 
@@ -66,6 +65,10 @@ def main() -> None:
     aim(camera, center)
     camera.data.type = "ORTHO"
     camera.data.ortho_scale = extent * 2.35
+    # OBJ coordinates are image-space pixels, not metres. Blender's default
+    # camera far clip (1000 units) can exclude the whole garment.
+    camera.data.clip_start = max(extent * 0.001, 0.001)
+    camera.data.clip_end = extent * 10.0
     scene.camera = camera
 
     for location, energy, size in [
