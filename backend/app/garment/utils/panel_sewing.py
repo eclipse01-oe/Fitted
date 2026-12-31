@@ -177,7 +177,8 @@ def _validate_simple_outline(ring: np.ndarray, *, tolerance: float = 1e-8) -> No
         raise PanelSewingError("Panel outline has zero area.")
 
     def orient(a, b, c):
-        return float(np.cross(b - a, c - a))
+        ab, ac = b - a, c - a
+        return float(ab[0] * ac[1] - ab[1] * ac[0])
 
     def on_segment(a, b, p):
         return (
