@@ -270,8 +270,8 @@ def _trace_view(view_data, view_name: str, panel_definition, profile, max_projec
         trace_view = copy(view_data)
         trace_view.landmarks = landmarks
     internal_landmarks = frozenset((
-        *profile.internal_landmarks,
-        *profile.construction_junction_landmarks,
+        *panel_definition.internal_landmarks,
+        *panel_definition.construction_junction_landmarks,
     ))
     boundaries = tuple(
         _trace_edge(
