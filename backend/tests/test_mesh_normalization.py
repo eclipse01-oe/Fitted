@@ -153,3 +153,38 @@ def test_uniform_normalization_preserves_silhouette_proportions():
     output_height = ys.max() - ys.min() + 1
     assert abs(output_width / output_height - 110 / 90) < 0.03
     assert np.all(result.image_rgba[ys, xs, :3] == (90, 130, 170))
+
+
+def test_semantic_torso_region_allows_local_fit_without_releasing_sleeves():
+    image = np.zeros((120, 160, 4), dtype=np.uint8)
+    image[15:105, 20:140, 3] = 255
+    labels = np.zeros((120, 160), dtype=np.uint8)
+    labels[15:105, 20:140] = 1
+    labels[15:105, 20:55] = 2
+    labels[15:105, 105:140] = 3
+    landmarks = {"left": (55.0, 60.0), "right": (105.0, 60.0)}
+    constraints = [
+        _constraint("flat_chest_width", landmarks["left"], landmarks["right"], 82.0),
+        _constraint("body_length", (80.0, 15.0), (80.0, 104.0), 89.0),
+    ]
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks=landmarks,
+        constraints=constraints,
+        region_labels=labels,
+        max_local_deformation_fraction=0.04,
+    )
+
+    centre = result.source_vertices.mean(axis=0)
+    scales = [c.target_pixels / c.source_pixels for c in constraints]
+    baseline = (result.source_vertices - centre) * float(np.median(scales)) + centre
+    displacement = np.abs(result.target_vertices - baseline).max(axis=1)
+    span = max(float(np.ptp(baseline[:, 0])), float(np.ptp(baseline[:, 1])), 1.0)
+    px = np.clip(np.rint(result.source_vertices[:, 0]).astype(int), 0, 159)
+    py = np.clip(np.rint(result.source_vertices[:, 1]).astype(int), 0, 119)
+    vertex_regions = labels[py, px]
+
+    assert displacement[vertex_regions == 1].max() <= span * 0.2201
+    assert displacement[vertex_regions == 2].max() <= span * 0.0501
+    assert displacement[vertex_regions == 3].max() <= span * 0.0501
