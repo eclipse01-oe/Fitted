@@ -15,6 +15,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("obj", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--texture", type=Path)
     args = parser.parse_args(argv)
     if not args.obj.is_file():
         raise FileNotFoundError(args.obj)
@@ -45,11 +46,18 @@ def main() -> None:
     extent = max(span.x, span.y, span.z, 1.0)
 
     material = bpy.data.materials.new("FITTED_preview_material")
-    material.diffuse_color = (0.18, 0.42, 0.72, 1.0)
+    material.diffuse_color = (0.65, 0.65, 0.65, 1.0)
     material.use_nodes = True
     bsdf = material.node_tree.nodes.get("Principled BSDF")
     if bsdf:
-        bsdf.inputs["Base Color"].default_value = (0.18, 0.42, 0.72, 1.0)
+        bsdf.inputs["Base Color"].default_value = (0.65, 0.65, 0.65, 1.0)
+        if args.texture and args.texture.is_file():
+            image = bpy.data.images.load(str(args.texture.resolve()), check_existing=True)
+            texture = material.node_tree.nodes.new("ShaderNodeTexImage")
+            texture.image = image
+            material.node_tree.links.new(texture.outputs["Color"], bsdf.inputs["Base Color"])
+            if "Alpha" in bsdf.inputs:
+                material.node_tree.links.new(texture.outputs["Alpha"], bsdf.inputs["Alpha"])
         bsdf.inputs["Roughness"].default_value = 0.58
         if "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (0.025, 0.06, 0.11, 1.0)

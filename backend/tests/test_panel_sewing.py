@@ -4,6 +4,7 @@ import pytest
 
 from app.garment.utils.panel_sewing import PanelSewingError, _extract_simple_silhouette, _validate_simple_outline, sew_two_panels
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
+from app.garment.utils.garment_3d_shape import shape_garment_3d
 
 from test_panel_sewing_boundaries import _garment
 
@@ -51,6 +52,33 @@ def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
     assert mesh.boundary_branch_vertex_count == 0
     assert mesh.nonmanifold_edge_count == 0
     assert mesh.zero_area_face_count == 0
+
+
+def test_measured_3d_shaping_adds_torso_and_sleeve_depth_and_uvs():
+    garment = _garment_with_synthetic_back()
+    geometry = build_two_panel_geometry(garment)
+    mesh = sew_two_panels(
+        geometry, garment.front, garment.back,
+        panel_separation_px=24.0, grid_step=10, seam_samples=32,
+        require_compatible_seams=True,
+    )
+    shaped = shape_garment_3d(
+        mesh,
+        garment.front.image_rgba[:, :, 3],
+        garment.front.landmarks,
+        chest_circumference_px=1180.0,
+    )
+
+    assert shaped.vertices.shape == mesh.vertices.shape
+    assert shaped.faces.shape == mesh.faces.shape
+    assert shaped.uv_coordinates.shape == (len(shaped.vertices), 2)
+    assert np.isfinite(shaped.vertices).all()
+    assert np.isfinite(shaped.uv_coordinates).all()
+    assert np.ptp(shaped.vertices[:, 2]) > 300.0
+    assert shaped.connected_component_count == mesh.connected_component_count
+    assert shaped.boundary_loop_count == mesh.boundary_loop_count
+    assert shaped.nonmanifold_edge_count == 0
+    assert shaped.zero_area_face_count == 0
 
 
 def test_refuses_incompatible_seams_when_strict_sewing_requested():

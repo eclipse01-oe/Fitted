@@ -72,6 +72,9 @@ def main() -> int:
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     status_path = args.output_dir / "sewing-status.json"
+    stale_error = args.output_dir / "pipeline-error.txt"
+    if stale_error.exists():
+        stale_error.unlink()
 
     try:
         detector = GarmentIQLandmarkDetector(model_path=args.checkpoint, device="cpu")

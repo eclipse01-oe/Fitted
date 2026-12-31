@@ -57,8 +57,17 @@ class SewnGarmentMesh:
             stream.write("# FITTED two-panel sewn garment; image-space preview\n")
             for x, y, z in self.vertices:
                 stream.write(f"v {x:.8f} {y:.8f} {z:.8f}\n")
-            for a, b, c in self.faces:
-                stream.write(f"f {int(a) + 1} {int(b) + 1} {int(c) + 1}\n")
+            if self.uv_coordinates is not None:
+                uv = np.asarray(self.uv_coordinates, dtype=np.float64)
+                if uv.shape != (len(self.vertices), 2) or not np.isfinite(uv).all():
+                    raise PanelSewingError("OBJ texture coordinates must be finite Nx2 values.")
+                for u, v in uv:
+                    stream.write(f"vt {u:.8f} {v:.8f}\\n")
+                for a, b, c in self.faces:
+                    stream.write(f"f {int(a) + 1}/{int(a) + 1} {int(b) + 1}/{int(b) + 1} {int(c) + 1}/{int(c) + 1}\\n")
+            else:
+                for a, b, c in self.faces:
+                    stream.write(f"f {int(a) + 1} {int(b) + 1} {int(c) + 1}\\n")
         return target
 
     def write_report(self, path: str | Path) -> Path:
