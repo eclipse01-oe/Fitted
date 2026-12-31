@@ -271,7 +271,7 @@ class PreprocessGarmentImage:
             return image.copy()
         repaired = image.copy()
         repaired[:, :, :3] = cv2.inpaint(
-            image[:, :, :3],
+            np.ascontiguousarray(image[:, :, :3]),
             repair_mask,
             inpaintRadius=3.0,
             flags=cv2.INPAINT_TELEA,
