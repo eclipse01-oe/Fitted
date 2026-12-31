@@ -54,44 +54,40 @@ def _save_rgba(path: Path, rgba: np.ndarray) -> None:
 
 
 def _draw_landmark_diagnostics(path: Path, view, detection: dict[str, Any]) -> None:
-    """Render raw HRNet keypoint IDs before profile boundary tracing."""
+    """Render mapped landmarks in the normalized/cropped image coordinate space."""
     rgba = np.asarray(view.image_rgba, dtype=np.uint8)
     rgb = np.full(rgba.shape[:2] + (3,), 246, dtype=np.uint8)
     alpha = rgba[:, :, 3:4].astype(np.float32) / 255.0
     rgb = np.clip(rgba[:, :, :3] * alpha + rgb * (1.0 - alpha), 0, 255).astype(np.uint8)
     canvas = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
-    mapping_by_id = {
-        int(item["keypoint_id"]): item
+    mappings = {
+        str(item["fitted_name"]): item
         for item in detection.get("mappings", ())
+        if item.get("fitted_name")
     }
-    coordinates = np.asarray(detection.get("raw_coordinates", ()), dtype=np.float64)
-    confidences = np.asarray(detection.get("raw_confidences", ()), dtype=np.float64).reshape(-1)
-    height, width = canvas.shape[:2]
-    for index, point in enumerate(coordinates, start=1):
-        if point.shape != (2,) or not np.all(np.isfinite(point)):
+    for name, point in view.landmarks.items():
+        if name not in mappings and name not in {"cuff_l_inner", "cuff_r_inner"}:
             continue
-        x, y = int(round(float(point[0]))), int(round(float(point[1])))
-        if not (0 <= x < width and 0 <= y < height):
+        x, y = (int(round(float(value))) for value in point)
+        if not (0 <= x < canvas.shape[1] and 0 <= y < canvas.shape[0]):
             continue
-        mapping = mapping_by_id.get(index)
-        fitted_name = mapping.get("fitted_name") if mapping else None
-        status = mapping.get("status", "unmapped") if mapping else "unmapped"
-        color = (40, 170, 20) if status == "validated" else (20, 130, 235)
+        mapping = mappings.get(name)
+        if mapping is None:
+            label = f"derived:{name}"
+            color = (190, 80, 20)
+        else:
+            label = f"{mapping['keypoint_id']}:{name}"
+            color = (40, 170, 20) if mapping.get("status") == "validated" else (20, 130, 235)
         cv2.circle(canvas, (x, y), 5, color, -1, cv2.LINE_AA)
         cv2.circle(canvas, (x, y), 7, (15, 15, 15), 1, cv2.LINE_AA)
-        label = f"{index}"
-        if fitted_name:
-            label += f":{fitted_name}"
-        if index - 1 < len(confidences):
-            label += f" [{confidences[index - 1]:.2f}]"
-        origin = (min(width - 4, x + 7), max(13, y - 7))
+        origin = (min(canvas.shape[1] - 4, x + 7), max(13, y - 7))
         cv2.putText(canvas, label, origin, cv2.FONT_HERSHEY_SIMPLEX,
                     0.34, (255, 255, 255), 3, cv2.LINE_AA)
         cv2.putText(canvas, label, origin, cv2.FONT_HERSHEY_SIMPLEX,
                     0.34, (15, 15, 15), 1, cv2.LINE_AA)
 
-    header = f"{path.stem.upper()} | RAW HRNET IDs + CURRENT FITTED MAPPINGS"
+    header = f"{path.stem.upper()} | NORMALIZED LANDMARKS + DERIVED CUFFS"
     cv2.rectangle(canvas, (0, 0), (canvas.shape[1], 30), (248, 248, 248), -1)
     cv2.putText(canvas, header[:100], (8, 21), cv2.FONT_HERSHEY_SIMPLEX,
                 0.48, (25, 25, 25), 1, cv2.LINE_AA)
@@ -241,12 +237,20 @@ def main() -> None:
                 "image_size": list(garment.front.image_rgba.shape[1::-1]),
                 "landmark_count": len(garment.front.landmarks),
                 "landmarks": _json_value(garment.front.landmarks),
+                "derived_cuff_endpoints": {
+                    name: _json_value(garment.front.landmarks.get(name))
+                    for name in ("cuff_l_inner", "cuff_r_inner")
+                },
                 "detection": _detection_report(detections.get("front", {})),
             },
             "back": {
                 "image_size": list(garment.back.image_rgba.shape[1::-1]),
                 "landmark_count": len(garment.back.landmarks),
                 "landmarks": _json_value(garment.back.landmarks),
+                "derived_cuff_endpoints": {
+                    name: _json_value(garment.back.landmarks.get(name))
+                    for name in ("cuff_l_inner", "cuff_r_inner")
+                },
                 "detection": _detection_report(detections.get("back", {})),
             },
         },
