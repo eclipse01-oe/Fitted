@@ -33,7 +33,8 @@ def shape_garment_3d(
     mask = np.asarray(alpha_mask)
     if mask.ndim != 2 or not np.any(mask > 0):
         raise PanelSewingError("3D shaping requires a non-empty 2D garment alpha mask.")
-    missing = [name for name in ("armpit_l", "armpit_r") if name not in landmarks]
+    required = ("armpit_l", "armpit_r", "shoulder_l", "shoulder_r", "cuff_l_center", "cuff_r_center")
+    missing = [name for name in required if name not in landmarks]
     if missing:
         raise PanelSewingError(f"3D shaping is missing torso landmarks: {', '.join(missing)}")
     if not np.isfinite(chest_circumference_px) or chest_circumference_px <= 0:
@@ -52,9 +53,32 @@ def shape_garment_3d(
     side = np.where(original[:, 2] >= 0.0, 1.0, -1.0)
 
     # Chest width is a measured half-circumference arc, not a front-view chord.
+    # Map the torso to its curved chord while carrying the adjacent sleeve
+    # landmarks through a monotonic piecewise map. This keeps the silhouette
+    # connected and preserves each measured shoulder-to-cuff horizontal chord.
+    shoulder_l = float(landmarks["shoulder_l"][0])
+    shoulder_r = float(landmarks["shoulder_r"][0])
+    cuff_l = float(landmarks["cuff_l_center"][0])
+    cuff_r = float(landmarks["cuff_r_center"][0])
+    left_side_x, right_side_x = center - radius, center + radius
+    left_shoulder_x = center - 0.97 * radius
+    right_shoulder_x = center + 0.97 * radius
+    left_cuff_x = left_shoulder_x - (shoulder_l - cuff_l)
+    right_cuff_x = right_shoulder_x + (cuff_r - shoulder_r)
+    source_anchors = np.asarray(
+        [0.0, cuff_l, left, shoulder_l, center, shoulder_r, right, cuff_r, width - 1.0],
+        dtype=np.float64,
+    )
+    target_anchors = np.asarray(
+        [0.0, left_cuff_x, left_side_x, left_shoulder_x, center,
+         right_shoulder_x, right_side_x, right_cuff_x, width - 1.0],
+        dtype=np.float64,
+    )
+    if np.any(np.diff(source_anchors) <= 0) or np.any(np.diff(target_anchors) <= 0):
+        raise PanelSewingError("3D torso/sleeve landmark mapping is not strictly monotonic.")
+    shaped[:, 0] = np.interp(x, source_anchors, target_anchors)
     theta = np.clip((x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
     torso_region = (x >= left) & (x <= right)
-    shaped[:, 0] = np.where(torso_region, center + radius * np.sin(theta), x)
     shaped[:, 2] = np.where(torso_region, side * radius * np.cos(theta), 0.0)
 
     # Sleeve cross-sections come from the real normalized silhouette. The
