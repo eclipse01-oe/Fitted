@@ -121,6 +121,9 @@ class PreprocessGarmentImage:
         front_points = self._anchor_body_length_hem(
             front_rgba, front_points, view="front"
         )
+        front_points = self._anchor_hem_center(
+            front_rgba, front_points, view="front"
+        )
 
         back_spec = data["images"].get("back")
         back_path = back_spec.get("path") if isinstance(back_spec, Mapping) else None
@@ -134,6 +137,9 @@ class PreprocessGarmentImage:
             back_rgba, back_crop = self._segment_and_crop(back_rgb)
             back_points = self._crop_landmarks(back_original, back_crop)
             back_points = self._anchor_body_length_hem(
+                back_rgba, back_points, view="back"
+            )
+            back_points = self._anchor_hem_center(
                 back_rgba, back_points, view="back"
             )
 
@@ -293,6 +299,49 @@ class PreprocessGarmentImage:
         anchored = dict(landmarks)
         # This is a derived measurement anchor, not a fabricated HRNet point.
         anchored["body_length_hem"] = (float(boundary_column), float(boundary_y))
+        return anchored
+
+    @staticmethod
+    def _anchor_hem_center(rgba, landmarks, *, view):
+        """Derive the centre hem anchor from the segmented garment contour.
+
+        GarmentIQ does not provide a hem-centre landmark. The two hem-corner
+        landmarks define its horizontal neighbourhood; the alpha silhouette
+        supplies the actual contour point. This is a derived geometric anchor,
+        not a fabricated detector output.
+        """
+        required = ("hem_l_corner", "hem_r_corner")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            raise GarmentInputError(
+                f"{view} hem-centre derivation requires hem-corner landmarks {missing}."
+            )
+
+        left = np.asarray(landmarks["hem_l_corner"], dtype=np.float64)
+        right = np.asarray(landmarks["hem_r_corner"], dtype=np.float64)
+        if left.shape != (2,) or right.shape != (2,) or not np.all(np.isfinite([left, right])):
+            raise GarmentInputError(f"{view} hem-corner landmarks must be finite 2D points.")
+        if right[0] <= left[0]:
+            raise GarmentInputError(f"{view} hem-corner landmarks are not ordered left-to-right.")
+
+        mask = np.where(np.asarray(rgba)[:, :, 3] > 0, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if not contours:
+            raise GarmentInputError(f"{view} segmentation has no contour for hem-centre derivation.")
+        contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+
+        centre_x = float((left[0] + right[0]) / 2.0)
+        lower_band = contour[contour[:, 1] >= np.percentile(contour[:, 1], 70)]
+        if not len(lower_band):
+            raise GarmentInputError(f"{view} segmentation has no lower contour for hem-centre derivation.")
+        candidate = lower_band[int(np.argmin(np.abs(lower_band[:, 0] - centre_x)))]
+        if candidate[1] < max(left[1], right[1]) - max(4.0, rgba.shape[0] * 0.03):
+            raise GarmentInputError(
+                f"{view} derived hem centre is inconsistent with the detected hem corners."
+            )
+
+        anchored = dict(landmarks)
+        anchored["hem_center"] = (float(candidate[0]), float(candidate[1]))
         return anchored
 
     @staticmethod
