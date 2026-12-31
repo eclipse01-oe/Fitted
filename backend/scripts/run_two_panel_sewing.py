@@ -16,6 +16,7 @@ if str(BACKEND) not in sys.path:
 
 from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
 from app.garment.utils.panel_sewing import sew_two_panels
+from app.garment.utils.garment_3d_shape import shape_garment_3d
 from app.garment.utils.panel_sewing_boundaries import build_two_panel_geometry
 from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
 from scripts.image_output import save_array_png
@@ -116,6 +117,28 @@ def main() -> int:
             grid_step=10,
             seam_samples=64,
             require_compatible_seams=True,
+        )
+        input_data = json.loads(args.input.read_text(encoding="utf-8"))
+        finished = input_data.get("measurements", {}).get("finished_garment", [])
+        measurement = next(
+            (item for item in finished if item.get("name") == "chest_circumference"),
+            None,
+        )
+        if measurement is None:
+            flat = next(
+                (item for item in finished if item.get("name") == "flat_chest_width"),
+                None,
+            )
+            if flat is None:
+                raise ValueError("3D shaping requires finished chest circumference or flat chest width.")
+            circumference_mm = float(flat["value"]) * 2.0 * (10.0 if flat.get("unit") == "cm" else 1.0)
+        else:
+            circumference_mm = float(measurement["value"]) * (10.0 if measurement.get("unit") == "cm" else 1.0)
+        mesh = shape_garment_3d(
+            mesh,
+            garment.front.image_rgba[:, :, 3],
+            garment.front.landmarks,
+            chest_circumference_px=circumference_mm * args.target_pixels_per_mm,
         )
         mesh.write_obj(args.output_dir / "two-panel-sewn-garment.obj")
         mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")

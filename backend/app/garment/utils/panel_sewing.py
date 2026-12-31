@@ -48,6 +48,7 @@ class SewnGarmentMesh:
     nonmanifold_edge_count: int
     zero_area_face_count: int
     status: str
+    uv_coordinates: np.ndarray | None = None
 
     def write_obj(self, path: str | Path) -> Path:
         target = Path(path)
