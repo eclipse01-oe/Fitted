@@ -214,8 +214,21 @@ def _validate_simple_outline(ring: np.ndarray, *, tolerance: float = 1e-8) -> No
                 continue
             c, d = points[second], points[(second + 1) % count]
             if intersects(a, b, c, d):
+                # Include the local ring geometry in the failure report. This
+                # lets CI artifacts identify whether the collision comes from
+                # overlapping seam arcs, a reversed seam chain, or a bad source
+                # silhouette without weakening the strict outline validation.
+                lo = max(0, min(first, second) - 3)
+                hi = min(count, max(first, second) + 5)
+                local = [
+                    [round(float(x), 4), round(float(y), 4)]
+                    for x, y in points[lo:hi]
+                ]
                 raise PanelSewingError(
-                    f"Panel outline self-touches or crosses at edges {first} and {second}."
+                    f"Panel outline self-touches or crosses at edges {first} and {second}; "
+                    f"edge_a=({a.tolist()} -> {b.tolist()}), "
+                    f"edge_b=({c.tolist()} -> {d.tolist()}), "
+                    f"ring_points[{lo}:{hi}]={local}."
                 )
 
 
