@@ -402,6 +402,21 @@ def normalize_garment_mesh(
                 + (default_region_fractions[1] - float(max_local_deformation_fraction))
                 * blend[torso_vertices]
             )
+    # Measurement endpoints often sit exactly on a semantic region edge
+    # (for example the two underarm points defining flat chest width). Keep
+    # those explicit anchors inside the same regional allowance; otherwise
+    # the smooth boundary taper would pin the very points the measurement
+    # needs to move.
+    regional_measurements = {
+        "flat_chest_width", "chest_width", "waist_width", "hem_width",
+    }
+    for constraint, ids in constraint_ids:
+        if constraint.measurement_name in regional_measurements:
+            for index in ids:
+                if index is not None:
+                    per_vertex_fraction[int(index)] = max(
+                        per_vertex_fraction[int(index)], default_region_fractions.get(1, 0.22)
+                    )
     per_vertex_shift = mesh_span * per_vertex_fraction
     lower_bounds = (baseline - per_vertex_shift[:, None]).reshape(-1)
     upper_bounds = (baseline + per_vertex_shift[:, None]).reshape(-1)
