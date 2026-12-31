@@ -121,6 +121,7 @@ class PreprocessGarmentImage:
         front_points = self._anchor_high_point_shoulder_center(
             front_points, view="front"
         )
+        front_points = self._anchor_sleeve_centres(front_points, view="front")
         front_points = self._anchor_hem_corners(
             front_rgba, front_points, view="front"
         )
@@ -142,6 +143,7 @@ class PreprocessGarmentImage:
             back_points = self._anchor_high_point_shoulder_center(
                 back_points, view="back"
             )
+            back_points = self._anchor_sleeve_centres(back_points, view="back")
             back_points = self._anchor_hem_corners(
                 back_rgba, back_points, view="back"
             )
@@ -250,7 +252,7 @@ class PreprocessGarmentImage:
     @staticmethod
     def _anchor_high_point_shoulder_center(landmarks, *, view):
         """Derive the body-length start from both outer neckline landmarks."""
-        required = ("collar_l", "collar_r")
+        required = ("collar_l", "collar_r", "shoulder_l", "shoulder_r")
         missing = [name for name in required if name not in landmarks]
         if missing:
             if view == "back":
@@ -265,10 +267,33 @@ class PreprocessGarmentImage:
         if right[0] <= left[0]:
             raise GarmentInputError(f"{view} neckline landmarks are not ordered left-to-right.")
         anchored = dict(landmarks)
-        anchored["high_point_shoulder_center"] = (
-            float((left[0] + right[0]) / 2.0),
-            float((left[1] + right[1]) / 2.0),
-        )
+        shoulder_left = np.asarray(landmarks["shoulder_l"], dtype=np.float64)
+        shoulder_right = np.asarray(landmarks["shoulder_r"], dtype=np.float64)
+        left_junction = (left + shoulder_left) / 2.0
+        right_junction = (right + shoulder_right) / 2.0
+        centre = (left_junction + right_junction) / 2.0
+        anchored["high_point_shoulder_center"] = (float(centre[0]), float(centre[1]))
+        return anchored
+
+    @staticmethod
+    def _anchor_sleeve_centres(landmarks, *, view):
+        """Derive each cuff centre from its detected inner and outer corners."""
+        required = ("cuff_l", "cuff_l_inner", "cuff_r", "cuff_r_inner")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            if view == "back":
+                return dict(landmarks)
+            raise GarmentInputError(
+                f"{view} sleeve-length normalization requires cuff landmarks {missing}."
+            )
+        anchored = dict(landmarks)
+        for side in ("l", "r"):
+            outer = np.asarray(landmarks[f"cuff_{side}"], dtype=np.float64)
+            inner = np.asarray(landmarks[f"cuff_{side}_inner"], dtype=np.float64)
+            if outer.shape != (2,) or inner.shape != (2,) or not np.all(np.isfinite([outer, inner])):
+                raise GarmentInputError(f"{view} {side} cuff landmarks must be finite 2D points.")
+            centre = (outer + inner) / 2.0
+            anchored[f"cuff_{side}_center"] = (float(centre[0]), float(centre[1]))
         return anchored
 
     @staticmethod
