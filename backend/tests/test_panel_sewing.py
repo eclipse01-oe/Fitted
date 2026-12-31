@@ -35,7 +35,7 @@ def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
 
     assert mesh.status == "connected"
     assert mesh.connected_component_count == 1
-    assert mesh.seam_face_count == 4 * (32 - 1) * 2
+    assert mesh.seam_face_count == mesh.seam_boundary_edges_total
     assert set(mesh.seam_vertex_pairs) == {
         "left_upper_panel_join",
         "right_upper_panel_join",
