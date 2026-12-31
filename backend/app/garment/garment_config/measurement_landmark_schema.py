@@ -222,6 +222,26 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             required=False, weight=2.0,
             reason="Apply only when a real back image is supplied.",
         ),
+        # Optional upper-chest width. Its reference line is explicitly
+        # defined halfway along each shoulder-to-underarm transition. This is
+        # a separate finished-garment measurement, not a duplicate chest width.
+        # A synthetic back is never treated as an independent observation.
+        MeasurementLandmarkMapping(
+            "upper_chest_width", "finished_garment", "front", "mapped",
+            "straight_line",
+            _midpoint("shoulder_l", "armpit_l"),
+            _midpoint("shoulder_r", "armpit_r"),
+            required=False, weight=1.5, tolerance_mm=4.0,
+            reason="Optional flat width between the shoulder/underarm midpoints.",
+        ),
+        MeasurementLandmarkMapping(
+            "upper_chest_width", "finished_garment", "back", "mapped",
+            "straight_line",
+            _midpoint("shoulder_l", "armpit_l"),
+            _midpoint("shoulder_r", "armpit_r"),
+            required=False, weight=1.5, tolerance_mm=4.0,
+            reason="Apply only when a real back image is supplied.",
+        ),
         # Sleeve length is the straight shoulder-to-cuff-centre chord.
         # Cuff centres are derived from the detected inner/outer cuff corners.
         MeasurementLandmarkMapping(
