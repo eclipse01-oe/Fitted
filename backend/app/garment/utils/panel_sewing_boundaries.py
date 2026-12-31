@@ -86,7 +86,15 @@ def _forward_arc(contour: np.ndarray, start: int, end: int) -> list[np.ndarray]:
 def _shortest_contour_arc(contour: np.ndarray, start: int, end: int) -> list[np.ndarray]:
     forward = _forward_arc(contour, start, end)
     backward = list(reversed(_forward_arc(contour, end, start)))
-    return forward if _polyline_length(forward) <= _polyline_length(backward) else backward
+    forward_length = _polyline_length(forward)
+    backward_length = _polyline_length(backward)
+    if forward_length < backward_length - 1e-9:
+        return forward
+    if backward_length < forward_length - 1e-9:
+        return backward
+    # Resolve equal-length arcs antisymmetrically so tracing the same edge
+    # in reverse produces the exact reverse point sequence.
+    return forward if start <= end else backward
 
 
 def _normalized_shape(points: Sequence[Sequence[float]], samples: int = 21) -> np.ndarray:
