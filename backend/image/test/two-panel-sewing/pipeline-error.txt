@@ -1,12 +1,8 @@
 Traceback (most recent call last):
-  File "/home/runner/work/Fitted/Fitted/backend/scripts/run_two_panel_sewing.py", line 111, in main
-    mesh = sew_two_panels(
-           ^^^^^^^^^^^^^^^
-  File "/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py", line 553, in sew_two_panels
-    front_vertices, front_faces, front_seams = _panel_surface(
-                                               ^^^^^^^^^^^^^^^
-  File "/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py", line 405, in _panel_surface
-    _validate_simple_outline(ring)
-  File "/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py", line 227, in _validate_simple_outline
-    raise PanelSewingError(
-app.garment.utils.panel_sewing.PanelSewingError: Panel outline self-touches or crosses at edges 560 and 562; edge_a=([213.0, 739.0] -> [212.0, 740.0]), edge_b=([211.0, 740.0] -> [212.0, 740.0]), ring_points[557:567]=[[212.0, 737.0], [213.0, 737.0], [214.0, 738.0], [213.0, 739.0], [212.0, 740.0], [211.0, 740.0], [212.0, 740.0], [213.0, 740.0], [214.0, 740.0], [215.0, 739.0]].
+  File "/home/runner/work/Fitted/Fitted/backend/scripts/run_two_panel_sewing.py", line 140, in main
+    mesh = shape_garment_3d(
+           ^^^^^^^^^^^^^^^^^
+  File "/home/runner/work/Fitted/Fitted/backend/app/garment/utils/garment_3d_shape.py", line 69, in shape_garment_3d
+    [0.0, cuff_l, left, shoulder_l, center, shoulder_r, right, cuff_r, width - 1.0],
+                                                                       ^^^^^
+UnboundLocalError: cannot access local variable 'width' where it is not associated with a value
