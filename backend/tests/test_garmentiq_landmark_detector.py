@@ -8,7 +8,7 @@ from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
 
 
-def test_maps_only_named_one_based_garmentiq_ids_to_fitted_names():
+def test_maps_all_fitted_semantic_names_from_one_based_garmentiq_ids():
     profile = get_garment_profile("short_sleeve_shirt")
     mappings = tuple(
         item for item in profile.landmark_mappings
@@ -139,7 +139,7 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     landmark.__path__ = []
     detection = ModuleType("garmentiq.landmark.detection")
     detection.__path__ = []
-        landmark.detection = detection
+    landmark.detection = detection
     landmark.detect = detect
     giq.landmark = landmark
 
