@@ -54,6 +54,7 @@ jobs:
           OBJ="image/test/two-panel-sewing/two-panel-sewn-garment.obj"
           if [ -f "$OBJ" ]; then
             blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
+            test -s "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
           else
             echo "No OBJ was produced; skipping Blender render."
           fi
@@ -62,7 +63,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add image/test/two-panel-sewing/*.png image/test/two-panel-sewing/*.obj image/test/two-panel-sewing/*.blend image/test/two-panel-sewing/*.json image/test/two-panel-sewing/*.txt || true
+          git add -A image/test/two-panel-sewing/
           if ! git diff --cached --quiet; then
             git commit -m "Save normalized garment images"
             git push origin HEAD:dev
