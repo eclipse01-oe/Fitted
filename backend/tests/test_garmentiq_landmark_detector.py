@@ -35,7 +35,6 @@ def test_maps_all_fitted_semantic_names_from_one_based_garmentiq_ids():
         "shoulder_l": (14.0, 21.0),
         "sleeve_l_outer_edge_mid": (16.0, 24.0),
         "cuff_l": (18.0, 27.0),
-        "cuff_l_inner": (20.0, 30.0),
         "sleeve_l_inner_edge": (22.0, 33.0),
         "armpit_l": (24.0, 36.0),
         "side_seam_l_upper": (26.0, 39.0),
@@ -47,11 +46,20 @@ def test_maps_all_fitted_semantic_names_from_one_based_garmentiq_ids():
         "side_seam_r_upper": (38.0, 57.0),
         "armpit_r": (40.0, 60.0),
         "sleeve_r_inner_edge": (42.0, 63.0),
-        "cuff_r_inner": (44.0, 66.0),
         "cuff_r": (46.0, 69.0),
         "sleeve_r_outer_edge_mid": (48.0, 72.0),
         "shoulder_r": (50.0, 75.0),
     }
+
+
+def test_short_sleeve_inner_cuff_ids_are_not_treated_as_semantic_anchors():
+    profile = get_garment_profile("short_sleeve_shirt")
+    by_id = {item.landmark_id: item for item in profile.landmark_mappings if item.view == "front"}
+
+    assert by_id[10].fitted_name is None
+    assert by_id[22].fitted_name is None
+    assert by_id[10].status == "unmapped"
+    assert by_id[22].status == "unmapped"
 
 
 def test_preserves_raw_hrnet_scores_above_one_without_probability_filtering():
@@ -174,7 +182,7 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     assert front_detection["raw_coordinates"].shape == (25, 2)
     assert front_detection["raw_coordinates"][6].tolist() == [45.0, 30.0]
     assert any(
-        item["keypoint_id"] == 10 and item["fitted_name"] == "cuff_l_inner"
+        item["keypoint_id"] == 10 and item["fitted_name"] is None
         for item in front_detection["mappings"]
     )
     assert calls["loads"] == 1
