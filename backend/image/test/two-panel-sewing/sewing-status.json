@@ -1,7 +1,117 @@
 {
-  "status": "failed",
-  "stage": "preprocessing_or_sewing",
-  "error_type": "PanelSewingError",
-  "error": "Panel outline self-touches or crosses at edges 560 and 562; edge_a=([213.0, 739.0] -> [212.0, 740.0]), edge_b=([211.0, 740.0] -> [212.0, 740.0]), ring_points[557:567]=[[212.0, 737.0], [213.0, 737.0], [214.0, 738.0], [213.0, 739.0], [212.0, 740.0], [211.0, 740.0], [212.0, 740.0], [213.0, 740.0], [214.0, 740.0], [215.0, 739.0]].",
-  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/Fitted/Fitted/backend/scripts/run_two_panel_sewing.py\", line 111, in main\n    mesh = sew_two_panels(\n           ^^^^^^^^^^^^^^^\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 553, in sew_two_panels\n    front_vertices, front_faces, front_seams = _panel_surface(\n                                               ^^^^^^^^^^^^^^^\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 405, in _panel_surface\n    _validate_simple_outline(ring)\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 227, in _validate_simple_outline\n    raise PanelSewingError(\napp.garment.utils.panel_sewing.PanelSewingError: Panel outline self-touches or crosses at edges 560 and 562; edge_a=([213.0, 739.0] -> [212.0, 740.0]), edge_b=([211.0, 740.0] -> [212.0, 740.0]), ring_points[557:567]=[[212.0, 737.0], [213.0, 737.0], [214.0, 738.0], [213.0, 739.0], [212.0, 740.0], [211.0, 740.0], [212.0, 740.0], [213.0, 740.0], [214.0, 740.0], [215.0, 739.0]].\n"
+  "status": "passed",
+  "mesh_status": "connected",
+  "boundary_compatibility": "pass",
+  "synthetic_back": true,
+  "seams": [
+    {
+      "name": "left_upper_panel_join",
+      "status": "pass",
+      "front_length_px": 437.4457428549503,
+      "back_length_px": 437.44574285494974,
+      "relative_length_difference": 1.2994392970845845e-15,
+      "normalized_shape_difference": 1.1285823793452055e-15
+    },
+    {
+      "name": "right_upper_panel_join",
+      "status": "pass",
+      "front_length_px": 506.9137802864861,
+      "back_length_px": 506.913780286486,
+      "relative_length_difference": 2.242725334027516e-16,
+      "normalized_shape_difference": 1.1442264021305081e-15
+    },
+    {
+      "name": "left_lower_panel_join",
+      "status": "pass",
+      "front_length_px": 427.85281374238605,
+      "back_length_px": 427.8528137423862,
+      "relative_length_difference": 3.985722451859386e-16,
+      "normalized_shape_difference": 7.374098826795555e-16
+    },
+    {
+      "name": "right_lower_panel_join",
+      "status": "pass",
+      "front_length_px": 583.901586977666,
+      "back_length_px": 583.9015869776658,
+      "relative_length_difference": 3.894041059558364e-16,
+      "normalized_shape_difference": 9.839962727363304e-16
+    }
+  ],
+  "open_edges": [
+    "neckline",
+    "left_cuff",
+    "right_cuff",
+    "hem"
+  ],
+  "connected_components": 1,
+  "vertices": 8144,
+  "faces": 16032,
+  "seam_bridge_faces": 508,
+  "topology": {
+    "seam_boundary_edges_present": 508,
+    "seam_boundary_edges_total": 508,
+    "seam_boundary_edge_missing": {
+      "left_upper_panel_join": [],
+      "right_upper_panel_join": [],
+      "left_lower_panel_join": [],
+      "right_lower_panel_join": []
+    },
+    "boundary_edge_count": 216,
+    "boundary_loop_count": 4,
+    "boundary_branch_vertex_count": 0,
+    "nonmanifold_edge_count": 0,
+    "zero_area_face_count": 0
+  },
+  "normalization": {
+    "front": [
+      {
+        "constraint_id": "finished_garment.flat_chest_width.front.2.armpit_l.armpit_r",
+        "target_pixels": 590.0,
+        "actual_pixels": 589.5081109872174,
+        "error_mm": -0.49188901278262165,
+        "within_tolerance": true
+      },
+      {
+        "constraint_id": "finished_garment.shoulder_width.front.2.shoulder_l.shoulder_r",
+        "target_pixels": 480.0,
+        "actual_pixels": 479.99997952001104,
+        "error_mm": -2.0479988961596973e-05,
+        "within_tolerance": true
+      },
+      {
+        "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_l.cuff_l_center",
+        "target_pixels": 220.0,
+        "actual_pixels": 219.9999895929187,
+        "error_mm": -1.040708130517487e-05,
+        "within_tolerance": true
+      },
+      {
+        "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_r.cuff_r_center",
+        "target_pixels": 220.0,
+        "actual_pixels": 219.9999915326961,
+        "error_mm": -8.467303899806211e-06,
+        "within_tolerance": true
+      },
+      {
+        "constraint_id": "finished_garment.body_length.front.2.high_point_shoulder_center.hem_center",
+        "target_pixels": 720.0,
+        "actual_pixels": 719.9651799676576,
+        "error_mm": -0.03482003234239528,
+        "within_tolerance": true
+      }
+    ],
+    "back": []
+  },
+  "normalization_warnings": [
+    "finished_garment.flat_chest_width/back: synthetic view is not an independent observation.",
+    "finished_garment.shoulder_width/back: synthetic view is not an independent observation.",
+    "finished_garment.sleeve_length/back: synthetic view is not an independent observation.",
+    "finished_garment.sleeve_length/back: synthetic view is not an independent observation.",
+    "finished_garment.body_length/back: synthetic view is not an independent observation.",
+    "finished_garment.chest_circumference: derived value; not a separate constraint.",
+    "body.chest_circumference: Wearer body circumference is not a direct flat-garment constraint.",
+    "body.waist_circumference: Wearer waist circumference is not a direct flat-garment constraint."
+  ],
+  "mannequin_fitted": false,
+  "note": "This is a sewn image-space shell preview, not a mannequin-draped garment."
 }
