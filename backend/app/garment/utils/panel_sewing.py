@@ -171,18 +171,19 @@ def _panel_surface(view, seam_paths, z: float, grid_step: int, seam_sample_count
         projected_paths[name] = np.asarray(projected, dtype=np.float64)
         projected_positions[name] = np.asarray(positions, dtype=np.float64)
 
-        # Mark the existing silhouette run covered by this sewing path. The
-        # profile path can be sampled more sparsely than the pixel contour;
-        # retaining those intermediate contour vertices would mean the bridge
-        # skipped over genuine panel edges.
-        for first, second in zip(projected, projected[1:]):
-            segment = second - first
-            denom = float(np.dot(segment, segment))
-            relative = contour - first
-            t_values = np.zeros(len(contour), dtype=np.float64) if denom <= 1e-12 else np.clip(relative @ segment / denom, 0.0, 1.0)
-            closest = first + t_values[:, None] * segment
-            distances = np.linalg.norm(contour - closest, axis=1)
-            covered_contour |= distances <= max_projection_error
+        # Remove every original contour vertex between adjacent seam
+        # samples along the contour's cyclic index. This is topological, not
+        # merely a proximity test: no original pixel-boundary vertex may sit
+        # between two consecutive sewing samples.
+        for first_position, second_position in zip(positions, positions[1:]):
+            delta = (second_position - first_position + len(contour) / 2.0) % len(contour) - len(contour) / 2.0
+            indices = np.arange(len(contour), dtype=np.float64)
+            if delta >= 0:
+                distance_along = (indices - first_position) % len(contour)
+                covered_contour |= distance_along <= delta + 1e-6
+            else:
+                distance_along = (first_position - indices) % len(contour)
+                covered_contour |= distance_along <= -delta + 1e-6
 
     ring_items = [
         (float(index), point)
