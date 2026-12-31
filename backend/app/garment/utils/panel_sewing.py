@@ -42,6 +42,8 @@ class SewnGarmentMesh:
     seam_boundary_edges_present: int
     seam_boundary_edges_total: int
     boundary_edge_count: int
+    boundary_loop_count: int
+    boundary_branch_vertex_count: int
     nonmanifold_edge_count: int
     zero_area_face_count: int
     status: str
@@ -74,6 +76,8 @@ class SewnGarmentMesh:
                 "seam_boundary_edges_present": self.seam_boundary_edges_present,
                 "seam_boundary_edges_total": self.seam_boundary_edges_total,
                 "boundary_edge_count": self.boundary_edge_count,
+                "boundary_loop_count": self.boundary_loop_count,
+                "boundary_branch_vertex_count": self.boundary_branch_vertex_count,
                 "nonmanifold_edge_count": self.nonmanifold_edge_count,
                 "zero_area_face_count": self.zero_area_face_count,
                 "seam_edges_are_panel_edges": self.seam_boundary_edges_present == self.seam_boundary_edges_total,
@@ -348,7 +352,24 @@ def sew_two_panels(
         for a, b in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
             edge = tuple(sorted((int(a), int(b))))
             edge_incidence[edge] = edge_incidence.get(edge, 0) + 1
-    boundary_edge_count = sum(count == 1 for count in edge_incidence.values())
+    boundary_edges = [edge for edge, count in edge_incidence.items() if count == 1]
+    boundary_edge_count = len(boundary_edges)
+    boundary_adjacency = {}
+    for a, b in boundary_edges:
+        boundary_adjacency.setdefault(a, set()).add(b)
+        boundary_adjacency.setdefault(b, set()).add(a)
+    boundary_branch_vertex_count = sum(len(neighbours) != 2 for neighbours in boundary_adjacency.values())
+    boundary_loop_count = 0
+    unseen_boundary = set(boundary_adjacency)
+    while unseen_boundary:
+        boundary_loop_count += 1
+        stack = [unseen_boundary.pop()]
+        while stack:
+            current = stack.pop()
+            for neighbour in boundary_adjacency[current]:
+                if neighbour in unseen_boundary:
+                    unseen_boundary.remove(neighbour)
+                    stack.append(neighbour)
     nonmanifold_edge_count = sum(count > 2 for count in edge_incidence.values())
     triangle_points = vertices[face_array]
     double_areas = np.linalg.norm(
@@ -369,6 +390,8 @@ def sew_two_panels(
         seam_boundary_edges_present=seam_boundary_edges_present,
         seam_boundary_edges_total=seam_boundary_edges_total,
         boundary_edge_count=boundary_edge_count,
+        boundary_loop_count=boundary_loop_count,
+        boundary_branch_vertex_count=boundary_branch_vertex_count,
         nonmanifold_edge_count=nonmanifold_edge_count,
         zero_area_face_count=zero_area_face_count,
         status=status,
