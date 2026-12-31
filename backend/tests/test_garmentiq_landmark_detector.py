@@ -164,11 +164,19 @@ def test_detector_calls_garmentiq_and_reuses_loaded_model(tmp_path, monkeypatch)
     detector = GarmentIQLandmarkDetector(model_path)
     image = np.zeros((100, 100, 3), dtype=np.uint8)
     first = detector(image, view="front", profile_name="short_sleeve_shirt")
-    second = detector(image, view="front", profile_name="short_sleeve_shirt")
+    second = detector(image, view="back", profile_name="short_sleeve_shirt")
 
     assert first["shoulder_l"] == (45.0, 30.0)
     assert first["armpit_l"] == (40.0, 65.0)
     assert second == first
+    assert set(detector.detections_by_view) == {"front", "back"}
+    front_detection = detector.detections_by_view["front"]
+    assert front_detection["raw_coordinates"].shape == (25, 2)
+    assert front_detection["raw_coordinates"][6].tolist() == [45.0, 30.0]
+    assert any(
+        item["keypoint_id"] == 10 and item["fitted_name"] == "cuff_l_inner"
+        for item in front_detection["mappings"]
+    )
     assert calls["loads"] == 1
     assert calls["detections"] == 2
     assert calls["state_dict"]["test.weight"].tolist() == [1.0]
