@@ -39,13 +39,15 @@
         "name": "chest_circumference",
         "value": 100,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "assumed_sample",
+        "notes": "Provisional sample value; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "waist_circumference",
         "value": 84,
         "unit": "cm",
-        "source": "tape_measure"
+        "source": "assumed_sample",
+        "notes": "Provisional sample value; verify against the physical garment before treating as authoritative."
       }
     ],
     "finished_garment": [
@@ -53,39 +55,40 @@
         "name": "flat_chest_width",
         "value": 59,
         "unit": "cm",
-        "source": "tape_measure",
-        "notes": "Measured flat chest width: 59 cm; finished-garment chest circumference is 118 cm."
+        "source": "assumed_sample",
+        "notes": "Measured flat chest width: 59 cm; finished-garment chest circumference is 118 cm. Provisional sample value; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "body_length",
         "value": 72,
         "unit": "cm",
-        "source": "tape_measure",
+        "source": "assumed_sample",
         "measurement_path": "high_point_shoulder_center_to_hem_center",
-        "notes": "Measure vertically from the high-point shoulder at the neck/shoulder junction to the hem centre; do not start at the outer neckline centre."
+        "notes": "Measure vertically from the high-point shoulder at the neck/shoulder junction to the hem centre; do not start at the outer neckline centre. Provisional sample value; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "shoulder_width",
         "value": 48,
         "unit": "cm",
-        "source": "tape_measure",
+        "source": "assumed_sample",
         "apply_to_geometry": true,
-        "notes": "Authoritative finished-garment shoulder width; constrain both front and back shoulder landmarks to this dimension. Do not use as an image pixel-to-mm scale anchor."
+        "notes": "Authoritative finished-garment shoulder width; constrain both front and back shoulder landmarks to this dimension. Do not use as an image pixel-to-mm scale anchor. Provisional sample value; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "sleeve_length",
         "value": 22,
         "unit": "cm",
-        "source": "tape_measure",
+        "source": "assumed_sample",
         "apply_to_geometry": true,
-        "measurement_path": "straight_line_shoulder_to_cuff_center_chord"
+        "measurement_path": "straight_line_shoulder_to_cuff_center_chord",
+        "notes": "Provisional sample value; verify against the physical garment before treating as authoritative."
       },
       {
         "name": "chest_circumference",
         "value": 118,
         "unit": "cm",
-        "source": "tape_measure",
-        "notes": "Finished garment circumference corresponding to the 59 cm flat chest width."
+        "source": "derived",
+        "notes": "Derived as 2 × flat_chest_width; not an independent tape measurement."
       }
     ],
     "pattern": [],
