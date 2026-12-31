@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "stage": "preprocessing_or_sewing",
+  "error_type": "PanelSewingError",
+  "error": "Panel outline self-touches or crosses at edges 560 and 562.",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/runner/work/Fitted/Fitted/backend/scripts/run_two_panel_sewing.py\", line 111, in main\n    mesh = sew_two_panels(\n           ^^^^^^^^^^^^^^^\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 471, in sew_two_panels\n    front_vertices, front_faces, front_seams = _panel_surface(\n                                               ^^^^^^^^^^^^^^^\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 323, in _panel_surface\n    _validate_simple_outline(ring)\n  File \"/home/runner/work/Fitted/Fitted/backend/app/garment/utils/panel_sewing.py\", line 217, in _validate_simple_outline\n    raise PanelSewingError(\napp.garment.utils.panel_sewing.PanelSewingError: Panel outline self-touches or crosses at edges 560 and 562.\n"
+}
