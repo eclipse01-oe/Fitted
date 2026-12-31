@@ -1,3 +1,4 @@
+# Re-render after the image-space camera clipping fix.
 name: Garment Two-Panel Sewing Preview
 
 on:
