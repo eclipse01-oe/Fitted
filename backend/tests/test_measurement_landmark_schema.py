@@ -28,6 +28,22 @@ def test_schema_maps_flat_chest_and_shoulder_but_defers_sleeve_length():
     assert any(mapping.end.landmarks == ("cuff_r_center",) for mapping in sleeves)
 
 
+def test_optional_upper_chest_width_uses_explicit_transition_anchors():
+    schema = get_measurement_landmark_schema("short_sleeve_shirt")
+    mappings = schema.for_measurement(
+        "upper_chest_width",
+        group="finished_garment",
+    )
+
+    assert {mapping.view for mapping in mappings} == {"front", "back"}
+    assert all(mapping.status == "mapped" for mapping in mappings)
+    assert all(not mapping.required for mapping in mappings)
+    assert all(mapping.start.kind == "midpoint" for mapping in mappings)
+    assert all(mapping.end.kind == "midpoint" for mapping in mappings)
+    assert all(mapping.start.landmarks == ("shoulder_l", "armpit_l") for mapping in mappings)
+    assert all(mapping.end.landmarks == ("shoulder_r", "armpit_r") for mapping in mappings)
+
+
 def test_body_length_uses_high_shoulder_centre_and_hem_centre():
     schema = get_measurement_landmark_schema("short_sleeve_shirt")
     mappings = schema.for_measurement("body_length", group="finished_garment")
