@@ -41,6 +41,7 @@ class SewnGarmentMesh:
     connected_component_count: int
     seam_boundary_edges_present: int
     seam_boundary_edges_total: int
+    seam_boundary_edge_missing: dict[str, tuple[int, ...]]
     boundary_edge_count: int
     boundary_loop_count: int
     boundary_branch_vertex_count: int
@@ -75,6 +76,7 @@ class SewnGarmentMesh:
             "topology": {
                 "seam_boundary_edges_present": self.seam_boundary_edges_present,
                 "seam_boundary_edges_total": self.seam_boundary_edges_total,
+                "seam_boundary_edge_missing": {name: list(indices) for name, indices in self.seam_boundary_edge_missing.items()},
                 "boundary_edge_count": self.boundary_edge_count,
                 "boundary_loop_count": self.boundary_loop_count,
                 "boundary_branch_vertex_count": self.boundary_branch_vertex_count,
@@ -326,6 +328,7 @@ def sew_two_panels(
     seam_boundary_edges_present = 0
     seam_boundary_edges_total = 0
     seam_pair_counts = {}
+    seam_boundary_edge_missing = {}
     seam_face_count = 0
 
     for pair in geometry.sewing_pairs:
@@ -343,15 +346,20 @@ def sew_two_panels(
             back_ids = back_ids[::-1]
         seam_pair_counts[pair.name] = int(min(len(front_ids), len(back_ids)))
         count = min(len(front_ids), len(back_ids))
+        missing_segments = []
         for index in range(count - 1):
             f0, f1 = int(front_ids[index]), int(front_ids[index + 1])
             b0, b1 = int(back_ids[index] + offset), int(back_ids[index + 1] + offset)
             seam_boundary_edges_total += 2
-            seam_boundary_edges_present += int(tuple(sorted((f0, f1))) in panel_edge_set)
-            seam_boundary_edges_present += int(tuple(sorted((b0, b1))) in panel_edge_set)
+            front_edge_present = tuple(sorted((f0, f1))) in panel_edge_set
+            back_edge_present = tuple(sorted((b0, b1))) in panel_edge_set
+            seam_boundary_edges_present += int(front_edge_present) + int(back_edge_present)
+            if not front_edge_present or not back_edge_present:
+                missing_segments.append(index)
             faces.append([f0, b0, f1])
             faces.append([f1, b0, b1])
             seam_face_count += 2
+        seam_boundary_edge_missing[pair.name] = tuple(missing_segments)
 
     vertices = np.vstack((front_vertices, back_vertices))
     face_array = np.asarray(faces, dtype=np.int64)
@@ -405,6 +413,7 @@ def sew_two_panels(
         connected_component_count=components,
         seam_boundary_edges_present=seam_boundary_edges_present,
         seam_boundary_edges_total=seam_boundary_edges_total,
+        seam_boundary_edge_missing=seam_boundary_edge_missing,
         boundary_edge_count=boundary_edge_count,
         boundary_loop_count=boundary_loop_count,
         boundary_branch_vertex_count=boundary_branch_vertex_count,
