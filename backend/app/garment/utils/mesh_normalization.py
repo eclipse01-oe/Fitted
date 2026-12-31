@@ -298,6 +298,7 @@ def normalize_garment_mesh(
         for index in (int(a), int(b)):
             sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
+    for a, b in edges:
         for index in (int(a), int(b)):
             sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
