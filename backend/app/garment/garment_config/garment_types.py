@@ -240,6 +240,30 @@ class PanelDefinition:
     outer_boundary_correction_limits: tuple[tuple[str, float], ...] = ()
 
     def __post_init__(self) -> None:
+        if self.boundary_segments:
+            segment_landmarks = {
+                name
+                for segment in self.boundary_segments
+                for name in (
+                    segment.start_landmark,
+                    segment.end_landmark,
+                    *segment.control_landmarks,
+                )
+            }
+            unknown_boundary_landmarks = segment_landmarks - set(self.landmark_names)
+            if unknown_boundary_landmarks:
+                raise ValueError(
+                    f"Panel boundary contains undeclared landmarks: {sorted(unknown_boundary_landmarks)}"
+                )
+            for current, following in zip(
+                self.boundary_segments,
+                (*self.boundary_segments[1:], self.boundary_segments[0]),
+            ):
+                if current.end_landmark != following.start_landmark:
+                    raise ValueError(
+                        f"Panel '{self.name}' boundary segments must form one ordered closed outline; "
+                        f"'{current.end_landmark}' does not connect to '{following.start_landmark}'."
+                    )
         if len(self.outer_boundary_landmarks) != len(set(self.outer_boundary_landmarks)):
             raise ValueError("Outer boundary landmarks must be unique and ordered.")
         unknown = set(self.outer_boundary_landmarks) - set(self.landmark_names)
