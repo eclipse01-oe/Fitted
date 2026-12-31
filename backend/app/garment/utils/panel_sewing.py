@@ -38,6 +38,11 @@ class SewnGarmentMesh:
     seam_vertex_pairs: dict[str, int]
     open_edges: tuple[str, ...]
     connected_component_count: int
+    seam_boundary_edges_present: int
+    seam_boundary_edges_total: int
+    boundary_edge_count: int
+    nonmanifold_edge_count: int
+    zero_area_face_count: int
     status: str
 
     def write_obj(self, path: str | Path) -> Path:
@@ -64,6 +69,15 @@ class SewnGarmentMesh:
             "seam_vertex_pairs": self.seam_vertex_pairs,
             "open_edges": list(self.open_edges),
             "connected_components": self.connected_component_count,
+            "topology": {
+                "seam_boundary_edges_present": self.seam_boundary_edges_present,
+                "seam_boundary_edges_total": self.seam_boundary_edges_total,
+                "boundary_edge_count": self.boundary_edge_count,
+                "nonmanifold_edge_count": self.nonmanifold_edge_count,
+                "zero_area_face_count": self.zero_area_face_count,
+                "seam_edges_are_panel_edges": self.seam_boundary_edges_present == self.seam_boundary_edges_total,
+                "manifold_by_edge_incidence": self.nonmanifold_edge_count == 0,
+            },
             "coordinate_system": "normalized image-space XY; front/back separated along Z",
             "mannequin_fitted": False,
         }
@@ -205,6 +219,11 @@ def sew_two_panels(
     offset = len(front_vertices)
     back_faces = back_faces_local + offset
     faces = [*front_faces.tolist(), *back_faces.tolist()]
+    panel_edge_set = set()
+    for tri in (*front_faces, *back_faces):
+        panel_edge_set.update(tuple(sorted((int(a), int(b)))) for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])))
+    seam_boundary_edges_present = 0
+    seam_boundary_edges_total = 0
     seam_pair_counts = {}
     seam_face_count = 0
 
@@ -226,6 +245,9 @@ def sew_two_panels(
         for index in range(count - 1):
             f0, f1 = int(front_ids[index]), int(front_ids[index + 1])
             b0, b1 = int(back_ids[index] + offset), int(back_ids[index + 1] + offset)
+            seam_boundary_edges_total += 2
+            seam_boundary_edges_present += int(tuple(sorted((f0, f1))) in panel_edge_set)
+            seam_boundary_edges_present += int(tuple(sorted((b0, b1))) in panel_edge_set)
             faces.append([f0, b0, f1])
             faces.append([f1, b0, b1])
             seam_face_count += 2
@@ -240,6 +262,19 @@ def sew_two_panels(
         raise PanelSewingError("Sewn mesh contains duplicate faces.")
 
     components = _component_count(len(vertices), face_array)
+    edge_incidence = {}
+    for face in face_array:
+        for a, b in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
+            edge = tuple(sorted((int(a), int(b))))
+            edge_incidence[edge] = edge_incidence.get(edge, 0) + 1
+    boundary_edge_count = sum(count == 1 for count in edge_incidence.values())
+    nonmanifold_edge_count = sum(count > 2 for count in edge_incidence.values())
+    triangle_points = vertices[face_array]
+    double_areas = np.linalg.norm(
+        np.cross(triangle_points[:, 1] - triangle_points[:, 0],
+                 triangle_points[:, 2] - triangle_points[:, 0]), axis=1
+    )
+    zero_area_face_count = int(np.count_nonzero(double_areas <= 1e-10))
     status = "connected" if components == 1 else "disconnected"
     return SewnGarmentMesh(
         vertices=vertices,
@@ -250,6 +285,11 @@ def sew_two_panels(
         seam_vertex_pairs=seam_pair_counts,
         open_edges=tuple(dict.fromkeys((*geometry.front.open_edges, *geometry.back.open_edges))),
         connected_component_count=components,
+        seam_boundary_edges_present=seam_boundary_edges_present,
+        seam_boundary_edges_total=seam_boundary_edges_total,
+        boundary_edge_count=boundary_edge_count,
+        nonmanifold_edge_count=nonmanifold_edge_count,
+        zero_area_face_count=zero_area_face_count,
         status=status,
     )
 
