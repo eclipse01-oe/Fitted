@@ -99,7 +99,7 @@ def main() -> int:
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.34, (255, 255, 255), 1, cv2.LINE_AA)
             cv2.imwrite(str(args.output_dir / f"{view_name}-landmark-diagnostics.png"), overlay)
         (args.output_dir / "normalized-landmarks.json").write_text(
-            json.dumps(landmark_report, indent=2) + "\\n", encoding="utf-8"
+            json.dumps(landmark_report, indent=2) + "\n", encoding="utf-8"
         )
 
         geometry = build_two_panel_geometry(garment)
