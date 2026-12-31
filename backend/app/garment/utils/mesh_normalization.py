@@ -302,7 +302,8 @@ def normalize_garment_mesh(
             sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
     for index in range(vertex_count):
-        sparsity[row, 2 * index:2 * index + 2] = 1
+        sparsity[row, 2 * index] = 1
+        sparsity[row + 1, 2 * index + 1] = 1
         row += 2
     for triangle in triangles:
         for index in triangle:
