@@ -57,6 +57,7 @@ def test_conflicting_measurements_cannot_squash_the_mesh_with_unbounded_local_mo
     landmarks = {"left": (20.0, 50.0), "right": (99.0, 50.0)}
     constraints = [
         _constraint("width", landmarks["left"], landmarks["right"], 200.0),
+        _constraint("height", (60.0, 20.0), (60.0, 79.0), 60.0),
     ]
 
     result = normalize_garment_mesh(
