@@ -37,6 +37,8 @@ def _front_landmarks():
         "shoulder_l": (60.0, 100.0),
         "shoulder_r": (560.0, 100.0),
         "cuff_r": (600.0, 250.0),
+        "cuff_l_center": (40.0, 250.0),
+        "cuff_r_center": (600.0, 250.0),
     }
 
 
@@ -53,11 +55,12 @@ def test_builds_constraints_from_group_qualified_measurements():
         synthetic_views=("back",),
     )
 
-    assert len(report.constraints) == 3
+    assert len(report.constraints) == 5
     assert {item.measurement_name for item in report.constraints} == {
         "flat_chest_width",
         "shoulder_width",
         "body_length",
+        "sleeve_length",
     }
 
     chest = next(item for item in report.constraints if item.measurement_name == "flat_chest_width")
@@ -71,6 +74,9 @@ def test_builds_constraints_from_group_qualified_measurements():
     assert body_length.target_mm == 720.0
     assert body_length.start == (260.0, 20.0)
     assert body_length.end == (260.0, 700.0)
+    sleeve_lengths = [item for item in report.constraints if item.measurement_name == "sleeve_length"]
+    assert len(sleeve_lengths) == 2
+    assert all(item.target_mm == 220.0 for item in sleeve_lengths)
     assert not any("body_length" in warning for warning in report.warnings)
     assert any("sleeve_length" in item for item in report.warnings)
     assert any("body.chest_circumference" in item for item in report.ignored)
