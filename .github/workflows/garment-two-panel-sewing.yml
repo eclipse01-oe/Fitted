@@ -47,6 +47,10 @@ jobs:
             https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth \
             --output app/models/garmentiq/hrnet.pth
           test -s app/models/garmentiq/hrnet.pth
+      - name: Remove stale reconstruction outputs
+        run: |
+          mkdir -p image/test/two-panel-sewing
+          find image/test/two-panel-sewing -maxdepth 1 -type f -delete
       - name: Run preprocessing and sew the two panels
         env:
           PYTHONPATH: .
@@ -60,11 +64,12 @@ jobs:
         if: always()
         run: |
           OBJ="image/test/two-panel-sewing/two-panel-sewn-garment.obj"
-          if [ -f "$OBJ" ]; then
+          STATUS="image/test/two-panel-sewing/sewing-status.json"
+          if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "success"' "$STATUS"; then
             blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png"
             test -s "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
           else
-            echo "No OBJ was produced; skipping Blender render."
+            echo "No successful current-run garment OBJ; skipping Blender render."
           fi
       - name: Commit visual outputs to dev
         if: always()
