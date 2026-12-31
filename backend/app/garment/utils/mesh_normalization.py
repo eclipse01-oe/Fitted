@@ -138,6 +138,14 @@ def _build_mesh(mask: np.ndarray, landmarks: Mapping, constraints: Sequence):
     external_landmarks = {}
     for name, point in landmarks.items():
         x, y = float(point[0]), float(point[1])
+        # Cuff centres are derived from two cuff endpoints. They must not
+        # become independent mesh vertices, otherwise they can drift away
+        # from the opening as the surrounding mesh deforms.
+        if name in {"cuff_l_center", "cuff_r_center"}:
+            landmark_ids[name] = None
+            external_landmarks[name] = (x, y)
+            continue
+
         px, py = int(np.rint(x)), int(np.rint(y))
         if 0 <= px < w and 0 <= py < h and binary[py, px] > 0:
             landmark_ids[name] = _add_point(points, lookup, (x, y))
@@ -334,18 +342,17 @@ def normalize_garment_mesh(
         image_rgba[:, :, 3], landmarks, constraints
     )
 
-    # Cuff centres are derived geometry, not independent landmarks. Keep each
-    # optimized centre tied to the midpoint of its two cuff-opening endpoints.
-    cuff_midpoint_triplets = []
+    # Resolve each cuff-centre source coordinate to the two endpoint mesh
+    # vertices. The centre itself is evaluated as their live midpoint.
+    cuff_midpoint_vertices = {}
     for side in ("l", "r"):
-        centre_id = landmark_ids.get(f"cuff_{side}_center")
+        centre_name = f"cuff_{side}_center"
         outer_id = landmark_ids.get(f"cuff_{side}")
         inner_id = landmark_ids.get(f"cuff_{side}_inner")
-        if centre_id is not None and outer_id is not None and inner_id is not None:
-            if len({int(centre_id), int(outer_id), int(inner_id)}) == 3:
-                cuff_midpoint_triplets.append(
-                    (int(centre_id), int(outer_id), int(inner_id))
-                )
+        if centre_name in landmarks and outer_id is not None and inner_id is not None:
+            cuff_midpoint_vertices[_point_key(landmarks[centre_name])] = (
+                int(outer_id), int(inner_id)
+            )
     if len(triangles) == 0 or len(edges) == 0:
         raise MeshNormalizationError("The garment mesh has no usable triangles or edges.")
 
@@ -475,7 +482,6 @@ def normalize_garment_mesh(
     measurement_count = len(path_data)
     residual_count = (
         measurement_count
-        + 2 * len(cuff_midpoint_triplets)
         + edge_count
         + 2 * edge_count
         + 2 * vertex_count
@@ -483,15 +489,16 @@ def normalize_garment_mesh(
     )
     sparsity = lil_matrix((residual_count, 2 * vertex_count), dtype=np.int8)
     row = 0
-    for _, ids, _ in path_data:
-        for index in sorted({int(item) for item in ids if item is not None}):
+    for _, ids, original_path in path_data:
+        dependencies = {int(item) for item in ids if item is not None}
+        for index, point in zip(ids, original_path):
+            if index is None:
+                endpoints = cuff_midpoint_vertices.get(_point_key(point))
+                if endpoints is not None:
+                    dependencies.update(endpoints)
+        for index in sorted(dependencies):
             sparsity[row, 2 * index:2 * index + 2] = 1
         row += 1
-    for centre_id, outer_id, inner_id in cuff_midpoint_triplets:
-        for index in (centre_id, outer_id, inner_id):
-            sparsity[row, 2 * index:2 * index + 2] = 1
-            sparsity[row + 1, 2 * index:2 * index + 2] = 1
-        row += 2
     for a, b in edges:
         for index in (int(a), int(b)):
             sparsity[row, 2 * index:2 * index + 2] = 1
@@ -522,24 +529,20 @@ def normalize_garment_mesh(
         # Measurement paths are the primary constraints. Normalize by target
         # length so centimetre-scale paths and shorter sleeve paths are balanced.
         for constraint, ids, original_path in path_data:
-            path = np.asarray([
-                vertices[index]
-                if index is not None
-                else (point - centre) * global_scale + centre
-                for index, point in zip(ids, original_path)
-            ], dtype=np.float64)
+            path_points = []
+            for index, point in zip(ids, original_path):
+                if index is not None:
+                    resolved = vertices[index]
+                elif _point_key(point) in cuff_midpoint_vertices:
+                    outer_id, inner_id = cuff_midpoint_vertices[_point_key(point)]
+                    resolved = (vertices[outer_id] + vertices[inner_id]) * 0.5
+                else:
+                    resolved = (point - centre) * global_scale + centre
+                path_points.append(resolved)
+            path = np.asarray(path_points, dtype=np.float64)
             actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
             target = float(constraint.target_pixels)
             values.append((actual - target) / max(target, 1.0) * 250.0 * math_sqrt_weight(constraint.weight))
-
-        # A cuff centre must stay on the midpoint of the two cuff-opening
-        # endpoints while the mesh deforms. Without this relation, the solver
-        # can move the centre as a free interior vertex and report a correct
-        # sleeve length that does not correspond to the visible cuff.
-        for centre_id, outer_id, inner_id in cuff_midpoint_triplets:
-            midpoint = (vertices[outer_id] + vertices[inner_id]) * 0.5
-            relation_error = (vertices[centre_id] - midpoint) / max(mesh_span, 1.0)
-            values.extend((relation_error * 2500.0).tolist())
 
         # Preserve the original local edge-length distribution around the
         # measurement-derived global initialization.
@@ -626,21 +629,17 @@ def normalize_garment_mesh(
                 float(midpoint[0]), float(midpoint[1])
             )
 
-    midpoint_endpoints_by_centre = {
-        centre_id: (outer_id, inner_id)
-        for centre_id, outer_id, inner_id in cuff_midpoint_triplets
-    }
     report = []
     for constraint, ids, original_path in path_data:
         path_points = []
         for index, point in zip(ids, original_path):
-            if index is None:
-                resolved = (point - centre) * global_scale + centre
-            elif index in midpoint_endpoints_by_centre:
-                outer_id, inner_id = midpoint_endpoints_by_centre[index]
+            if index is not None:
+                resolved = target_vertices[index]
+            elif _point_key(point) in cuff_midpoint_vertices:
+                outer_id, inner_id = cuff_midpoint_vertices[_point_key(point)]
                 resolved = (target_vertices[outer_id] + target_vertices[inner_id]) * 0.5
             else:
-                resolved = target_vertices[index]
+                resolved = (point - centre) * global_scale + centre
             path_points.append(resolved)
         path = np.asarray(path_points, dtype=np.float64)
         actual = float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum())
