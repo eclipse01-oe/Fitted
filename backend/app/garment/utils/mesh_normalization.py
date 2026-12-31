@@ -382,8 +382,8 @@ def normalize_garment_mesh(
     # boundaries so adjacent regions move together instead of shearing apart.
     default_region_fractions = {
         1: 0.14,  # chest: bounded correction, not an oversized independent zone
-        2: 0.06,  # left sleeve: allow a little coordinated armhole movement
-        3: 0.06,  # right sleeve
+        2: 0.05,  # left sleeve: allow a little coordinated armhole movement
+        3: 0.05,  # right sleeve
         4: 0.12,  # upper chest / shoulder bridge: follow chest correction smoothly
         5: 0.035, # waist/lower torso: preserve natural taper and hem shape
     }
