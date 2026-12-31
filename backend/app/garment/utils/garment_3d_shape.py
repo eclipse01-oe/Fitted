@@ -33,8 +33,12 @@ def shape_garment_3d(
     mask = np.asarray(alpha_mask)
     if mask.ndim != 2 or not np.any(mask > 0):
         raise PanelSewingError("3D shaping requires a non-empty 2D garment alpha mask.")
-    required = ("armpit_l", "armpit_r", "shoulder_l", "shoulder_r", "cuff_l_center", "cuff_r_center")
+    required = ("armpit_l", "armpit_r", "shoulder_l", "shoulder_r")
     missing = [name for name in required if name not in landmarks]
+    if not ("cuff_l_center" in landmarks or ("cuff_l" in landmarks and "cuff_l_inner" in landmarks)):
+        missing.append("cuff_l/cuff_l_inner")
+    if not ("cuff_r_center" in landmarks or ("cuff_r" in landmarks and "cuff_r_inner" in landmarks)):
+        missing.append("cuff_r/cuff_r_inner")
     if missing:
         raise PanelSewingError(f"3D shaping is missing torso landmarks: {', '.join(missing)}")
     if not np.isfinite(chest_circumference_px) or chest_circumference_px <= 0:
@@ -58,8 +62,9 @@ def shape_garment_3d(
     # connected and preserves each measured shoulder-to-cuff horizontal chord.
     shoulder_l = float(landmarks["shoulder_l"][0])
     shoulder_r = float(landmarks["shoulder_r"][0])
-    cuff_l = float(landmarks["cuff_l_center"][0])
-    cuff_r = float(landmarks["cuff_r_center"][0])
+    cuff_l = float(landmarks["cuff_l_center"][0]) if "cuff_l_center" in landmarks else float((landmarks["cuff_l"][0] + landmarks["cuff_l_inner"][0]) / 2.0)
+    cuff_r = float(landmarks["cuff_r_center"][0]) if "cuff_r_center" in landmarks else float((landmarks["cuff_r"][0] + landmarks["cuff_r_inner"][0]) / 2.0)
+    height, width = mask.shape
     left_side_x, right_side_x = center - radius, center + radius
     left_shoulder_x = center - 0.97 * radius
     right_shoulder_x = center + 0.97 * radius
