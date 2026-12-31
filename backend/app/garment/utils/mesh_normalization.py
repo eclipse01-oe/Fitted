@@ -304,6 +304,8 @@ def normalize_garment_mesh(
     anchor_weight: float = 0.025,
     max_nfev: int = 120,
     max_local_deformation_fraction: float = 0.04,
+    region_labels: np.ndarray | None = None,
+    regional_deformation_fractions: Mapping[int, float] | None = None,
 ) -> MeshNormalizationResult:
     """Fit a smooth 2D garment mesh to all supplied measurement paths.
 
@@ -361,9 +363,48 @@ def normalize_garment_mesh(
     # every local correction inside a small, explicit envelope around the
     # globally scaled source; unsatisfied constraints remain visible as
     # residuals and cause the pipeline's measurement validation to fail.
-    max_local_shift = mesh_span * float(max_local_deformation_fraction)
-    lower_bounds = (baseline - max_local_shift).reshape(-1)
-    upper_bounds = (baseline + max_local_shift).reshape(-1)
+    # Region-aware deformation envelope: torso measurements may reshape the
+    # complete torso region, while sleeves and the shoulder bridge remain more
+    # tightly constrained. A distance-based transition softens the shared
+    # boundaries so adjacent regions move together instead of shearing apart.
+    default_region_fractions = {
+        1: 0.22,  # torso: chest/waist/hem constraints act across the full body region
+        2: 0.05,  # left sleeve: preserve image-derived sleeve silhouette
+        3: 0.05,  # right sleeve
+        4: 0.12,  # upper chest / shoulder bridge: transition between torso and sleeves
+    }
+    if regional_deformation_fractions is not None:
+        default_region_fractions.update({int(k): float(v) for k, v in regional_deformation_fractions.items()})
+    if any(not np.isfinite(v) or v < 0 or v > 0.25 for v in default_region_fractions.values()):
+        raise MeshNormalizationError("Regional deformation fractions must be finite and in [0, 0.25].")
+    per_vertex_fraction = np.full(len(source), float(max_local_deformation_fraction), dtype=np.float64)
+    if region_labels is not None:
+        labels = np.asarray(region_labels)
+        if labels.shape != image_rgba.shape[:2] or labels.ndim != 2:
+            raise MeshNormalizationError("region_labels must match the garment image dimensions.")
+        h, w = labels.shape
+        px = np.clip(np.rint(source[:, 0]).astype(int), 0, w - 1)
+        py = np.clip(np.rint(source[:, 1]).astype(int), 0, h - 1)
+        vertex_regions = labels[py, px].astype(int)
+        for region, fraction in default_region_fractions.items():
+            per_vertex_fraction[vertex_regions == region] = fraction
+        # Blend the torso allowance down to the ordinary allowance at its
+        # boundary. This preserves continuity where torso meets sleeves and
+        # the shoulder bridge while still allowing a substantial chest fit.
+        torso_mask = (labels == 1).astype(np.uint8)
+        if np.any(torso_mask):
+            distance = cv2.distanceTransform(torso_mask, cv2.DIST_L2, 3)
+            transition = max(6.0, min(labels.shape) * 0.025)
+            blend = np.clip(distance[py, px] / transition, 0.0, 1.0)
+            torso_vertices = vertex_regions == 1
+            per_vertex_fraction[torso_vertices] = (
+                float(max_local_deformation_fraction)
+                + (default_region_fractions[1] - float(max_local_deformation_fraction))
+                * blend[torso_vertices]
+            )
+    per_vertex_shift = mesh_span * per_vertex_fraction
+    lower_bounds = (baseline - per_vertex_shift[:, None]).reshape(-1)
+    upper_bounds = (baseline + per_vertex_shift[:, None]).reshape(-1)
 
     path_data = []
     for constraint, ids in constraint_ids:
