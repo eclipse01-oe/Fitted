@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "garment_id": "my-grey-crew-neck-shirt",
+  "profile_name": "short_sleeve_shirt",
+  "images": {
+    "front": {
+      "garment_face": "front",
+      "path": "../image/shirt.jpeg",
+      "source_type": "catalog_product_image",
+      "capture": {},
+      "notes": "Existing catalog-style front image. Use as an image-guided reference; silhouette still requires review.",
+      "provenance": {
+        "method": "existing_project_asset",
+        "description": "Existing clean product-style front image at image/shirt.jpeg; not a camera-verified flat-lay."
+      }
+    },
+    "back": {
+      "garment_face": "back",
+      "path": "generated:plain_short_sleeve_crew_neck_v1",
+      "source_type": "synthetic_estimated",
+      "capture": {},
+      "provenance": {
+        "method": "horizontal_flip_of_normalized_front_cutout",
+        "description": "Synthetic back view created by horizontally flipping the normalized front cutout. The front RGB texture and alpha silhouette are retained; this is not a photographic back observation.",
+        "based_on": [
+          "front"
+        ],
+        "is_photographic_observation": false,
+        "confidence": "low",
+        "bootstrap_landmark_proxy": "semantic_landmarks_are_bootstrap_only",
+        "notes": "The final authoritative synthetic back pixels and landmarks are mirrored from the normalized front. Bootstrap semantic landmarks are not used for final pattern or sewing geometry."
+      },
+      "notes": "Procedurally generated synthetic back-view proxy. The rear neckline, sleeve shape and back panel outline are assumptions; visually inspect and correct them before approval."
+    }
+  },
+  "measurements": {
+    "body": [
+      {
+        "name": "chest_circumference",
+        "value": 100,
+        "unit": "cm",
+        "source": "tape_measure"
+      },
+      {
+        "name": "waist_circumference",
+        "value": 84,
+        "unit": "cm",
+        "source": "tape_measure"
+      }
+    ],
+    "finished_garment": [
+      {
+        "name": "flat_chest_width",
+        "value": 59,
+        "unit": "cm",
+        "source": "tape_measure",
+        "notes": "Measured flat chest width: 59 cm; finished-garment chest circumference is 118 cm."
+      },
+      {
+        "name": "body_length",
+        "value": 72,
+        "unit": "cm",
+        "source": "tape_measure",
+        "measurement_path": "high_point_shoulder_center_to_hem_center",
+        "notes": "Measure vertically from the high-point shoulder at the neck/shoulder junction to the hem centre; do not start at the outer neckline centre."
+      },
+      {
+        "name": "shoulder_width",
+        "value": 48,
+        "unit": "cm",
+        "source": "tape_measure",
+        "apply_to_geometry": true,
+        "notes": "Authoritative finished-garment shoulder width; constrain both front and back shoulder landmarks to this dimension. Do not use as an image pixel-to-mm scale anchor."
+      },
+      {
+        "name": "sleeve_length",
+        "value": 22,
+        "unit": "cm",
+        "source": "tape_measure",
+        "apply_to_geometry": true,
+        "measurement_path": "straight_line_shoulder_to_cuff_center_chord"
+      },
+      {
+        "name": "chest_circumference",
+        "value": 118,
+        "unit": "cm",
+        "source": "tape_measure",
+        "notes": "Finished garment circumference corresponding to the 59 cm flat chest width."
+      }
+    ],
+    "pattern": [],
+    "back_view": []
+  },
+  "scale_references": [
+    {
+      "view": "front",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Primary front horizontal scale reference: measured underarm flat chest width"
+    },
+    {
+      "view": "front",
+      "start_landmark": "high_point_shoulder_center",
+      "end_landmark": "hem_center",
+      "measurement_name": "body_length",
+      "physical_axis": "vertical",
+      "label": "Finished-garment body length: high-point shoulder centre to hem centre"
+    },
+    {
+      "view": "back",
+      "start_landmark": "armpit_l",
+      "end_landmark": "armpit_r",
+      "measurement_name": "flat_chest_width",
+      "physical_axis": "horizontal",
+      "label": "Synthetic back proxy horizontal scale reference: measured underarm flat chest width"
+    },
+    {
+      "view": "back",
+      "start_landmark": "high_point_shoulder_center",
+      "end_landmark": "hem_center",
+      "measurement_name": "body_length",
+      "physical_axis": "vertical",
+      "label": "Synthetic back proxy body length: high-point shoulder centre to hem centre"
+    }
+  ],
+  "garment_spec": {
+    "category": "t_shirt",
+    "style": "crew_neck_short_sleeve",
+    "fabric": {
+      "construction": "knit"
+    }
+  }
+}

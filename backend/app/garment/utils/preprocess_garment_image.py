@@ -1,0 +1,522 @@
+"""Measurement-driven preprocessing for FITTED's two-panel garment pipeline.
+
+The preprocessor detects landmarks on original images, segments/crops each
+real view, solves its measurement constraints on a shape-preserving 2D mesh,
+then creates a mirrored synthetic back only when no real back is supplied.
+Mannequin scaling is intentionally a separate downstream stage.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from io import BytesIO
+import json
+from pathlib import Path
+from typing import Mapping, Protocol, Sequence
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from app.garment.garment_config.garment_profiles import get_garment_profile
+from app.garment.garment_config.measurement_landmark_schema import (
+    get_measurement_landmark_schema,
+)
+from app.garment.utils.measurement_constraints import (
+    MeasurementConstraintError,
+    MeasurementConstraint,
+    build_measurement_constraints,
+)
+from app.garment.utils.mesh_normalization import (
+    MeasurementResidual,
+    MeshNormalizationError,
+    normalize_garment_mesh,
+)
+
+Point = tuple[float, float]
+Landmarks = Mapping[str, Point]
+View = str
+
+
+class LandmarkDetector(Protocol):
+    """Detect semantic garment landmarks in the original, unmodified image."""
+    def __call__(self, image_rgb: np.ndarray, *, view: View, profile_name: str) -> Landmarks: ...
+
+
+@dataclass(frozen=True)
+class NormalizedGarmentView:
+    view: View
+    image_rgba: np.ndarray
+    landmarks: dict[str, Point]
+    source_type: str
+    synthetic: bool
+    pixels_per_mm: float
+    source_size: tuple[int, int]
+    crop_box: tuple[int, int, int, int]
+
+
+@dataclass(frozen=True)
+class PreprocessedGarment:
+    garment_id: str
+    profile_name: str
+    front: NormalizedGarmentView
+    back: NormalizedGarmentView
+    measurements: dict[str, float]
+    measurement_unit: str
+    synthetic_back: bool
+    target_pixels_per_mm: float
+    normalization_residuals: Mapping[str, tuple[MeasurementResidual, ...]]
+    normalization_warnings: tuple[str, ...]
+
+
+class GarmentInputError(ValueError):
+    """Raised when input images or measurements cannot support preprocessing."""
+
+
+class PreprocessGarmentImage:
+    """Prepare and measurement-normalize front/back garment images."""
+
+    def __init__(
+        self,
+        landmark_detector: LandmarkDetector | None = None,
+        *,
+        target_pixels_per_mm: float = 1.0,
+        max_image_dimension: int = 6000,
+        segmentation_session=None,
+        cloth_category: str = "upper",
+    ) -> None:
+        if not np.isfinite(target_pixels_per_mm) or target_pixels_per_mm <= 0:
+            raise ValueError("target_pixels_per_mm must be positive and finite.")
+        if max_image_dimension < 64:
+            raise ValueError("max_image_dimension must be at least 64.")
+        if cloth_category not in ("upper", "lower", "full"):
+            raise ValueError("cloth_category must be 'upper', 'lower' or 'full'.")
+        self.landmark_detector = landmark_detector
+        self.target_pixels_per_mm = float(target_pixels_per_mm)
+        self.max_image_dimension = int(max_image_dimension)
+        self.segmentation_session = segmentation_session
+        self.cloth_category = cloth_category
+
+    def process(self, input_data: str | Path | Mapping, *, input_root: str | Path | None = None) -> PreprocessedGarment:
+        data, root = self._load_input(input_data, input_root)
+        self._validate_input(data)
+        profile_name = str(data["profile_name"])
+        measurements, unit = self._read_measurements(data["measurements"])
+
+        try:
+            profile = get_garment_profile(profile_name)
+            schema = get_measurement_landmark_schema(profile_name)
+        except (KeyError, ValueError) as exc:
+            raise GarmentInputError(f"Unsupported garment profile {profile_name!r}: {exc}") from exc
+        profile_errors = schema.validate_against_profile(profile)
+        if profile_errors:
+            raise GarmentInputError("Invalid measurement/landmark profile: " + " ".join(profile_errors))
+
+        # Detect on original pixels first; crop coordinates are transformed only
+        # after segmentation so the solver sees landmarks in its own image space.
+        front_spec = data["images"]["front"]
+        front_rgb = self._load_image(front_spec["path"], root)
+        front_original = self._detect_original(front_rgb, "front", profile_name)
+        front_rgba, front_crop = self._segment_and_crop(front_rgb)
+        front_points = self._crop_landmarks(front_original, front_crop)
+        front_points = self._anchor_high_point_shoulder_center(
+            front_points, view="front"
+        )
+        front_points = self._anchor_sleeve_centres(front_points, view="front")
+        front_points = self._anchor_hem_corners(
+            front_rgba, front_points, view="front"
+        )
+        front_points = self._anchor_hem_center(
+            front_rgba, front_points, view="front"
+        )
+
+        back_spec = data["images"].get("back")
+        back_path = back_spec.get("path") if isinstance(back_spec, Mapping) else None
+        back_supplied = bool(back_path) and not str(back_path).startswith("generated:")
+        back_rgba = None
+        back_crop = None
+        back_points = None
+        if back_supplied:
+            back_rgb = self._load_image(back_path, root)
+            back_original = self._detect_original(back_rgb, "back", profile_name)
+            back_rgba, back_crop = self._segment_and_crop(back_rgb)
+            back_points = self._crop_landmarks(back_original, back_crop)
+            back_points = self._anchor_high_point_shoulder_center(
+                back_points, view="back"
+            )
+            back_points = self._anchor_sleeve_centres(back_points, view="back")
+            back_points = self._anchor_hem_corners(
+                back_rgba, back_points, view="back"
+            )
+            back_points = self._anchor_hem_center(
+                back_rgba, back_points, view="back"
+            )
+
+        landmarks_by_view = {"front": front_points}
+        if back_points is not None:
+            landmarks_by_view["back"] = back_points
+        try:
+            build_report = build_measurement_constraints(
+                measurement_data=data["measurements"],
+                schema=schema,
+                landmarks_by_view=landmarks_by_view,
+                target_pixels_per_mm=self.target_pixels_per_mm,
+                default_unit=unit,
+                synthetic_views=("back",) if not back_supplied else (),
+                strict=True,
+            )
+        except MeasurementConstraintError as exc:
+            raise GarmentInputError(f"Cannot normalize garment measurements: {exc}") from exc
+
+        front_constraints = tuple(c for c in build_report.constraints if c.view == "front")
+        front_result = self._solve_view(front_rgba, front_points, front_constraints)
+        front = NormalizedGarmentView(
+            view="front",
+            image_rgba=front_result.image_rgba,
+            landmarks=front_result.landmarks,
+            source_type=front_spec.get("source_type", "user_upload"),
+            synthetic=False,
+            pixels_per_mm=self.target_pixels_per_mm,
+            source_size=(front_rgba.shape[1], front_rgba.shape[0]),
+            crop_box=front_crop,
+        )
+        residuals = {"front": front_result.residuals}
+
+        if back_supplied:
+            back_constraints = tuple(c for c in build_report.constraints if c.view == "back")
+            if back_constraints:
+                back_result = self._solve_view(back_rgba, back_points, back_constraints)
+                back_image, back_landmarks = back_result.image_rgba, back_result.landmarks
+                residuals["back"] = back_result.residuals
+            else:
+                # A real back image can still be retained if its optional
+                # landmarks are incomplete; it is never fabricated or mirrored.
+                back_image, back_landmarks = back_rgba, dict(back_points)
+                residuals["back"] = ()
+            back = NormalizedGarmentView(
+                view="back",
+                image_rgba=back_image,
+                landmarks=back_landmarks,
+                source_type=back_spec.get("source_type", "user_upload"),
+                synthetic=False,
+                pixels_per_mm=self.target_pixels_per_mm,
+                source_size=(back_rgba.shape[1], back_rgba.shape[0]),
+                crop_box=back_crop,
+            )
+        else:
+            # Synthetic back is made only from the fully normalized front.
+            mirrored = cv2.flip(front.image_rgba, 1)
+            mirrored_landmarks = {
+                name: (float(mirrored.shape[1] - 1 - x), float(y))
+                for name, (x, y) in front.landmarks.items()
+            }
+            back = NormalizedGarmentView(
+                view="back",
+                image_rgba=mirrored,
+                landmarks=mirrored_landmarks,
+                source_type="synthetic_estimated",
+                synthetic=True,
+                pixels_per_mm=front.pixels_per_mm,
+                source_size=front.source_size,
+                crop_box=front.crop_box,
+            )
+            residuals["back"] = ()
+
+        # Keep the complete measurement groups authoritative; this flattened
+        # compatibility map is only the legacy convenience representation.
+        return PreprocessedGarment(
+            garment_id=str(data["garment_id"]),
+            profile_name=profile_name,
+            front=front,
+            back=back,
+            measurements=measurements,
+            measurement_unit=unit,
+            synthetic_back=back.synthetic,
+            target_pixels_per_mm=self.target_pixels_per_mm,
+            normalization_residuals=residuals,
+            normalization_warnings=build_report.warnings + build_report.ignored,
+        )
+
+    def _solve_view(self, rgba, landmarks, constraints):
+        if not constraints:
+            raise GarmentInputError("No usable measurement constraints were found for the front garment view.")
+        try:
+            return normalize_garment_mesh(
+                rgba,
+                landmarks=landmarks,
+                constraints=constraints,
+                target_pixels_per_mm=self.target_pixels_per_mm,
+            )
+        except MeshNormalizationError as exc:
+            raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
+
+    @staticmethod
+    def _anchor_high_point_shoulder_center(landmarks, *, view):
+        """Derive the body-length start from both outer neckline landmarks."""
+        required = ("collar_l", "collar_r", "shoulder_l", "shoulder_r")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            if view == "back":
+                return dict(landmarks)
+            raise GarmentInputError(
+                f"{view} body-length normalization requires neckline landmarks {missing}."
+            )
+        left = np.asarray(landmarks["collar_l"], dtype=np.float64)
+        right = np.asarray(landmarks["collar_r"], dtype=np.float64)
+        if left.shape != (2,) or right.shape != (2,) or not np.all(np.isfinite([left, right])):
+            raise GarmentInputError(f"{view} neckline landmarks must be finite 2D points.")
+        if right[0] <= left[0]:
+            raise GarmentInputError(f"{view} neckline landmarks are not ordered left-to-right.")
+        anchored = dict(landmarks)
+        shoulder_left = np.asarray(landmarks["shoulder_l"], dtype=np.float64)
+        shoulder_right = np.asarray(landmarks["shoulder_r"], dtype=np.float64)
+        left_junction = (left + shoulder_left) / 2.0
+        right_junction = (right + shoulder_right) / 2.0
+        centre = (left_junction + right_junction) / 2.0
+        anchored["high_point_shoulder_center"] = (float(centre[0]), float(centre[1]))
+        return anchored
+
+    @staticmethod
+    def _anchor_sleeve_centres(landmarks, *, view):
+        """Derive each cuff centre from its detected inner and outer corners."""
+        required = ("cuff_l", "cuff_l_inner", "cuff_r", "cuff_r_inner")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            if view == "back":
+                return dict(landmarks)
+            raise GarmentInputError(
+                f"{view} sleeve-length normalization requires cuff landmarks {missing}."
+            )
+        anchored = dict(landmarks)
+        for side in ("l", "r"):
+            outer = np.asarray(landmarks[f"cuff_{side}"], dtype=np.float64)
+            inner = np.asarray(landmarks[f"cuff_{side}_inner"], dtype=np.float64)
+            if outer.shape != (2,) or inner.shape != (2,) or not np.all(np.isfinite([outer, inner])):
+                raise GarmentInputError(f"{view} {side} cuff landmarks must be finite 2D points.")
+            centre = (outer + inner) / 2.0
+            anchored[f"cuff_{side}_center"] = (float(centre[0]), float(centre[1]))
+        return anchored
+
+    @staticmethod
+    def _anchor_hem_corners(rgba, landmarks, *, view):
+        """Derive missing hem-corner anchors from the lower silhouette contour.
+
+        HRNet's hem-corner predictions are retained when available. If a
+        detector/test fixture omits them, the lower contour supplies the two
+        outer hem endpoints; no image pixels are moved to create these anchors.
+        """
+        if {"hem_l_corner", "hem_r_corner"} <= set(landmarks):
+            return dict(landmarks)
+        mask = np.where(np.asarray(rgba)[:, :, 3] > 0, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if not contours:
+            raise GarmentInputError(f"{view} segmentation has no contour for hem-corner derivation.")
+        contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+        lower = contour[contour[:, 1] >= np.percentile(contour[:, 1], 78)]
+        if len(lower) < 2:
+            raise GarmentInputError(f"{view} segmentation has insufficient lower contour for hem-corner derivation.")
+        left = lower[int(np.argmin(lower[:, 0]))]
+        right = lower[int(np.argmax(lower[:, 0]))]
+        if right[0] - left[0] < max(8.0, rgba.shape[1] * 0.15):
+            raise GarmentInputError(f"{view} derived hem corners are too close to define the garment hem.")
+        anchored = dict(landmarks)
+        anchored.setdefault("hem_l_corner", (float(left[0]), float(left[1])))
+        anchored.setdefault("hem_r_corner", (float(right[0]), float(right[1])))
+        return anchored
+
+    @staticmethod
+    def _anchor_hem_center(rgba, landmarks, *, view):
+        """Derive the centre hem anchor from the segmented garment contour.
+
+        GarmentIQ does not provide a hem-centre landmark. The two hem-corner
+        landmarks define its horizontal neighbourhood; the alpha silhouette
+        supplies the actual contour point. This is a derived geometric anchor,
+        not a fabricated detector output.
+        """
+        required = ("hem_l_corner", "hem_r_corner")
+        missing = [name for name in required if name not in landmarks]
+        if missing:
+            raise GarmentInputError(
+                f"{view} hem-centre derivation requires hem-corner landmarks {missing}."
+            )
+
+        left = np.asarray(landmarks["hem_l_corner"], dtype=np.float64)
+        right = np.asarray(landmarks["hem_r_corner"], dtype=np.float64)
+        if left.shape != (2,) or right.shape != (2,) or not np.all(np.isfinite([left, right])):
+            raise GarmentInputError(f"{view} hem-corner landmarks must be finite 2D points.")
+        if right[0] <= left[0]:
+            raise GarmentInputError(f"{view} hem-corner landmarks are not ordered left-to-right.")
+
+        mask = np.where(np.asarray(rgba)[:, :, 3] > 0, 255, 0).astype(np.uint8)
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        if not contours:
+            raise GarmentInputError(f"{view} segmentation has no contour for hem-centre derivation.")
+        contour = max(contours, key=cv2.contourArea).reshape(-1, 2).astype(np.float64)
+
+        centre_x = float((left[0] + right[0]) / 2.0)
+        lower_band = contour[contour[:, 1] >= np.percentile(contour[:, 1], 70)]
+        if not len(lower_band):
+            raise GarmentInputError(f"{view} segmentation has no lower contour for hem-centre derivation.")
+        candidate = lower_band[int(np.argmin(np.abs(lower_band[:, 0] - centre_x)))]
+        if candidate[1] < max(left[1], right[1]) - max(4.0, rgba.shape[0] * 0.03):
+            raise GarmentInputError(
+                f"{view} derived hem centre is inconsistent with the detected hem corners."
+            )
+
+        anchored = dict(landmarks)
+        anchored["hem_center"] = (float(candidate[0]), float(candidate[1]))
+        return anchored
+
+    @staticmethod
+    def _crop_landmarks(landmarks, crop_box):
+        x0, y0, width, height = crop_box
+        local = {}
+        for name, (x, y) in landmarks.items():
+            if x0 <= x < x0 + width and y0 <= y < y0 + height:
+                local[name] = (float(x - x0), float(y - y0))
+        return local
+
+    @staticmethod
+    def _load_input(input_data, input_root):
+        if isinstance(input_data, Mapping):
+            return dict(input_data), Path(input_root or ".").resolve()
+        path = Path(input_data).expanduser().resolve()
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise GarmentInputError(f"Cannot read garment input JSON: {exc}") from exc
+        return data, Path(input_root).resolve() if input_root else path.parent
+
+    @staticmethod
+    def _validate_input(data):
+        required = ("garment_id", "profile_name", "images", "measurements")
+        missing = [key for key in required if key not in data]
+        if missing:
+            raise GarmentInputError(f"Missing required garment input fields: {missing}")
+        if not isinstance(data["images"], Mapping) or "front" not in data["images"]:
+            raise GarmentInputError("images.front is required.")
+        if not isinstance(data["images"]["front"], Mapping) or not data["images"]["front"].get("path"):
+            raise GarmentInputError("images.front.path is required.")
+
+    @staticmethod
+    def _read_measurements(measurement_data):
+        if not isinstance(measurement_data, Mapping):
+            raise GarmentInputError("measurements must be an object.")
+        values, units = {}, set()
+        for group in ("body", "finished_garment", "pattern", "back_view"):
+            entries = measurement_data.get(group, [])
+            if not isinstance(entries, Sequence) or isinstance(entries, (str, bytes)):
+                raise GarmentInputError(f"measurements.{group} must be a list.")
+            for item in entries:
+                if not isinstance(item, Mapping):
+                    raise GarmentInputError(f"Every measurements.{group} entry must be an object.")
+                name, value = item.get("name"), item.get("value")
+                if name and value is not None:
+                    try:
+                        number = float(value)
+                    except (TypeError, ValueError) as exc:
+                        raise GarmentInputError(f"Measurement {name!r} must be numeric.") from exc
+                    if not np.isfinite(number) or number <= 0:
+                        raise GarmentInputError(f"Measurement {name!r} must be positive and finite.")
+                    values[str(name)] = number
+                    if item.get("unit"):
+                        units.add(str(item["unit"]).lower())
+        if len(units) > 1:
+            raise GarmentInputError("Convert measurements to one common unit before preprocessing.")
+        unit = next(iter(units), "cm")
+        if unit not in ("mm", "cm", "m", "in"):
+            raise GarmentInputError(f"Unsupported measurement unit: {unit}")
+        if not values:
+            raise GarmentInputError("No usable measurements were supplied.")
+        return values, unit
+
+    def _load_image(self, image_path, root):
+        path = Path(str(image_path)).expanduser()
+        if not path.is_absolute():
+            path = root / path
+        try:
+            with Image.open(path) as image:
+                rgb = np.asarray(image.convert("RGB"))
+        except (OSError, ValueError) as exc:
+            raise GarmentInputError(f"Cannot open garment image {path}: {exc}") from exc
+        return self._validate_rgb(rgb)
+
+    def _detect_original(self, rgb, view, profile_name):
+        detected = self.landmark_detector(rgb.copy(), view=view, profile_name=profile_name)
+        if not isinstance(detected, Mapping) or not detected:
+            raise GarmentInputError(f"Landmark detection returned no landmarks for {view}.")
+        result = {}
+        for name, point in detected.items():
+            if not isinstance(point, Sequence) or len(point) != 2:
+                raise GarmentInputError(f"Invalid coordinate for landmark {name!r}.")
+            x, y = float(point[0]), float(point[1])
+            if not np.isfinite(x + y):
+                raise GarmentInputError(f"Non-finite coordinate for landmark {name!r}.")
+            if not (0 <= x < rgb.shape[1] and 0 <= y < rgb.shape[0]):
+                raise GarmentInputError(f"Landmark {name!r} lies outside the original image.")
+            result[str(name)] = (x, y)
+        return result
+
+    def _segment_and_crop(self, rgb):
+        try:
+            from rembg import new_session, remove
+        except ImportError as exc:
+            raise RuntimeError("Background removal requires the rembg[cpu] dependency.") from exc
+        if self.segmentation_session is None:
+            self.segmentation_session = new_session("u2net_cloth_seg")
+        mask_result = remove(
+            Image.fromarray(rgb).convert("RGB"),
+            only_mask=True,
+            post_process_mask=True,
+            session=self.segmentation_session,
+            cloth_category=self.cloth_category,
+        )
+        if isinstance(mask_result, Image.Image):
+            mask = np.asarray(mask_result.convert("L"))
+        else:
+            mask = np.asarray(Image.open(BytesIO(mask_result)).convert("L"))
+        if mask.shape != rgb.shape[:2]:
+            raise GarmentInputError("Background-removal mask dimensions do not match the source image.")
+        alpha = np.where(mask >= 128, 255, 0).astype(np.uint8)
+        if cv2.countNonZero(alpha) == 0:
+            raise GarmentInputError("Background removal produced an empty garment mask.")
+        rgba = np.dstack((rgb, alpha))
+        x, y, width, height = cv2.boundingRect(alpha)
+        cropped = rgba[y:y + height, x:x + width].copy()
+        if width < 16 or height < 16:
+            raise GarmentInputError("Detected garment crop is too small to reconstruct.")
+        return cropped, (x, y, width, height)
+
+    def _validate_rgb(self, image):
+        if image.ndim != 3 or image.shape[2] != 3 or image.dtype != np.uint8:
+            raise GarmentInputError("Garment image must decode to an 8-bit RGB image.")
+        height, width = image.shape[:2]
+        if min(height, width) < 32:
+            raise GarmentInputError("Garment image is too small.")
+        if max(height, width) > self.max_image_dimension:
+            raise GarmentInputError(
+                f"Image dimensions exceed the {self.max_image_dimension}px safety limit."
+            )
+        return image
+
+
+def preprocess_garment_image(
+    input_data: str | Path | Mapping,
+    *,
+    landmark_detector: LandmarkDetector,
+    input_root: str | Path | None = None,
+    target_pixels_per_mm: float = 1.0,
+    cloth_category: str = "upper",
+    segmentation_session=None,
+) -> PreprocessedGarment:
+    """Run the full measurement-driven image preparation stage.
+
+    A detector is injected so model loading and image inference remain explicit.
+    """
+    processor = PreprocessGarmentImage(
+        landmark_detector,
+        target_pixels_per_mm=target_pixels_per_mm,
+        cloth_category=cloth_category,
+        segmentation_session=segmentation_session,
+    )
+    return processor.process(input_data, input_root=input_root)

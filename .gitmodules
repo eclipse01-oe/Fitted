@@ -1,0 +1,4 @@
+[submodule "backend/models/hmr2"]
+	path = backend/models/hmr2
+	url = https://github.com/eclipse01-oe/4D-Humans.git
+	branch = fitted-integration

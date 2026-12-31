@@ -1,0 +1,43 @@
+name: Garment Preprocessor Tests
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "backend/app/garment/**"
+      - "backend/tests/test_measurement_constraints.py"
+      - "backend/tests/test_mesh_normalization.py"
+      - "backend/tests/test_preprocess_garment_image.py"
+      - "backend/tests/test_garmentiq_landmark_detector.py"
+      - "backend/tests/test_measurement_landmark_schema.py"
+      - "backend/tests/test_panel_sewing_boundaries.py"
+      - "backend/tests/test_panel_sewing.py"
+      - ".github/workflows/garment-preprocessor-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  garment-preprocessor:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install test dependencies
+        run: python3 -m pip install --upgrade pip numpy scipy opencv-python-headless pillow pytest triangle
+      - name: Run garment preprocessing tests
+        env:
+          PYTHONPATH: .
+        run: |
+          pytest -q \
+            tests/test_measurement_constraints.py \
+            tests/test_mesh_normalization.py \
+            tests/test_preprocess_garment_image.py \
+            tests/test_garmentiq_landmark_detector.py \
+            tests/test_measurement_landmark_schema.py \
+            tests/test_panel_sewing_boundaries.py \
+            tests/test_panel_sewing.py

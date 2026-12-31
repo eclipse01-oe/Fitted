@@ -1,0 +1,556 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fitted.dev/schemas/garment-reconstruction-input-v1.schema.json",
+  "title": "FITTED flat-lay garment reconstruction input",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "garment_id",
+    "profile_name",
+    "images",
+    "measurements",
+    "scale_references"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "garment_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "profile_name": {
+      "const": "short_sleeve_shirt"
+    },
+    "garment_spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category",
+        "style",
+        "fabric"
+      ],
+      "properties": {
+        "category": {
+          "const": "t_shirt"
+        },
+        "style": {
+          "const": "crew_neck_short_sleeve"
+        },
+        "fit": {
+          "enum": [
+            "slim",
+            "regular",
+            "relaxed",
+            "oversized"
+          ]
+        },
+        "fabric": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "construction"
+          ],
+          "properties": {
+            "construction": {
+              "const": "knit"
+            },
+            "fiber_content": {
+              "type": "string",
+              "minLength": 1
+            },
+            "weight_gsm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "stretch_percentage": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "stretch_direction": {
+              "enum": [
+                "course",
+                "wale",
+                "both",
+                "unknown"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "front",
+        "back"
+      ],
+      "properties": {
+        "front": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/image"
+            },
+            {
+              "properties": {
+                "garment_face": {
+                  "const": "front"
+                },
+                "source_type": {
+                  "enum": [
+                    "flat_lay",
+                    "catalog_product_image"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "back": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/image"
+            },
+            {
+              "properties": {
+                "garment_face": {
+                  "const": "back"
+                },
+                "source_type": {
+                  "enum": [
+                    "flat_lay",
+                    "synthetic_estimated"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "measurements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "body",
+        "finished_garment",
+        "pattern"
+      ],
+      "properties": {
+        "body": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement"
+          }
+        },
+        "finished_garment": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "properties": {
+                  "name": {
+                    "const": "flat_chest_width"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "minContains": 1
+            },
+            {
+              "contains": {
+                "properties": {
+                  "name": {
+                    "const": "body_length"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              },
+              "minContains": 1
+            }
+          ]
+        },
+        "pattern": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement"
+          }
+        }
+      }
+    },
+    "scale_references": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "view",
+          "start_landmark",
+          "end_landmark",
+          "measurement_name",
+          "physical_axis"
+        ],
+        "properties": {
+          "view": {
+            "enum": [
+              "front",
+              "back"
+            ]
+          },
+          "start_landmark": {
+            "type": "string",
+            "minLength": 1
+          },
+          "end_landmark": {
+            "type": "string",
+            "minLength": 1
+          },
+          "measurement_name": {
+            "enum": [
+              "shoulder_width",
+              "flat_chest_width",
+              "body_length"
+            ]
+          },
+          "physical_axis": {
+            "enum": [
+              "horizontal",
+              "vertical"
+            ]
+          },
+          "physical_direction": {
+            "enum": [
+              -1,
+              1
+            ]
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "front"
+              },
+              "measurement_name": {
+                "const": "flat_chest_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "front"
+              },
+              "measurement_name": {
+                "const": "body_length"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "back"
+              },
+              "measurement_name": {
+                "const": "flat_chest_width"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "view": {
+                "const": "back"
+              },
+              "measurement_name": {
+                "const": "body_length"
+              }
+            },
+            "required": [
+              "view",
+              "measurement_name"
+            ]
+          },
+          "minContains": 1
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "image": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "garment_face",
+        "path",
+        "source_type",
+        "capture"
+      ],
+      "properties": {
+        "garment_face": {
+          "enum": [
+            "front",
+            "back"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_type": {
+          "enum": [
+            "flat_lay",
+            "catalog_product_image",
+            "synthetic_estimated"
+          ]
+        },
+        "capture": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "garment_laid_flat": {
+              "type": "boolean"
+            },
+            "not_stretched": {
+              "type": "boolean"
+            },
+            "no_major_folds": {
+              "type": "boolean"
+            },
+            "whole_garment_visible": {
+              "type": "boolean"
+            },
+            "camera_perpendicular": {
+              "type": "boolean"
+            },
+            "no_overlap_or_occlusion": {
+              "type": "boolean"
+            }
+          }
+        },
+        "camera_distance_cm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "camera_model": {
+          "type": "string"
+        },
+        "lens_focal_length_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "reference_marker": {
+          "type": "object"
+        },
+        "provenance": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "method": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "const": "flat_lay"
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "capture": {
+                "required": [
+                  "garment_laid_flat",
+                  "not_stretched",
+                  "no_major_folds",
+                  "whole_garment_visible",
+                  "camera_perpendicular",
+                  "no_overlap_or_occlusion"
+                ],
+                "properties": {
+                  "garment_laid_flat": {
+                    "const": true
+                  },
+                  "not_stretched": {
+                    "const": true
+                  },
+                  "no_major_folds": {
+                    "const": true
+                  },
+                  "whole_garment_visible": {
+                    "const": true
+                  },
+                  "camera_perpendicular": {
+                    "const": true
+                  },
+                  "no_overlap_or_occlusion": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "enum": [
+                  "catalog_product_image",
+                  "synthetic_estimated"
+                ]
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "required": [
+              "provenance"
+            ],
+            "properties": {
+              "provenance": {
+                "required": [
+                  "method"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source_type": {
+                "const": "synthetic_estimated"
+              }
+            },
+            "required": [
+              "source_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "provenance": {
+                "required": [
+                  "is_photographic_observation"
+                ],
+                "properties": {
+                  "is_photographic_observation": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "measurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value",
+        "unit",
+        "source"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "unit": {
+          "enum": [
+            "mm",
+            "cm",
+            "m",
+            "in"
+          ]
+        },
+        "source": {
+          "enum": [
+            "tape_measure",
+            "manufacturer_spec",
+            "size_chart",
+            "pattern_measurement",
+            "user_estimate"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "notes": {
+          "type": "string"
+        },
+        "apply_to_geometry": {
+          "type": "boolean",
+          "default": false,
+          "description": "Explicit opt-in to local geometry normalization. Defaults to validation-only."
+        },
+        "measurement_path": {
+          "type": "string",
+          "description": "Required for sleeve_length geometry normalization; supported value: straight_line_shoulder_to_cuff_center_chord."
+        }
+      }
+    }
+  }
+}
