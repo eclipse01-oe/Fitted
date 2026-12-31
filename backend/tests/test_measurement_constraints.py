@@ -28,8 +28,10 @@ def _measurements():
 
 def _front_landmarks():
     return {
-        "collar_l": (260.0, 20.0),
-        "body_length_hem": (260.0, 700.0),
+        "collar_l": (240.0, 20.0),
+        "collar_r": (280.0, 20.0),
+        "high_point_shoulder_center": (260.0, 20.0),
+        "hem_center": (260.0, 700.0),
         "armpit_l": (10.0, 300.0),
         "armpit_r": (610.0, 300.0),
         "shoulder_l": (60.0, 100.0),
