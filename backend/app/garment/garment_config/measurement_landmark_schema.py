@@ -223,9 +223,9 @@ SHORT_SLEEVE_SHIRT_MEASUREMENT_SCHEMA = MeasurementLandmarkSchema(
             reason="Apply only when a real back image is supplied.",
         ),
         # Optional measured upper-chest width. Its reference line is explicitly
-        # defined halfway along each shoulder-to-underarm transition. When the
-        # user has not supplied it, measurement_constraints.py creates a clearly
-        # reported geometric interpolation between shoulder and chest widths.
+        # defined halfway along each shoulder-to-underarm transition. If this
+        # value is not supplied, the chest deformation is blended through the
+        # upper-chest region by mesh edge smoothing; no second width is invented.
         # A synthetic back is never treated as an independent observation.
         MeasurementLandmarkMapping(
             "upper_chest_width", "finished_garment", "front", "mapped",
