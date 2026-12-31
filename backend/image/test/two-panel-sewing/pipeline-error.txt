@@ -1,8 +1,0 @@
-Traceback (most recent call last):
-  File "/home/runner/work/Fitted/Fitted/backend/scripts/run_two_panel_sewing.py", line 140, in main
-    mesh = shape_garment_3d(
-           ^^^^^^^^^^^^^^^^^
-  File "/home/runner/work/Fitted/Fitted/backend/app/garment/utils/garment_3d_shape.py", line 69, in shape_garment_3d
-    [0.0, cuff_l, left, shoulder_l, center, shoulder_r, right, cuff_r, width - 1.0],
-                                                                       ^^^^^
-UnboundLocalError: cannot access local variable 'width' where it is not associated with a value
