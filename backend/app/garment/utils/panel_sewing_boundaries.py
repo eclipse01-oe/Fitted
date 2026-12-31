@@ -132,7 +132,18 @@ def _shape_difference(a: TracedBoundary, b: TracedBoundary) -> float:
         -second[::-1, 1],
     ))
     reverse = float(np.sqrt(np.mean(np.sum((first - reverse_aligned) ** 2, axis=1))))
-    return min(direct, reverse)
+    # A photographed back view is normally mirrored relative to the front
+    # garment coordinate frame. Compare both handedness conventions.
+    mirrored_direct = np.column_stack((second[:, 0], -second[:, 1]))
+    mirrored = float(np.sqrt(np.mean(np.sum((first - mirrored_direct) ** 2, axis=1))))
+    mirrored_reverse_aligned = np.column_stack((
+        second[-1, 0] - second[::-1, 0],
+        second[::-1, 1],
+    ))
+    mirrored_reverse = float(np.sqrt(
+        np.mean(np.sum((first - mirrored_reverse_aligned) ** 2, axis=1))
+    ))
+    return min(direct, reverse, mirrored, mirrored_reverse)
 
 
 def _open_edge_names(profile, view_name: str) -> tuple[str, ...]:
