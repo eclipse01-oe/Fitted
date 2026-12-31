@@ -451,10 +451,16 @@ def normalize_garment_mesh(
             where=support > 1e-6,
         )
         on_garment = vertex_regions > 0
-        per_vertex_fraction[on_garment] = np.clip(
-            smoothed_fraction[py[on_garment], px[on_garment]],
-            0.0,
-            0.25,
+        sampled_fraction = smoothed_fraction[py, px]
+        # The Gaussian field coordinates adjacent regions, but it must not
+        # increase a region beyond its own declared deformation envelope.
+        # Otherwise a wide torso blend can silently release sleeve vertices.
+        region_caps = np.full(len(source), float(max_local_deformation_fraction), dtype=np.float64)
+        for region, fraction in default_region_fractions.items():
+            region_caps[vertex_regions == region] = float(fraction)
+        per_vertex_fraction[on_garment] = np.minimum(
+            np.clip(sampled_fraction[on_garment], 0.0, 0.25),
+            region_caps[on_garment],
         )
 
     # Keep measurement anchors local to the dimension they actually measure.
