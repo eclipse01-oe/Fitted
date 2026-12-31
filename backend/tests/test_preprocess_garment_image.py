@@ -70,6 +70,24 @@ def test_high_point_shoulder_center_is_derived_from_outer_neckline_midpoint():
 
 
 
+def test_short_sleeve_inner_cuff_endpoints_are_derived_from_refined_underarms():
+    landmarks = {
+        "armpit_l": (98.7, 319.8),
+        "armpit_r": (687.9, 326.4),
+        # Deliberately wrong detector predictions must not be used.
+        "cuff_l_inner": (172.3, 321.9),
+        "cuff_r_inner": (638.2, 328.0),
+    }
+
+    anchored = PreprocessGarmentImage._anchor_cuff_inner_from_underarm(
+        landmarks, view="front"
+    )
+
+    assert anchored["cuff_l_inner"] == landmarks["armpit_l"]
+    assert anchored["cuff_r_inner"] == landmarks["armpit_r"]
+    assert landmarks["cuff_l_inner"] == (172.3, 321.9)
+
+
 def test_cv2_derives_hem_center_from_bottom_silhouette():
     rgba = np.zeros((120, 100, 4), dtype=np.uint8)
     rgba[12:109, 22:79, 3] = 255
