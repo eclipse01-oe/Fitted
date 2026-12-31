@@ -26,6 +26,7 @@ def shape_garment_3d(
     landmarks: Mapping[str, tuple[float, float]],
     *,
     chest_circumference_px: float,
+    shoulder_width_px: float | None = None,
     sleeve_depth_ratio: float = 0.28,
     sleeve_blend_px: float = 55.0,
 ) -> SewnGarmentMesh:
@@ -43,6 +44,10 @@ def shape_garment_3d(
         raise PanelSewingError(f"3D shaping is missing torso landmarks: {', '.join(missing)}")
     if not np.isfinite(chest_circumference_px) or chest_circumference_px <= 0:
         raise PanelSewingError("Finished chest circumference must be positive and finite.")
+    if shoulder_width_px is not None and (
+        not np.isfinite(shoulder_width_px) or shoulder_width_px <= 0
+    ):
+        raise PanelSewingError("Finished shoulder width must be positive and finite.")
     if not 0 < sleeve_depth_ratio < 1 or sleeve_blend_px <= 0:
         raise PanelSewingError("Sleeve depth ratio and blend width must be positive and valid.")
 
@@ -96,8 +101,15 @@ def shape_garment_3d(
     # in compact/test silhouettes), so they must not be separate 1-D anchors.
     # The torso's measured circumference controls its depth; its front-view
     # width is bounded by the shoulder anchors.
-    left_shoulder_x = center - radius
-    right_shoulder_x = center + radius
+    # Shoulder span is an independent garment measurement. The torso radius
+    # controls chest curvature only; it must not silently replace shoulder width.
+    shoulder_span = (
+        float(shoulder_width_px)
+        if shoulder_width_px is not None
+        else float(shoulder_r - shoulder_l)
+    )
+    left_shoulder_x = center - shoulder_span / 2.0
+    right_shoulder_x = center + shoulder_span / 2.0
     left_cuff_x = left_shoulder_x - (shoulder_l - cuff_l)
     right_cuff_x = right_shoulder_x + (cuff_r - shoulder_r)
     source_anchors = np.asarray(
@@ -128,7 +140,9 @@ def shape_garment_3d(
         * (target_anchors[-1] - target_anchors[-2])
         / (source_anchors[-1] - source_anchors[-2])
     )
-    theta = np.clip((x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
+    # Use the shoulder-calibrated pattern coordinate to determine the torso
+    # arc angle. Using raw image x here would bypass the shoulder measurement.
+    theta = np.clip((mapped_x - center) / radius, -np.pi / 2.0, np.pi / 2.0)
     torso_region = (x >= shoulder_l) & (x <= shoulder_r)
 
     # A cylindrical surface must be parameterized in both horizontal and

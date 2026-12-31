@@ -142,6 +142,17 @@ def main() -> int:
             garment.front.image_rgba[:, :, 3],
             garment.front.landmarks,
             chest_circumference_px=circumference_mm * args.target_pixels_per_mm,
+            shoulder_width_px=next(
+                (
+                    float(item["value"])
+                    * (10.0 if item.get("unit") == "cm" else 1.0)
+                    * args.target_pixels_per_mm
+                    for item in finished
+                    if item.get("name") == "shoulder_width"
+                    and item.get("apply_to_geometry", False)
+                ),
+                None,
+            ),
         )
         mesh.write_obj(args.output_dir / "two-panel-sewn-garment.obj")
         mesh.write_report(args.output_dir / "two-panel-sewn-garment.json")

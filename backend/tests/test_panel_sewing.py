@@ -81,6 +81,37 @@ def test_measured_3d_shaping_adds_torso_and_sleeve_depth_and_uvs():
     assert shaped.zero_area_face_count == 0
 
 
+
+def test_3d_torso_uses_independent_shoulder_width_measurement():
+    garment = _garment_with_synthetic_back()
+    geometry = build_two_panel_geometry(garment)
+    mesh = sew_two_panels(
+        geometry, garment.front, garment.back,
+        panel_separation_px=24.0, grid_step=10, seam_samples=32,
+        require_compatible_seams=True,
+    )
+    shoulder_width_px = 80.0
+    shaped = shape_garment_3d(
+        mesh,
+        garment.front.image_rgba[:, :, 3],
+        garment.front.landmarks,
+        chest_circumference_px=1180.0,
+        shoulder_width_px=shoulder_width_px,
+    )
+
+    front = mesh.vertices[:mesh.front_vertex_count]
+    left = np.asarray(garment.front.landmarks["shoulder_l"], dtype=np.float64)
+    right = np.asarray(garment.front.landmarks["shoulder_r"], dtype=np.float64)
+    left_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([left[0], -left[1]]), axis=1)))
+    right_index = int(np.argmin(np.linalg.norm(front[:, :2] - np.asarray([right[0], -right[1]]), axis=1)))
+    projected_span = abs(float(shaped.vertices[right_index, 0] - shaped.vertices[left_index, 0]))
+    radius = 1180.0 / (2.0 * np.pi)
+    expected_span = 2.0 * radius * np.sin((shoulder_width_px / 2.0) / radius)
+
+    assert projected_span == pytest.approx(expected_span, abs=2.0)
+
+
+
 def test_refuses_incompatible_seams_when_strict_sewing_requested():
     garment = _garment_with_synthetic_back()
     geometry = build_two_panel_geometry(garment)
