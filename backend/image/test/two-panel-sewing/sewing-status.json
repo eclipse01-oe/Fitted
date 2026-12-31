@@ -67,36 +67,36 @@
       {
         "constraint_id": "finished_garment.flat_chest_width.front.2.armpit_l.armpit_r",
         "target_pixels": 590.0,
-        "actual_pixels": 589.5081109872174,
-        "error_mm": -0.49188901278262165,
+        "actual_pixels": 589.5081124099237,
+        "error_mm": -0.4918875900763169,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.shoulder_width.front.2.shoulder_l.shoulder_r",
         "target_pixels": 480.0,
-        "actual_pixels": 479.99997952001104,
-        "error_mm": -2.0479988961596973e-05,
+        "actual_pixels": 479.9999793989094,
+        "error_mm": -2.060109062540505e-05,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_l.cuff_l_center",
         "target_pixels": 220.0,
-        "actual_pixels": 219.9999895929187,
-        "error_mm": -1.040708130517487e-05,
+        "actual_pixels": 219.99998959490924,
+        "error_mm": -1.0405090762333202e-05,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_r.cuff_r_center",
         "target_pixels": 220.0,
-        "actual_pixels": 219.9999915326961,
-        "error_mm": -8.467303899806211e-06,
+        "actual_pixels": 219.99999155762524,
+        "error_mm": -8.442374763717453e-06,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.body_length.front.2.high_point_shoulder_center.hem_center",
         "target_pixels": 720.0,
-        "actual_pixels": 719.9651799676576,
-        "error_mm": -0.03482003234239528,
+        "actual_pixels": 719.965179929944,
+        "error_mm": -0.03482007005595733,
         "within_tolerance": true
       }
     ],
