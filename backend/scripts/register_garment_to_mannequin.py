@@ -133,8 +133,11 @@ def register_garment_obj(
         image_width = int(np.ceil(garment_vertices[:, 0].max())) + 1
 
     back = landmarks.get("back", {})
-    swap_pairs = {"_l": "_r", "_r": "_l"}
     def back_name(name: str) -> str:
+        if "_l_" in name:
+            return name.replace("_l_", "_r_", 1)
+        if "_r_" in name:
+            return name.replace("_r_", "_l_", 1)
         if name.endswith("_l"):
             return name[:-2] + "_r"
         if name.endswith("_r"):
@@ -147,6 +150,7 @@ def register_garment_obj(
     neck = get_joint(physical_joints, "neck")
     shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
     pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
+    garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
     finished_measurements = garment_data.get("measurements", {}).get("finished_garment", [])
     body_length_item = next((x for x in finished_measurements if x.get("name") == "body_length"), None)
     body_length_m = (
@@ -215,7 +219,7 @@ def register_garment_obj(
         fraction = float(np.clip((source_y - front_armpit_y) / denominator, 0.0, 1.0))
         y_value = armpit_target_y + fraction * (hem_target_y - armpit_target_y)
         x_left, x_right = torso_edges_at(y_value)
-        target_x = x_left if name.endswith("_l") else x_right
+        target_x = x_left if "_l_" in name else x_right
         add_control(name, np.asarray([target_x, y_value]))
 
     for name in ("side_seam_l_upper", "side_seam_l_mid", "side_seam_r_upper", "side_seam_r_mid"):
@@ -268,7 +272,6 @@ def register_garment_obj(
     # depth regions. Seven ordered anchors are required for six intervals.
     preview_clearance_m = 0.005
     registered[:, 2] = converted[:, 2]
-    garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
     finished = garment_data.get("measurements", {}).get("finished_garment", [])
     chest_item = next((x for x in finished if x.get("name") == "chest_circumference"), None)
     if chest_item:
