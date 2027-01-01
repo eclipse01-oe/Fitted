@@ -1,9 +1,11 @@
-"""Rigidly register a sewn garment using measured shoulder landmarks.
+"""Register a sewn garment and reference its depth to mannequin surface regions.
 
-This is coordinate placement, not body fitting or surface draping. It uses the
-HMR2 anatomical shoulder joints to determine position/orientation, preserves
-all garment dimensions and its existing front/back shell depth, and reports
-the shoulder-width difference rather than scaling the garment to the body.
+This is coordinate placement and surface-depth referencing, not body fitting or
+cloth draping. Shoulder landmarks establish the XY placement. Six torso bands
+and two arm-side regions provide front/back depth samples. A small preview-only
+clearance offsets the shell from the mannequin; it is not used for fit validation.
+Original garment measurements remain unchanged, while the registered 3D shell
+depth is intentionally remapped to the mannequin surface.
 """
 from __future__ import annotations
 
