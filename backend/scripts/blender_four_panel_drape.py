@@ -14,35 +14,49 @@ from pathlib import Path
 
 import bpy
 import bmesh
-import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+
+
+def _quantile(values, q):
+    ordered = sorted(float(value) for value in values)
+    if not ordered:
+        raise ValueError("Cannot calculate a quantile from an empty collection.")
+    position = max(0.0, min(1.0, float(q))) * (len(ordered) - 1)
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    fraction = position - lower
+    return ordered[lower] * (1.0 - fraction) + ordered[upper] * fraction
 
 
 def read_obj_vertices(path):
     values = []
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         if line.startswith("v "):
-            values.append([float(x) for x in line.split()[1:4]])
-    result = np.asarray(values, dtype=np.float64)
-    if result.ndim != 2 or result.shape[1] != 3 or not np.isfinite(result).all():
-        raise RuntimeError(f"Invalid mannequin OBJ vertices: {path}")
-    return result
+            point = [float(x) for x in line.split()[1:4]]
+            if len(point) != 3 or not all(math.isfinite(x) for x in point):
+                raise RuntimeError(f"Invalid mannequin OBJ vertex: {path}")
+            values.append(Vector(point))
+    if not values:
+        raise RuntimeError(f"Mannequin OBJ contains no vertices: {path}")
+    return values
 
 
 def physical_joints(metadata_path, mannequin_vertices):
     metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
-    joints = np.asarray(metadata["keypoints_3d"], dtype=np.float64)
-    source_vertices = np.asarray(metadata["pred_vertices"], dtype=np.float64)
-    if source_vertices.ndim == 3:
+    joints = [Vector(point) for point in metadata["keypoints_3d"]]
+    source_vertices = metadata["pred_vertices"]
+    if source_vertices and isinstance(source_vertices[0][0], (list, tuple)):
         source_vertices = source_vertices[0]
-    model_height = float(np.ptp(source_vertices[:, 1]))
-    physical_height = float(np.ptp(mannequin_vertices[:, 1]))
+    source_y = [float(point[1]) for point in source_vertices]
+    model_height = max(source_y) - min(source_y)
+    physical_y = [point.y for point in mannequin_vertices]
+    physical_height = max(physical_y) - min(physical_y)
     factor = physical_height / max(model_height, 1e-8)
-    joints[:, 1:] *= -1.0
-    joints *= factor
-    # Metadata and exported OBJ share the physical transform and origin.
-    return joints
+    # Match the exported physical mesh transform: 180 degrees around X,
+    # followed by the same uniform height scale, with the origin preserved.
+    return [Vector((joint.x * factor, -joint.y * factor, -joint.z * factor))
+            for joint in joints]
 
 
 def make_material(name, colour, roughness=0.75):
@@ -77,17 +91,18 @@ def orient_panels(pattern, mannequin_vertices, joints):
     centre = (joint_right + joint_left) * 0.5
     shoulder_y = centre.y
 
-    torso = mannequin_vertices[
-        (mannequin_vertices[:, 1] < shoulder_y + 0.015)
-        & (mannequin_vertices[:, 1] > shoulder_y - 0.48)
-        & (np.abs(mannequin_vertices[:, 0] - centre.x) < 0.25)
+    torso = [
+        point for point in mannequin_vertices
+        if point.y < shoulder_y + 0.015
+        and point.y > shoulder_y - 0.48
+        and abs(point.x - centre.x) < 0.25
     ]
-    front_surface = torso[torso[:, 2] > 0.0]
-    back_surface = torso[torso[:, 2] < 0.0]
+    front_surface = [point for point in torso if point.z > 0.0]
+    back_surface = [point for point in torso if point.z < 0.0]
     if len(front_surface) < 10 or len(back_surface) < 10:
         raise RuntimeError("Mannequin torso does not provide front/back collision surfaces.")
-    front_z = float(np.quantile(front_surface[:, 2], 0.95)) + 0.025
-    back_z = float(np.quantile(back_surface[:, 2], 0.05)) - 0.025
+    front_z = _quantile([point.z for point in front_surface], 0.95) + 0.025
+    back_z = _quantile([point.z for point in back_surface], 0.05) - 0.025
 
     # Align the panels to the shoulder axis using rotation + translation only.
     rotation = math.atan2(shoulder_axis.y, shoulder_axis.x)
@@ -141,19 +156,19 @@ def orient_panels(pattern, mannequin_vertices, joints):
         garment_shoulder = centre + shoulder_axis * (shoulder_sign * 0.5 * (
             float(panel_by_name["front_bodice"]["measurements_mm"]["shoulder_width"]) * 0.001
         ))
-        arm_vertices = mannequin_vertices[
-            (np.linalg.norm(
-                np.cross(mannequin_vertices - np.asarray(shoulder_joint),
-                         np.asarray(arm_axis)), axis=1
-            ) < 0.11)
-            & (np.linalg.norm(mannequin_vertices - np.asarray(shoulder_joint), axis=1) < 0.42)
+        arm_vertices = [
+            point for point in mannequin_vertices
+            if (point - shoulder_joint).cross(arm_axis).length < 0.11
+            and (point - shoulder_joint).length < 0.42
         ]
-        arm_front = arm_vertices[arm_vertices[:, 2] > 0.0]
-        sleeve_z = (float(np.quantile(arm_front[:, 2], 0.9)) + 0.02) if len(arm_front) else front_z
+        arm_front = [point for point in arm_vertices if point.z > 0.0]
+        sleeve_z = (_quantile([point.z for point in arm_front], 0.9) + 0.02) if arm_front else front_z
         world = []
         for x_mm, y_mm in panel["vertices_mm"]:
             point = garment_shoulder + across * (float(x_mm) * 0.001) + arm_axis * (float(y_mm) * 0.001)
-            point.z = sleeve_z
+            # Translate the entire flat panel in depth; preserve the arm bone's
+            # Z component rather than flattening every sleeve vertex to one Z.
+            point.z += sleeve_z - garment_shoulder.z
             world.append(point)
         panel_world[name] = world
         all_vertices.extend([tuple(p) for p in world])
@@ -235,7 +250,7 @@ def evaluated_vertices(obj):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
-    coords = np.asarray([tuple(v.co) for v in mesh.vertices], dtype=np.float64)
+    coords = [tuple(v.co) for v in mesh.vertices]
     faces = [list(poly.vertices) for poly in mesh.polygons]
     evaluated.to_mesh_clear()
     return coords, faces
@@ -245,7 +260,7 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
     final_vertices, final_faces = evaluated_vertices(garment)
     seam_gaps = []
     for pair in pairs:
-        gap = float(np.linalg.norm(final_vertices[pair["a"]] - final_vertices[pair["b"]]))
+        gap = math.dist(final_vertices[pair["a"]], final_vertices[pair["b"]])
         seam_gaps.append((pair["name"], gap))
 
     face_edges = set()
@@ -258,13 +273,13 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
     for a, b in face_edges:
         if (a, b) in spring_set:
             continue
-        rest = float(np.linalg.norm(base_vertices[a] - base_vertices[b]))
-        current = float(np.linalg.norm(final_vertices[a] - final_vertices[b]))
+        rest = math.dist(base_vertices[a], base_vertices[b])
+        current = math.dist(final_vertices[a], final_vertices[b])
         if rest > 1e-7:
             strains.append(current / rest)
     max_strain = max(strains) if strains else 1.0
     min_strain = min(strains) if strains else 1.0
-    p95_strain = float(np.percentile(strains, 95)) if strains else 1.0
+    p95_strain = _quantile(strains, 0.95) if strains else 1.0
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     tree = BVHTree.FromObject(mannequin, depsgraph, epsilon=0.0)
@@ -281,7 +296,7 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
     report = {
         "seam_pair_count": len(pairs),
         "seam_gap_max_m": max((x[1] for x in seam_gaps), default=0.0),
-        "seam_gap_mean_m": float(np.mean([x[1] for x in seam_gaps])) if seam_gaps else 0.0,
+        "seam_gap_mean_m": (sum(x[1] for x in seam_gaps) / len(seam_gaps)) if seam_gaps else 0.0,
         "seam_gaps_by_name": {
             name: max(gap for seam_name, gap in seam_gaps if seam_name == name)
             for name in sorted({name for name, _ in seam_gaps})
@@ -396,7 +411,7 @@ def main():
     garment, mannequin, pairs, offsets, panel_world = orient_panels(
         pattern, mannequin_vertices, joints
     )
-    base_vertices = np.asarray([tuple(v.co) for v in garment.data.vertices], dtype=np.float64)
+    base_vertices = [tuple(v.co) for v in garment.data.vertices]
     base_faces = [list(poly.vertices) for poly in garment.data.polygons]
     # Blender's sewing springs are loose mesh edges connecting corresponding
     # vertices; no artificial face strips are added between separate panels.
