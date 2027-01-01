@@ -491,10 +491,28 @@ class GarmentConstruction:
                     f"Sewing seam '{seam.name}' of type '{seam.seam_type}' "
                     f"must join edge roles {sorted(expected_roles)}."
                 )
-            if edge_a.landmark_path != tuple(reversed(edge_b.landmark_path)):
+            paths_run_opposite = edge_a.landmark_path == tuple(reversed(edge_b.landmark_path))
+            if (
+                not paths_run_opposite
+                and seam.seam_type == "panel_join"
+                and {edge_a.source_view, edge_b.source_view} == {"front", "back"}
+            ):
+                # The same physical side appears on opposite image sides when
+                # a garment is turned over. Its view-relative landmark names
+                # therefore differ by standalone l/r tokens, even though the
+                # path direction is still physically reversed.
+                opposite_view_reverse = tuple(
+                    "_".join(
+                        "r" if token == "l" else "l" if token == "r" else token
+                        for token in name.split("_")
+                    )
+                    for name in reversed(edge_b.landmark_path)
+                )
+                paths_run_opposite = edge_a.landmark_path == opposite_view_reverse
+            if not paths_run_opposite:
                 raise ValueError(
                     f"Sewing seam '{seam.name}' has edge landmark paths that "
-                    "do not run in opposite directions."
+                    "do not run in opposite directions after view-side correspondence."
                 )
 
             piece_a = piece_map[edge_a.piece_name]
