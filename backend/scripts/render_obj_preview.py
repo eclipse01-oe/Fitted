@@ -78,8 +78,8 @@ def main() -> None:
                 material.node_tree.links.new(texture.outputs["Alpha"], bsdf.inputs["Alpha"])
         bsdf.inputs["Roughness"].default_value = 0.58
         if "Emission Color" in bsdf.inputs:
-            bsdf.inputs["Emission Color"].default_value = (0.025, 0.06, 0.11, 1.0)
-            bsdf.inputs["Emission Strength"].default_value = 0.35
+            bsdf.inputs["Emission Color"].default_value = (0.0, 0.0, 0.0, 1.0)
+            bsdf.inputs["Emission Strength"].default_value = 0.0
     for obj in garment_objects:
         obj.data.materials.clear()
         obj.data.materials.append(material)
@@ -127,9 +127,9 @@ def main() -> None:
     }
 
     for location, energy, size in [
-        (center + Vector((extent, -extent, extent)), 4200, extent * 1.2),
-        (center + Vector((-extent, -extent, -extent * 0.3)), 2600, extent),
-        (center + Vector((0, extent, extent * 0.8)), 3200, extent),
+        (center + Vector((extent, -extent, extent)), 900, extent * 1.2),
+        (center + Vector((-extent, -extent, -extent * 0.3)), 650, extent),
+        (center + Vector((0, extent, extent * 0.8)), 750, extent),
     ]:
         bpy.ops.object.light_add(type="AREA", location=location)
         light = bpy.context.object
