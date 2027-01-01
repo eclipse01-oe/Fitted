@@ -198,6 +198,12 @@ def test_mirror_landmarks_reflects_coordinates_and_swaps_view_relative_sides():
         "shoulder_r": (88.0, 24.0),
         "collar_l": (30.0, 10.0),
         "collar_r": (70.0, 11.0),
+        "sleeve_l_outer_edge_mid": (14.0, 30.0),
+        "sleeve_r_outer_edge_mid": (86.0, 32.0),
+        "sleeve_l_inner_edge": (18.0, 40.0),
+        "side_seam_l_upper": (20.0, 60.0),
+        "cuff_l_inner": (16.0, 65.0),
+        "hem_l_corner": (12.0, 90.0),
         "collar_center_outer": (50.0, 5.0),
         "hem_center": (50.0, 90.0),
     }
@@ -210,6 +216,12 @@ def test_mirror_landmarks_reflects_coordinates_and_swaps_view_relative_sides():
     assert mirrored["shoulder_l"] == (12.0, 24.0)
     assert mirrored["collar_r"] == (70.0, 10.0)
     assert mirrored["collar_l"] == (30.0, 11.0)
+    assert mirrored["sleeve_r_outer_edge_mid"] == (86.0, 30.0)
+    assert mirrored["sleeve_l_outer_edge_mid"] == (14.0, 32.0)
+    assert mirrored["sleeve_r_inner_edge"] == (82.0, 40.0)
+    assert mirrored["side_seam_r_upper"] == (80.0, 60.0)
+    assert mirrored["cuff_r_inner"] == (84.0, 65.0)
+    assert mirrored["hem_r_corner"] == (88.0, 90.0)
     assert mirrored["collar_center_outer"] == (50.0, 5.0)
     assert mirrored["hem_center"] == (50.0, 90.0)
 
