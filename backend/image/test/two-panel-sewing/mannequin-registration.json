@@ -40,17 +40,17 @@
     "min": [
       -0.4604772528756007,
       -0.2689991594311075,
-      -0.21201524473000002
+      -0.21129516038
     ],
     "max": [
       0.43948274325301495,
       0.6655213067228191,
-      0.21203972712000002
+      0.21129516038
     ],
     "dimensions": [
       0.8999599961286157,
       0.9345204661539266,
-      0.4240549718500001
+      0.42259032076
     ]
   },
   "mannequin_bounds_m": {
@@ -71,13 +71,26 @@
     ]
   },
   "mannequin_fitted": false,
-  "garment_dimensions_preserved": true,
-  "garment_shell_depth_preserved": true,
-  "mannequin_surface_depth_referenced": false,
+  "garment_dimensions_preserved": false,
+  "garment_xy_dimensions_preserved": true,
+  "garment_shell_depth_preserved": false,
+  "mannequin_surface_depth_referenced": true,
   "collision_resolved": false,
+  "depth_reference": {
+    "method": "mannequin_mesh_torso_cross_sections_with_measured_chest_ease",
+    "circumference_estimate_method": "convex_hull_of_mesh_vertices_near_chest_height",
+    "mannequin_chest_depth_m": 0.21445196,
+    "mannequin_chest_circumference_estimate_m": 1.1916757627155197,
+    "garment_finished_chest_circumference_m": 1.18,
+    "chest_ease_m": -0.011675762715519733,
+    "radial_clearance_m": 0.0,
+    "mean_sampled_torso_depth_m": 0.21576090607142856,
+    "torso_vertices_surface_referenced": 4868,
+    "sleeve_depth_preserved": true
+  },
   "warnings": [
     "This is rigid landmark-based coordinate placement, not draping or fitting.",
     "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
-    "The current shell depth remains image/profile-derived; mannequin surface correspondence is a separate pending stage."
+    "Torso depth is referenced to mannequin mesh cross-sections; sleeves retain image-derived shell depth."
   ]
 }
