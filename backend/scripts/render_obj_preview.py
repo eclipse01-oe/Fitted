@@ -16,6 +16,7 @@ def main() -> None:
     parser.add_argument("obj", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--texture", type=Path)
+    parser.add_argument("--mannequin", type=Path)
     args = parser.parse_args(argv)
     if not args.obj.is_file():
         raise FileNotFoundError(args.obj)
@@ -24,11 +25,11 @@ def main() -> None:
     bpy.ops.object.delete(use_global=False)
     bpy.ops.wm.obj_import(filepath=str(args.obj))
 
-    objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
-    if not objects:
+    garment_objects = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
+    if not garment_objects:
         raise RuntimeError(f"No mesh objects imported from {args.obj}")
 
-    for obj in objects:
+    for obj in garment_objects:
         bm = bmesh.new()
         bm.from_mesh(obj.data)
         if bm.faces:
@@ -37,8 +38,25 @@ def main() -> None:
         bm.free()
         obj.data.update()
 
+    mannequin_objects = []
+    if args.mannequin:
+        if not args.mannequin.is_file():
+            raise FileNotFoundError(args.mannequin)
+        bpy.ops.wm.obj_import(filepath=str(args.mannequin))
+        mannequin_objects = [
+            obj for obj in bpy.context.scene.objects
+            if obj.type == "MESH" and obj not in garment_objects
+        ]
+        if not mannequin_objects:
+            raise RuntimeError(f"No mannequin mesh imported from {args.mannequin}")
+        for obj in mannequin_objects:
+            wire = obj.modifiers.new("FITTED mannequin surface reference", "WIREFRAME")
+            wire.thickness = 0.0018
+            wire.use_replace = True
+
     bpy.context.view_layer.update()
-    corners = [obj.matrix_world @ Vector(corner) for obj in objects for corner in obj.bound_box]
+    all_mesh_objects = garment_objects + mannequin_objects
+    corners = [obj.matrix_world @ Vector(corner) for obj in all_mesh_objects for corner in obj.bound_box]
     minimum = Vector((min(v.x for v in corners), min(v.y for v in corners), min(v.z for v in corners)))
     maximum = Vector((max(v.x for v in corners), max(v.y for v in corners), max(v.z for v in corners)))
     center = (minimum + maximum) * 0.5
@@ -62,9 +80,20 @@ def main() -> None:
         if "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (0.025, 0.06, 0.11, 1.0)
             bsdf.inputs["Emission Strength"].default_value = 0.35
-    for obj in objects:
+    for obj in garment_objects:
         obj.data.materials.clear()
         obj.data.materials.append(material)
+
+    mannequin_material = bpy.data.materials.new("FITTED_mannequin_wire_reference")
+    mannequin_material.diffuse_color = (0.12, 0.16, 0.20, 1.0)
+    mannequin_material.use_nodes = True
+    mannequin_bsdf = mannequin_material.node_tree.nodes.get("Principled BSDF")
+    if mannequin_bsdf:
+        mannequin_bsdf.inputs["Base Color"].default_value = (0.12, 0.16, 0.20, 1.0)
+        mannequin_bsdf.inputs["Roughness"].default_value = 0.9
+    for obj in mannequin_objects:
+        obj.data.materials.clear()
+        obj.data.materials.append(mannequin_material)
 
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE_NEXT" if hasattr(scene, "eevee_next") else "BLENDER_EEVEE"
@@ -88,18 +117,7 @@ def main() -> None:
     def aim(obj, point, up_axis="Y"):
         obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", up_axis).to_euler()
 
-    # OBJ is authored in image-space XY (Y is vertical, Z is depth). Blender's
-    # OBJ importer maps that depth axis to Blender Y, so front/back are +/-Y.
-    # Render orthographic views from both faces, one side, and a three-quarter
-    # angle; a single front render can hide panel overlap and depth errors.
-    view_directions = {
-        "front": Vector((0.0, -1.0, 0.0)),
-        "back": Vector((0.0, 1.0, 0.0)),
-        "side": Vector((1.0, 0.0, 0.0)),
-        "three-quarter": Vector((0.65, -0.76, 0.0)).normalized(),
-    }
-
-    for location, energy, size in [
+    # FITTED mannequin world is X-right, Y-up, Z-depth. The OBJ importer keeps,    # these coordinates, so front/back views look along +/-Z.,    view_directions = {,        "front": Vector((0.0, 0.0, 1.0)),,        "back": Vector((0.0, 0.0, -1.0)),,        "side": Vector((1.0, 0.0, 0.0)),,        "three-quarter": Vector((0.65, 0.0, 0.76)).normalized(),,    },    for location, energy, size in [
         (center + Vector((extent, -extent, extent)), 4200, extent * 1.2),
         (center + Vector((-extent, -extent, -extent * 0.3)), 2600, extent),
         (center + Vector((0, extent, extent * 0.8)), 3200, extent),
