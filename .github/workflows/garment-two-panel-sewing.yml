@@ -67,7 +67,14 @@ jobs:
           STATUS="image/test/two-panel-sewing/sewing-status.json"
           if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "passed"' "$STATUS"; then
             blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png"
-            test -s "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
+            for VIEW in front back side three-quarter; do
+              if [ "$VIEW" = "front" ]; then
+                IMAGE="image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
+              else
+                IMAGE="image/test/two-panel-sewing/two-panel-sewn-garment-blender-$VIEW.png"
+              fi
+              test -s "$IMAGE"
+            done
           else
             echo "No successful current-run garment OBJ; skipping Blender render."
           fi
@@ -79,7 +86,21 @@ jobs:
           git add -A image/test/two-panel-sewing/
           if ! git diff --cached --quiet; then
             git commit -m "Save normalized garment images"
-            git push origin HEAD:dev
+            # Other dev commits can land while Blender is rendering. Rebase the
+            # generated-output commit onto the latest dev before pushing, and
+            # retry if another push wins the race.
+            for ATTEMPT in 1 2 3; do
+              git fetch origin dev
+              git rebase origin/dev
+              if git push origin HEAD:dev; then
+                break
+              fi
+              if [ "$ATTEMPT" -eq 3 ]; then
+                echo "Could not push generated outputs after 3 attempts."
+                exit 1
+              fi
+              git rebase --abort || true
+            done
           else
             echo "Normalized PNGs are unchanged; no commit needed."
           fi
