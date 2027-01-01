@@ -1,9 +1,9 @@
-"""Register a reconstructed garment in mannequin coordinates.
+"""Rigidly register a sewn garment using measured shoulder landmarks.
 
-X/Y garment dimensions remain measurement-driven. Z depth is sampled from the
-actual mannequin mesh at corresponding X/Y locations, separately for the
-mannequin's front and back surfaces. This is depth referencing, not draping:
-the garment is not scaled in X/Y, collision-resolved, or fitted to the body.
+This is coordinate placement, not body fitting or surface draping. It uses the
+HMR2 anatomical shoulder joints to determine position/orientation, preserves
+all garment dimensions and its existing front/back shell depth, and reports
+the shoulder-width difference rather than scaling the garment to the body.
 """
 from __future__ import annotations
 
@@ -17,9 +17,10 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 import numpy as np
-from scipy.spatial import cKDTree
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
+from app.utils.joint_utils import get_joint
+from app.utils.scale import height_scale
 
 
 def _read_obj(path: Path) -> tuple[np.ndarray, list[str]]:
@@ -39,29 +40,30 @@ def _read_obj(path: Path) -> tuple[np.ndarray, list[str]]:
     return np.asarray(vertices, dtype=np.float64), lines
 
 
-def _sample_surface_depth(
-    query_xy: np.ndarray,
-    mannequin_vertices: np.ndarray,
-    *,
-    front: bool,
-    neighbours: int = 6,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Interpolate Z from the selected mannequin surface using nearby XY vertices."""
-    mid_z = float(np.median(mannequin_vertices[:, 2]))
-    surface = mannequin_vertices[
-        mannequin_vertices[:, 2] >= mid_z if front else mannequin_vertices[:, 2] < mid_z
-    ]
-    if len(surface) < neighbours:
-        raise ValueError("Mannequin OBJ does not contain enough vertices on both depth sides.")
-    tree = cKDTree(surface[:, :2])
-    distances, indices = tree.query(query_xy, k=min(neighbours, len(surface)))
-    if distances.ndim == 1:
-        distances = distances[:, None]
-        indices = indices[:, None]
-    weights = 1.0 / np.maximum(distances, 1e-8) ** 2
-    weights /= weights.sum(axis=1, keepdims=True)
-    depth = np.sum(surface[indices, 2] * weights, axis=1)
-    return depth, distances[:, 0]
+def _physical_keypoints(metadata_path: Path, mannequin_height_cm: float) -> np.ndarray:
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    joints = np.asarray(metadata["keypoints_3d"], dtype=np.float64)
+    vertices = np.asarray(metadata["pred_vertices"], dtype=np.float64)
+    if vertices.ndim == 3 and vertices.shape[0] == 1:
+        vertices = vertices[0]
+    if joints.ndim != 2 or joints.shape[1] != 3 or not np.isfinite(joints).all():
+        raise ValueError("Mannequin keypoints must be a finite (N, 3) array.")
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
+        raise ValueError("Mannequin pred_vertices must be a finite (N, 3) array.")
+    metres_per_model_unit = height_scale(vertices, mannequin_height_cm) / 100.0
+    # Match create_physical_mannequin_mesh(): 180-degree X rotation, then metres.
+    physical = joints.copy()
+    physical[:, 1:] *= -1.0
+    physical *= metres_per_model_unit
+    return physical
+
+
+def _rotation_2d(source_vector: np.ndarray, target_vector: np.ndarray) -> np.ndarray:
+    source_angle = float(np.arctan2(source_vector[1], source_vector[0]))
+    target_angle = float(np.arctan2(target_vector[1], target_vector[0]))
+    angle = target_angle - source_angle
+    cosine, sine = float(np.cos(angle)), float(np.sin(angle))
+    return np.asarray([[cosine, -sine], [sine, cosine]], dtype=np.float64)
 
 
 def register_garment_obj(
@@ -69,40 +71,52 @@ def register_garment_obj(
     mannequin_obj: Path,
     output_obj: Path,
     *,
+    landmarks_json: Path,
+    mannequin_metadata: Path,
     human_reference_height_cm: float,
     mannequin_height_cm: float,
 ) -> dict:
-    scale = MannequinScale.from_heights(
-        human_reference_height_cm, mannequin_height_cm
-    )
+    scale = MannequinScale.from_heights(human_reference_height_cm, mannequin_height_cm)
     garment_vertices, source_lines = _read_obj(garment_obj)
     mannequin_vertices, _ = _read_obj(mannequin_obj)
+    landmarks = json.loads(landmarks_json.read_text(encoding="utf-8"))
+    front = landmarks.get("front", {})
+    required = ("shoulder_l", "shoulder_r")
+    missing = [name for name in required if name not in front]
+    if missing:
+        raise ValueError(f"Front garment landmark report is missing: {', '.join(missing)}")
 
-    # The pipeline uses 1 target pixel per mm; the HMR2 OBJ is already metres.
-    converted = garment_vertices * (0.001 * scale.factor)
-    mannequin_min = mannequin_vertices.min(axis=0)
-    mannequin_max = mannequin_vertices.max(axis=0)
-    mannequin_center = (mannequin_min + mannequin_max) * 0.5
-    garment_center_xy = (
-        (converted[:, :2].min(axis=0) + converted[:, :2].max(axis=0)) * 0.5
-    )
-    translation_xy = mannequin_center[:2] - garment_center_xy
+    # The normalized front image's left shoulder is the wearer's right shoulder.
+    source_left = np.asarray(front["shoulder_l"], dtype=np.float64)
+    source_right = np.asarray(front["shoulder_r"], dtype=np.float64)
+    if source_left.shape != (2,) or source_right.shape != (2,):
+        raise ValueError("Garment shoulder landmarks must each contain [x, y].")
+    if not np.isfinite(source_left).all() or not np.isfinite(source_right).all():
+        raise ValueError("Garment shoulder landmarks contain non-finite coordinates.")
+
+    physical_joints = _physical_keypoints(mannequin_metadata, mannequin_height_cm)
+    target_right = get_joint(physical_joints, "right_shoulder")
+    target_left = get_joint(physical_joints, "left_shoulder")
+
+    # OBJ X follows image X; OBJ Y is negative image Y. Convert mm to metres
+    # using the existing height-ratio scale, without fitting garment width.
+    unit_factor = 0.001 * scale.factor
+    source_right_xy = np.asarray([source_left[0], -source_left[1]]) * unit_factor
+    source_left_xy = np.asarray([source_right[0], -source_right[1]]) * unit_factor
+    source_mid = (source_right_xy + source_left_xy) * 0.5
+    target_mid = (target_right[:2] + target_left[:2]) * 0.5
+    source_axis = source_left_xy - source_right_xy
+    target_axis = target_left[:2] - target_right[:2]
+    if np.linalg.norm(source_axis) < 1e-8 or np.linalg.norm(target_axis) < 1e-8:
+        raise ValueError("Shoulder axis is degenerate; cannot register garment orientation.")
+
+    rotation = _rotation_2d(source_axis, target_axis)
+    converted = garment_vertices * unit_factor
     registered = converted.copy()
-    registered[:, :2] += translation_xy
-
-    # Preserve each panel's front/back identity and X/Y measurement dimensions,
-    # but use the mannequin mesh to supply the corresponding depth surface.
-    garment_mid_z = float(np.median(converted[:, 2]))
-    front_mask = converted[:, 2] >= garment_mid_z
-    back_mask = ~front_mask
-    front_depth, front_distance = _sample_surface_depth(
-        registered[front_mask, :2], mannequin_vertices, front=True
-    )
-    back_depth, back_distance = _sample_surface_depth(
-        registered[back_mask, :2], mannequin_vertices, front=False
-    )
-    registered[front_mask, 2] = front_depth
-    registered[back_mask, 2] = back_depth
+    registered[:, :2] = (converted[:, :2] - source_mid) @ rotation.T + target_mid
+    # Preserve the shell's existing depth. No nearest-vertex projection,
+    # flattening, collision resolution, or unmeasured body-fit deformation.
+    registered[:, 2] = converted[:, 2]
 
     output_lines = []
     vertex_index = 0
@@ -115,17 +129,14 @@ def register_garment_obj(
             output_lines.append(line)
     if vertex_index != len(garment_vertices):
         raise RuntimeError("OBJ vertex rewrite count did not match parsed vertices.")
-
     output_obj.parent.mkdir(parents=True, exist_ok=True)
     output_obj.write_text("\n".join(output_lines) + "\n", encoding="utf-8")
 
-    garment_span = registered.max(axis=0) - registered.min(axis=0)
-    mannequin_span = mannequin_max - mannequin_min
-    max_sample_distance = float(max(front_distance.max(), back_distance.max()))
-    max_accepted_sample_distance_m = 0.08
-    registration_valid = max_sample_distance <= max_accepted_sample_distance_m
+    garment_width = float(np.linalg.norm(source_axis))
+    mannequin_width = float(np.linalg.norm(target_axis))
+    mannequin_min, mannequin_max = mannequin_vertices.min(axis=0), mannequin_vertices.max(axis=0)
     report = {
-        "status": "registered" if registration_valid else "failed",
+        "status": "landmark_aligned",
         "coordinate_system": {
             "name": "mannequin_world",
             "up_axis": "Y",
@@ -133,50 +144,43 @@ def register_garment_obj(
             "depth_axis": "Z",
             "unit": "metre",
         },
+        "alignment": {
+            "method": "rigid_2d_alignment_using_front_shoulder_midpoint_and_axis",
+            "garment_left_image_landmark_maps_to": "mannequin_right_shoulder",
+            "garment_right_image_landmark_maps_to": "mannequin_left_shoulder",
+            "garment_shoulder_width_m": garment_width,
+            "mannequin_shoulder_joint_width_m": mannequin_width,
+            "shoulder_width_difference_m": garment_width - mannequin_width,
+            "shoulder_midpoint_translation_m": (target_mid - source_mid).tolist(),
+            "rotation_matrix_2d": rotation.tolist(),
+            "shoulder_width_scaled_or_deformed": False,
+        },
         "scale": {
-            "method": "existing_uniform_height_ratio",
+            "method": "existing_uniform_height_ratio_plus_mm_to_m",
             "human_reference_height_cm": scale.human_reference_height_cm,
             "mannequin_height_cm": scale.mannequin_height_cm,
             "factor": scale.factor,
-            "source_mesh_unit": "millimetre",
-            "target_mesh_unit": "metre",
         },
-        "translation_xy_m": translation_xy.tolist(),
         "garment_bounds_m": {
             "min": registered.min(axis=0).tolist(),
             "max": registered.max(axis=0).tolist(),
-            "dimensions": garment_span.tolist(),
+            "dimensions": (registered.max(axis=0) - registered.min(axis=0)).tolist(),
         },
         "mannequin_bounds_m": {
             "min": mannequin_min.tolist(),
             "max": mannequin_max.tolist(),
-            "dimensions": mannequin_span.tolist(),
-        },
-        "depth_reference": {
-            "source": "HMR2 mannequin OBJ surface vertices",
-            "method": "inverse_distance_weighted_nearest_XY_surface_samples",
-            "front_vertices": int(front_mask.sum()),
-            "back_vertices": int(back_mask.sum()),
-            "max_nearest_sample_distance_m": max_sample_distance,
-            "max_accepted_sample_distance_m": max_accepted_sample_distance_m,
-            "front_surface_assumed": "greater_Z_than_mannequin_median",
-            "back_surface_assumed": "lesser_Z_than_mannequin_median",
+            "dimensions": (mannequin_max - mannequin_min).tolist(),
         },
         "mannequin_fitted": False,
-        "garment_xy_dimensions_preserved": True,
-        "garment_depth_referenced_to_mannequin": True,
+        "garment_dimensions_preserved": True,
+        "garment_shell_depth_preserved": True,
+        "mannequin_surface_depth_referenced": False,
         "collision_resolved": False,
-        "measurement_policy": (
-            "Original garment measurements remain unchanged. X/Y dimensions are "
-            "preserved; only unit conversion, XY translation, and Z depth referencing "
-            "are applied. No body-fit deformation is performed."
-        ),
-        "warnings": (
-            ["Registration rejected: garment-to-mannequin surface correspondence exceeds "
-             f"the {max_accepted_sample_distance_m:.3f} m maximum sample distance. "
-             "Do not treat this output as a valid mannequin registration."]
-            if not registration_valid else []
-        ),
+        "warnings": [
+            "This is rigid landmark-based coordinate placement, not draping or fitting.",
+            "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
+            "The current shell depth remains image/profile-derived; mannequin surface correspondence is a separate pending stage.",
+        ],
     }
     return report
 
@@ -185,6 +189,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--garment-obj", type=Path, required=True)
     parser.add_argument("--mannequin-obj", type=Path, required=True)
+    parser.add_argument("--landmarks-json", type=Path, required=True)
+    parser.add_argument("--mannequin-metadata", type=Path, required=True)
     parser.add_argument("--human-reference-height-cm", type=float, required=True)
     parser.add_argument("--mannequin-height-cm", type=float, required=True)
     parser.add_argument("--output-obj", type=Path, required=True)
@@ -194,6 +200,8 @@ def main() -> None:
         args.garment_obj,
         args.mannequin_obj,
         args.output_obj,
+        landmarks_json=args.landmarks_json,
+        mannequin_metadata=args.mannequin_metadata,
         human_reference_height_cm=args.human_reference_height_cm,
         mannequin_height_cm=args.mannequin_height_cm,
     )
