@@ -258,10 +258,14 @@ def register_garment_obj(
         source_controls, displacement, kernel="thin_plate_spline", smoothing=1e-7
     )
     registered[:, :2] += landmark_warp(registered[:, :2])
+    mapped_control_points = source_controls + landmark_warp(source_controls)
+    control_residuals = np.linalg.norm(mapped_control_points - target_controls, axis=1)
     landmark_mapping_report = {
         "method": "shared_thin_plate_spline_from_front_back_anatomical_landmarks",
         "control_landmarks": control_names,
         "unique_control_count": int(len(source_controls)),
+        "max_control_residual_m": float(np.max(control_residuals)),
+        "mean_control_residual_m": float(np.mean(control_residuals)),
         "front_back_share_same_warp": True,
         "targets": {name: target.tolist() for name, target in zip(control_names, control_target)},
         "hem_target_y_m": hem_target_y,
@@ -287,11 +291,10 @@ def register_garment_obj(
     source_armpits = np.asarray([front.get("armpit_l"), front.get("armpit_r")], dtype=np.float64)
     if source_armpits.shape != (2, 2) or not np.isfinite(source_armpits).all():
         raise ValueError("Garment landmarks must include finite armpit_l and armpit_r.")
-    armpit_xy = source_armpits * unit_factor
-    armpit_xy[:, 1] *= -1.0
-    armpit_xy = (armpit_xy - source_mid) @ rotation.T + target_mid
-    torso_min_x, torso_max_x = sorted(armpit_xy[:, 0].tolist())
-    armpit_y = float(np.mean(armpit_xy[:, 1]))
+    # Use the mapped mannequin armhole targets for region selection; the
+    # original image-space armpit coordinates are no longer valid after Stage A.
+    torso_min_x, torso_max_x = sorted((float(left_edge_arm), float(right_edge_arm)))
+    armpit_y = float(armpit_target_y)
     torso_mask = (
         (registered[:, 0] >= torso_min_x) & (registered[:, 0] <= torso_max_x)
         & (registered[:, 1] <= shoulder_y + 0.025)
