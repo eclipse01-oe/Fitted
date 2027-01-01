@@ -138,10 +138,11 @@ def make_sleeve_pattern(upper_flat_mm, cuff_flat_mm, sleeve_length_mm, target_ha
     cap = front + back[1:]
     cuff_line = [(sleeve_length_mm, cuff), (sleeve_length_mm, 0.0), (sleeve_length_mm, -cuff)]
     outline = [
-        ("sleeve_cap", cap),
-        ("sleeve_back_underarm", [cap[-1], cuff_line[0]]),
+        ("sleeve_cap_front", front),
+        ("sleeve_cap_back", back),
+        ("sleeve_underarm_back", [cap[-1], cuff_line[0]]),
         ("sleeve_cuff", cuff_line),
-        ("sleeve_front_underarm", [cuff_line[-1], cap[0]]),
+        ("sleeve_underarm_front", [cuff_line[-1], cap[0]]),
     ]
     seam_paths = {
         "sleeve_cap_front": list(reversed(front)),
@@ -170,7 +171,10 @@ def build_panel(name, segments, transform, rings=5):
             named[seg_name] = list(range(start, start + len(pts)))
         boundary.extend(pts)
     if len(boundary) > 1 and math.dist(boundary[0], boundary[-1]) < 1e-7:
+        removed = len(boundary) - 1
         boundary.pop()
+        for key in list(named):
+            named[key] = [index for index in named[key] if index != removed]
     if len(boundary) < 8:
         raise ValueError(f"{name} outline is too small")
     # A radial quad/triangle fill keeps a connected, subdivided cloth surface
@@ -223,7 +227,8 @@ def join_panels(panels, seam_defs):
             "vertices": len(panel["vertices"]), "faces": len(panel["faces"]),
         })
     for seam in seam_defs:
-        a_name, a_key, b_name, b_key = seam
+        a_name, a_key, b_name, b_key = seam[:4]
+        reverse_b = seam[4] if len(seam) > 4 else False
         pa = next(p for p in panels if p["name"] == a_name)
         pb = next(p for p in panels if p["name"] == b_name)
         a_indices = pa["named"][a_key]
@@ -241,7 +246,8 @@ def join_panels(panels, seam_defs):
         pair_indices = []
         for i in range(count):
             ai = round(i*(len(a_indices)-1)/(count-1))
-            bi = round((count-1-i)*(len(b_indices)-1)/(count-1))
+            sample_i = (count-1-i) if reverse_b else i
+            bi = round(sample_i*(len(b_indices)-1)/(count-1))
             va, vb = a_offset+a_indices[ai], b_offset+b_indices[bi]
             loose_edges.append((va, vb))
             pair_indices.append([va, vb])
@@ -328,16 +334,16 @@ def main():
 
     panels = [front, back] + sleeves
     seams = [
-        ("front_body","left_shoulder","back_body","left_shoulder"),
-        ("front_body","right_shoulder","back_body","right_shoulder"),
-        ("front_body","left_side","back_body","left_side"),
-        ("front_body","right_side","back_body","right_side"),
-        ("front_body","left_armhole","left_sleeve","sleeve_cap_front"),
-        ("back_body","left_armhole","left_sleeve","sleeve_cap_back"),
-        ("front_body","right_armhole","right_sleeve","sleeve_cap_front"),
-        ("back_body","right_armhole","right_sleeve","sleeve_cap_back"),
-        ("left_sleeve","sleeve_underarm_front","left_sleeve","sleeve_underarm_back"),
-        ("right_sleeve","sleeve_underarm_front","right_sleeve","sleeve_underarm_back"),
+        ("front_body","left_shoulder","back_body","left_shoulder",False),
+        ("front_body","right_shoulder","back_body","right_shoulder",False),
+        ("front_body","left_side","back_body","left_side",False),
+        ("front_body","right_side","back_body","right_side",False),
+        ("front_body","left_armhole","left_sleeve","sleeve_cap_front",False),
+        ("back_body","left_armhole","left_sleeve","sleeve_cap_back",True),
+        ("front_body","right_armhole","right_sleeve","sleeve_cap_front",True),
+        ("back_body","right_armhole","right_sleeve","sleeve_cap_back",False),
+        ("left_sleeve","sleeve_underarm_front","left_sleeve","sleeve_underarm_back",True),
+        ("right_sleeve","sleeve_underarm_front","right_sleeve","sleeve_underarm_back",True),
     ]
     vertices, faces, loose_edges, seam_reports, panel_reports = join_panels(panels, seams)
     mesh = bpy.data.meshes.new("FITTED_four_panel_cloth_mesh")
