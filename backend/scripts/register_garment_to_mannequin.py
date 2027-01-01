@@ -18,6 +18,7 @@ if str(BACKEND) not in sys.path:
 
 import numpy as np
 from scipy.spatial import ConvexHull
+from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
 from app.utils.joint_utils import get_joint
@@ -177,8 +178,28 @@ def register_garment_obj(
         & (registered[:, 1] >= pelvis_y)
     )
     profile_y_arr = np.asarray(profile_valid_y, dtype=np.float64)
-    front_z = np.interp(registered[torso_mask, 1], profile_y_arr, np.asarray(profile_front))
-    back_z = np.interp(registered[torso_mask, 1], profile_y_arr, np.asarray(profile_back))
+    # Interpolate each mannequin side in the horizontal (X,Y) plane. A
+    # height-only min/max profile creates a rectangular shell; XY interpolation
+    # follows the mannequin's changing torso contour across its width.
+    front_surface = mannequin_vertices[mannequin_vertices[:, 2] > 0.005]
+    back_surface = mannequin_vertices[mannequin_vertices[:, 2] < -0.005]
+    if len(front_surface) < 8 or len(back_surface) < 8:
+        raise ValueError("Mannequin mesh does not contain enough front/back surface vertices.")
+    front_xy = front_surface[:, :2]
+    back_xy = back_surface[:, :2]
+    front_linear = LinearNDInterpolator(front_xy, front_surface[:, 2], fill_value=np.nan)
+    back_linear = LinearNDInterpolator(back_xy, back_surface[:, 2], fill_value=np.nan)
+    front_nearest = NearestNDInterpolator(front_xy, front_surface[:, 2])
+    back_nearest = NearestNDInterpolator(back_xy, back_surface[:, 2])
+    torso_xy = registered[torso_mask, :2]
+    front_z = np.asarray(front_linear(torso_xy), dtype=np.float64)
+    back_z = np.asarray(back_linear(torso_xy), dtype=np.float64)
+    front_missing = ~np.isfinite(front_z)
+    back_missing = ~np.isfinite(back_z)
+    if np.any(front_missing):
+        front_z[front_missing] = front_nearest(torso_xy[front_missing])
+    if np.any(back_missing):
+        back_z[back_missing] = back_nearest(torso_xy[back_missing])
     front_side = converted[torso_mask, 2] >= 0.0
     registered[torso_mask, 2] = np.where(
         front_side, front_z + radial_clearance, back_z - radial_clearance
@@ -245,7 +266,7 @@ def register_garment_obj(
         "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
         "depth_reference": {
-            "method": "mannequin_mesh_torso_cross_sections_with_measured_chest_ease",
+            "method": "mannequin_mesh_xy_surface_interpolation_with_measured_chest_ease",
             "circumference_estimate_method": "convex_hull_of_mesh_vertices_near_chest_height",
             "mannequin_chest_depth_m": body_chest_depth,
             "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
