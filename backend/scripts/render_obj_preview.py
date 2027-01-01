@@ -117,7 +117,16 @@ def main() -> None:
     def aim(obj, point, up_axis="Y"):
         obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", up_axis).to_euler()
 
-    # FITTED mannequin world is X-right, Y-up, Z-depth. The OBJ importer keeps,    # these coordinates, so front/back views look along +/-Z.,    view_directions = {,        "front": Vector((0.0, 0.0, 1.0)),,        "back": Vector((0.0, 0.0, -1.0)),,        "side": Vector((1.0, 0.0, 0.0)),,        "three-quarter": Vector((0.65, 0.0, 0.76)).normalized(),,    },    for location, energy, size in [
+    # FITTED mannequin world is X-right, Y-up, Z-depth. The OBJ importer keeps
+    # these coordinates, so front/back views look along +/-Z.
+    view_directions = {
+        "front": Vector((0.0, 0.0, 1.0)),
+        "back": Vector((0.0, 0.0, -1.0)),
+        "side": Vector((1.0, 0.0, 0.0)),
+        "three-quarter": Vector((0.65, 0.0, 0.76)).normalized(),
+    }
+
+    for location, energy, size in [
         (center + Vector((extent, -extent, extent)), 4200, extent * 1.2),
         (center + Vector((-extent, -extent, -extent * 0.3)), 2600, extent),
         (center + Vector((0, extent, extent * 0.8)), 3200, extent),
