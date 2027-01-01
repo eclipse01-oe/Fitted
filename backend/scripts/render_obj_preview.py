@@ -117,7 +117,9 @@ def main() -> None:
         bpy.ops.object.camera_add(location=center + direction * extent * 2.5)
         camera = bpy.context.object
         camera.name = f"FITTED_{view_name.replace('-', '_')}_camera"
-        aim(camera, center, up_axis="Z")
+        # Blender cameras look along local -Z and use local +Y as up.
+        # Passing local Z as the up axis can roll opposite-side views 180 degrees.
+        aim(camera, center, up_axis="Y")
         camera.data.type = "ORTHO"
         camera.data.ortho_scale = extent * 1.1
         camera.data.clip_start = max(extent * 0.001, 0.001)
@@ -132,9 +134,6 @@ def main() -> None:
     blend_path = args.output.with_suffix(".blend")
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()))
     print(f"Rendered {len(view_directions)} views for {args.obj}; saved Blender scene -> {blend_path}")
-    blend_path = args.output.with_suffix(".blend")
-    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()))
-    print(f"Rendered {args.obj} -> {args.output}; saved Blender scene -> {blend_path}")
 
 
 if __name__ == "__main__":
