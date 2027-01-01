@@ -582,6 +582,10 @@ def normalize_garment_mesh(
         "chest_width": (0.14, 0.025),
         "waist_width": (0.12, 0.04),
         "hem_width": (0.10, 0.04),
+        # Body length is a vertical dimension. Give its two measured endpoints
+        # enough Y freedom to remove a small global-scale residual while the
+        # edge-smoothing field distributes that change through the torso.
+        "body_length": (0.025, 0.06),
     }
     for constraint, ids in constraint_ids:
         name = getattr(constraint, "measurement_name", "")
