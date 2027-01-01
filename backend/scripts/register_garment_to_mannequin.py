@@ -237,12 +237,12 @@ def register_garment_obj(
             continue
         fz, bz = sample_z(registered[indices, :2], fm), sample_z(registered[indices, :2], bm)
         front_side = converted[indices, 2] >= 0.0
-        registered[indices, 2] = np.where(front_side, fz + 0.005, bz - 0.005)
+        registered[indices, 2] = np.where(front_side, fz + preview_clearance_m, bz - preview_clearance_m)
         sleeve_reports.append({
             "name": name, "vertex_count": int(len(indices)),
             "mean_front_depth_m": float(np.mean(fz)),
             "mean_back_depth_m": float(np.mean(bz)),
-            "preview_clearance_each_side_m": 0.005, "status": "mapped",
+            "preview_clearance_each_side_m": preview_clearance_m, "status": "mapped",
         })
 
     body_chest_perimeter = None
