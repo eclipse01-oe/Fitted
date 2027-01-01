@@ -1,0 +1,445 @@
+"""Blender-side four-panel sewing-spring cloth simulation and validation.
+
+The garment starts as four independently triangulated 2D pattern pieces in mm.
+The panels are rigidly placed in mannequin world space; loose edges encode
+explicit vertex-pair sewing springs. Blender cloth simulation resolves the
+wrap and drape against the mannequin collision surface.
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+
+def read_obj_vertices(path):
+    values = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("v "):
+            values.append([float(x) for x in line.split()[1:4]])
+    result = np.asarray(values, dtype=np.float64)
+    if result.ndim != 2 or result.shape[1] != 3 or not np.isfinite(result).all():
+        raise RuntimeError(f"Invalid mannequin OBJ vertices: {path}")
+    return result
+
+
+def physical_joints(metadata_path, mannequin_vertices):
+    metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+    joints = np.asarray(metadata["keypoints_3d"], dtype=np.float64)
+    source_vertices = np.asarray(metadata["pred_vertices"], dtype=np.float64)
+    if source_vertices.ndim == 3:
+        source_vertices = source_vertices[0]
+    model_height = float(np.ptp(source_vertices[:, 1]))
+    physical_height = float(np.ptp(mannequin_vertices[:, 1]))
+    factor = physical_height / max(model_height, 1e-8)
+    joints[:, 1:] *= -1.0
+    joints *= factor
+    # Metadata and exported OBJ share the physical transform and origin.
+    return joints
+
+
+def make_material(name, colour, roughness=0.75):
+    material = bpy.data.materials.new(name)
+    material.diffuse_color = (*colour, 1.0)
+    material.use_nodes = True
+    bsdf = material.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*colour, 1.0)
+        bsdf.inputs["Roughness"].default_value = roughness
+    return material
+
+
+def add_mesh_object(name, vertices, faces, edges=()):
+    mesh = bpy.data.meshes.new(name + "_mesh")
+    mesh.from_pydata(vertices, edges, faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def orient_panels(pattern, mannequin_vertices, joints):
+    # The exported physical mannequin uses X-right, Y-up, Z-depth.
+    joint_right = Vector(joints[2])
+    joint_left = Vector(joints[5])
+    shoulder_axis = joint_left - joint_right
+    shoulder_axis.y = 0.0
+    if shoulder_axis.length < 1e-8:
+        raise RuntimeError("Mannequin shoulder axis is degenerate.")
+    shoulder_axis.normalize()
+    up = Vector((0.0, 1.0, 0.0))
+    centre = (joint_right + joint_left) * 0.5
+    shoulder_y = centre.y
+
+    torso = mannequin_vertices[
+        (mannequin_vertices[:, 1] < shoulder_y + 0.015)
+        & (mannequin_vertices[:, 1] > shoulder_y - 0.48)
+        & (np.abs(mannequin_vertices[:, 0] - centre.x) < 0.25)
+    ]
+    front_surface = torso[torso[:, 2] > 0.0]
+    back_surface = torso[torso[:, 2] < 0.0]
+    if len(front_surface) < 10 or len(back_surface) < 10:
+        raise RuntimeError("Mannequin torso does not provide front/back collision surfaces.")
+    front_z = float(np.quantile(front_surface[:, 2], 0.95)) + 0.025
+    back_z = float(np.quantile(back_surface[:, 2], 0.05)) - 0.025
+
+    # Align the panels to the shoulder axis using rotation + translation only.
+    rotation = math.atan2(shoulder_axis.y, shoulder_axis.x)
+    cosine, sine = math.cos(rotation), math.sin(rotation)
+
+    def body_point(x_mm, y_mm, side):
+        x = float(x_mm) * 0.001
+        y = -float(y_mm) * 0.001
+        if side == "back":
+            x = -x
+        rx = cosine * x - sine * y
+        ry = sine * x + cosine * y
+        return Vector((centre.x + rx, shoulder_y + ry, front_z if side == "front" else back_z))
+
+    panel_by_name = {p["name"]: p for p in pattern["panels"]}
+    all_vertices = []
+    all_faces = []
+    panel_offsets = {}
+    panel_world = {}
+
+    for name in ("front_bodice", "back_bodice"):
+        panel = panel_by_name[name]
+        offset = len(all_vertices)
+        panel_offsets[name] = offset
+        side = "front" if name == "front_bodice" else "back"
+        world = [body_point(x, y, side) for x, y in panel["vertices_mm"]]
+        panel_world[name] = world
+        all_vertices.extend([tuple(p) for p in world])
+        all_faces.extend([[offset + int(i) for i in face] for face in panel["faces"]])
+
+    for name, joint_name, elbow_name, image_side in (
+        ("left_sleeve", 2, 3, "left"),
+        ("right_sleeve", 5, 6, "right"),
+    ):
+        panel = panel_by_name[name]
+        offset = len(all_vertices)
+        panel_offsets[name] = offset
+        shoulder_joint = Vector(joints[joint_name])
+        elbow_joint = Vector(joints[elbow_name])
+        arm_axis = elbow_joint - shoulder_joint
+        if arm_axis.length < 1e-8:
+            raise RuntimeError(f"{name} mannequin arm axis is degenerate.")
+        arm_axis.normalize()
+        across = arm_axis.cross(Vector((0.0, 0.0, 1.0)))
+        if across.length < 1e-8:
+            across = Vector((1.0, 0.0, 0.0))
+        across.normalize()
+        # Keep the measured garment shoulder span; joints define orientation,
+        # not a scale target. The sleeve origin follows the garment shoulder.
+        shoulder_sign = -1.0 if image_side == "left" else 1.0
+        garment_shoulder = centre + shoulder_axis * (shoulder_sign * 0.5 * (
+            float(panel_by_name["front_bodice"]["measurements_mm"]["shoulder_width"]) * 0.001
+        ))
+        garment_shoulder.y = shoulder_y
+        arm_vertices = mannequin_vertices[
+            (np.linalg.norm(
+                np.cross(mannequin_vertices - np.asarray(shoulder_joint),
+                         np.asarray(arm_axis)), axis=1
+            ) < 0.11)
+            & (np.linalg.norm(mannequin_vertices - np.asarray(shoulder_joint), axis=1) < 0.42)
+        ]
+        arm_front = arm_vertices[arm_vertices[:, 2] > 0.0]
+        sleeve_z = (float(np.quantile(arm_front[:, 2], 0.9)) + 0.02) if len(arm_front) else front_z
+        world = []
+        for x_mm, y_mm in panel["vertices_mm"]:
+            point = garment_shoulder + across * (float(x_mm) * 0.001) + arm_axis * (float(y_mm) * 0.001)
+            point.z = sleeve_z
+            world.append(point)
+        panel_world[name] = world
+        all_vertices.extend([tuple(p) for p in world])
+        all_faces.extend([[offset + int(i) for i in face] for face in panel["faces"]])
+
+    spring_edges = []
+    global_pairs = []
+    for seam in pattern["seams"]:
+        for first, second in seam["pairs"]:
+            a = int(first)
+            b = int(second)
+            # Convert pattern-global indices into final combined vertex indices.
+            def locate(index):
+                for panel_name, panel in panel_by_name.items():
+                    start = panel_offsets[panel_name]
+                    end = start + len(panel["vertices_mm"])
+                    if start <= index < end:
+                        return start + (index - start)
+                raise RuntimeError(f"Seam index {index} is outside the four pattern panels.")
+            a, b = locate(a), locate(b)
+            if a == b:
+                raise RuntimeError(f"Degenerate seam pair in {seam['name']}.")
+            spring_edges.append((a, b))
+            global_pairs.append({"name": seam["name"], "a": a, "b": b})
+
+    # Explicit loose edges are Blender cloth sewing springs; they are not
+    # face edges and therefore do not add artificial surface slabs.
+    garment = add_mesh_object("FITTED_four_panel_garment", all_vertices, all_faces, spring_edges)
+    garment.data.materials.append(make_material("FITTED_knit_fabric", (0.34, 0.37, 0.40)))
+    mannequin = None
+    bpy.ops.wm.obj_import(filepath=str(MANNEQUIN_PATH))
+    candidates = [o for o in bpy.context.scene.objects if o.type == "MESH" and o != garment]
+    if not candidates:
+        raise RuntimeError("Mannequin OBJ did not import as a mesh.")
+    mannequin = candidates[-1]
+    mannequin.name = "FITTED_mannequin_collision"
+    bm = bmesh.new()
+    bm.from_mesh(mannequin.data)
+    if bm.faces:
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mannequin.data)
+    bm.free()
+    mannequin.data.materials.append(make_material("FITTED_mannequin_material", (0.24, 0.27, 0.30)))
+    collision = mannequin.modifiers.new("FITTED_body_collision", "COLLISION")
+    if hasattr(collision, "settings"):
+        collision.settings.thickness_outer = 0.004
+        collision.settings.thickness_inner = 0.002
+
+    return garment, mannequin, global_pairs, panel_offsets, panel_world
+
+
+def add_cloth_simulation(garment):
+    cloth = garment.modifiers.new("FITTED_cloth_sewing_simulation", "CLOTH")
+    settings = cloth.settings
+    settings.quality = 8
+    settings.mass = 0.22
+    settings.tension_stiffness = 22.0
+    settings.compression_stiffness = 22.0
+    settings.shear_stiffness = 8.0
+    settings.bending_stiffness = 0.6
+    settings.tension_damping = 8.0
+    settings.compression_damping = 8.0
+    settings.shear_damping = 6.0
+    settings.use_sewing_springs = True
+    settings.sewing_force_max = 8.0
+    collision = cloth.collision_settings
+    collision.use_collision = True
+    collision.distance_min = 0.004
+    collision.collision_quality = 4
+    collision.use_self_collision = True
+    collision.self_distance_min = 0.003
+    collision.self_friction = 5.0
+    return cloth
+
+
+def evaluated_vertices(obj):
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    coords = np.asarray([tuple(v.co) for v in mesh.vertices], dtype=np.float64)
+    faces = [list(poly.vertices) for poly in mesh.polygons]
+    evaluated.to_mesh_clear()
+    return coords, faces
+
+
+def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
+    final_vertices, final_faces = evaluated_vertices(garment)
+    seam_gaps = []
+    for pair in pairs:
+        gap = float(np.linalg.norm(final_vertices[pair["a"]] - final_vertices[pair["b"]]))
+        seam_gaps.append((pair["name"], gap))
+
+    face_edges = set()
+    for face in base_faces:
+        for i in range(len(face)):
+            a, b = int(face[i]), int(face[(i + 1) % len(face)])
+            face_edges.add(tuple(sorted((a, b))))
+    spring_set = {tuple(sorted((p["a"], p["b"]))) for p in pairs}
+    strains = []
+    for a, b in face_edges:
+        if (a, b) in spring_set:
+            continue
+        rest = float(np.linalg.norm(base_vertices[a] - base_vertices[b]))
+        current = float(np.linalg.norm(final_vertices[a] - final_vertices[b]))
+        if rest > 1e-7:
+            strains.append(current / rest)
+    max_strain = max(strains) if strains else 1.0
+    p95_strain = float(np.percentile(strains, 95)) if strains else 1.0
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(mannequin, depsgraph, epsilon=0.0)
+    penetrations = []
+    for index, point in enumerate(final_vertices):
+        nearest = tree.find_nearest(Vector(point))
+        if nearest is None:
+            continue
+        location, normal, _face_index, distance = nearest
+        signed = (Vector(point) - location).dot(normal)
+        if signed < -0.002:
+            penetrations.append({"vertex": index, "depth_m": float(-signed)})
+
+    report = {
+        "seam_pair_count": len(pairs),
+        "seam_gap_max_m": max((x[1] for x in seam_gaps), default=0.0),
+        "seam_gap_mean_m": float(np.mean([x[1] for x in seam_gaps])) if seam_gaps else 0.0,
+        "seam_gaps_by_name": {
+            name: max(gap for seam_name, gap in seam_gaps if seam_name == name)
+            for name in sorted({name for name, _ in seam_gaps})
+        },
+        "edge_strain_max": float(max_strain),
+        "edge_strain_p95": p95_strain,
+        "penetrating_vertex_count": len(penetrations),
+        "max_penetration_m": max((p["depth_m"] for p in penetrations), default=0.0),
+        "garment_vertices": int(len(final_vertices)),
+        "garment_faces": int(len(final_faces)),
+        "criteria": {
+            "seam_gap_max_m": 0.015,
+            "edge_strain_max": 1.5,
+            "penetration_tolerance_m": 0.002,
+        },
+        "status": "passed" if (
+            max((x[1] for x in seam_gaps), default=0.0) <= 0.015
+            and max_strain <= 1.5
+            and not penetrations
+        ) else "failed",
+    }
+    return report, final_vertices, final_faces
+
+
+def render_views(garment, mannequin, output_dir):
+    scene = bpy.context.scene
+    objects = [garment, mannequin]
+    corners = [obj.matrix_world @ Vector(corner) for obj in objects for corner in obj.bound_box]
+    low = Vector((min(p.x for p in corners), min(p.y for p in corners), min(p.z for p in corners)))
+    high = Vector((max(p.x for p in corners), max(p.y for p in corners), max(p.z for p in corners)))
+    centre = (low + high) * 0.5
+    span = high - low
+    extent = max(span.x, span.y, span.z, 0.8)
+
+    scene.render.engine = "BLENDER_EEVEE_NEXT" if hasattr(scene, "eevee_next") else "BLENDER_EEVEE"
+    scene.render.resolution_x = 1200
+    scene.render.resolution_y = 1200
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.film_transparent = False
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = -0.5
+    scene.world.color = (0.08, 0.08, 0.08)
+
+    def aim(obj, target):
+        obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+
+    for location, energy, size in (
+        (centre + Vector((extent, -extent, extent)), 450, extent),
+        (centre + Vector((-extent, extent, -extent)), 300, extent),
+        (centre + Vector((0, extent, extent)), 350, extent),
+    ):
+        bpy.ops.object.light_add(type="AREA", location=location)
+        light = bpy.context.object
+        light.data.energy = energy
+        light.data.shape = "DISK"
+        light.data.size = size
+        aim(light, centre)
+
+    directions = {
+        "front": Vector((0, 0, 1)),
+        "back": Vector((0, 0, -1)),
+        "side": Vector((1, 0, 0)),
+        "three-quarter": Vector((0.65, 0, 0.76)).normalized(),
+    }
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for name, direction in directions.items():
+        bpy.ops.object.camera_add(location=centre + direction * extent * 2.5)
+        camera = bpy.context.object
+        camera.name = "FITTED_camera_" + name.replace("-", "_")
+        aim(camera, centre)
+        camera.data.type = "ORTHO"
+        camera.data.ortho_scale = extent * 1.15
+        camera.data.clip_start = 0.001
+        camera.data.clip_end = extent * 10
+        scene.camera = camera
+        scene.render.filepath = str((output_dir / f"four-panel-drape-{name}.png").resolve())
+        bpy.ops.render.render(write_still=True)
+
+
+def write_obj(path, vertices, faces):
+    with Path(path).open("w", encoding="utf-8") as stream:
+        stream.write("# FITTED four-panel cloth-simulated garment\n")
+        for x, y, z in vertices:
+            stream.write(f"v {x:.9f} {y:.9f} {z:.9f}\n")
+        for face in faces:
+            stream.write("f " + " ".join(str(int(i) + 1) for i in face) + "\n")
+
+
+def main():
+    global MANNEQUIN_PATH
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if len(argv) != 4:
+        raise RuntimeError("Expected pattern.json, mannequin.obj, mannequin metadata.json and output directory.")
+    pattern_path, mannequin_path, metadata_path, output_dir = map(Path, argv)
+    MANNEQUIN_PATH = mannequin_path
+    output_dir.mkdir(parents=True, exist_ok=True)
+    pattern = json.loads(pattern_path.read_text(encoding="utf-8"))
+    if pattern.get("panel_count") != 4 or len(pattern.get("panels", [])) != 4:
+        raise RuntimeError("Four-panel drape requires exactly front, back and two sleeve patterns.")
+
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    mannequin_vertices = read_obj_vertices(mannequin_path)
+    joints = physical_joints(metadata_path, mannequin_vertices)
+    garment, mannequin, pairs, offsets, panel_world = orient_panels(
+        pattern, mannequin_vertices, joints
+    )
+    base_vertices = np.asarray([tuple(v.co) for v in garment.data.vertices], dtype=np.float64)
+    base_faces = [list(poly.vertices) for poly in garment.data.polygons]
+    # Blender's sewing springs are loose mesh edges connecting corresponding
+    # vertices; no artificial face strips are added between separate panels.
+    cloth = add_cloth_simulation(garment)
+
+    scene = bpy.context.scene
+    scene.gravity = (0.0, -9.81, 0.0)
+    scene.frame_start = 1
+    scene.frame_end = 90
+    scene.render.fps = 24
+    scene.frame_set(1)
+    for frame in range(2, scene.frame_end + 1):
+        scene.frame_set(frame)
+        bpy.context.view_layer.update()
+
+    report, final_vertices, final_faces = validate_drape(
+        garment, mannequin, pairs, base_vertices, base_faces
+    )
+    report.update({
+        "method": "four_measurement_driven_pattern_panels_with_blender_cloth_sewing_springs",
+        "panels": [p["name"] for p in pattern["panels"]],
+        "sewing_springs": len(pairs),
+        "cloth_settings": {
+            "quality": cloth.settings.quality,
+            "mass": cloth.settings.mass,
+            "tension_stiffness": cloth.settings.tension_stiffness,
+            "compression_stiffness": cloth.settings.compression_stiffness,
+            "shear_stiffness": cloth.settings.shear_stiffness,
+            "bending_stiffness": cloth.settings.bending_stiffness,
+            "sewing_force_max": cloth.settings.sewing_force_max,
+            "body_collision": True,
+            "self_collision": True,
+        },
+        "pattern_measurements_mm": pattern["derived_measurements_mm"],
+        "measurement_sources": pattern["measurement_sources"],
+        "warnings": pattern["warnings"],
+        "mannequin_fitted": True,
+        "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment",
+    })
+    write_obj(output_dir / "four-panel-draped-garment.obj", final_vertices, final_faces)
+    (output_dir / "four-panel-drape-report.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8"
+    )
+    render_views(garment, mannequin, output_dir)
+    bpy.ops.wm.save_as_mainfile(filepath=str((output_dir / "four-panel-drape.blend").resolve()))
+    print(json.dumps(report, indent=2))
+    if report["status"] != "passed":
+        raise RuntimeError("Four-panel cloth validation failed; inspect report and rendered views.")
+
+
+if __name__ == "__main__":
+    main()
