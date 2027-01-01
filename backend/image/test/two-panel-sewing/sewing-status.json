@@ -7,26 +7,26 @@
     {
       "name": "left_upper_panel_join",
       "status": "pass",
-      "front_length_px": 490.411254969545,
-      "back_length_px": 490.41125496954464,
-      "relative_length_difference": 6.954581684427867e-16,
-      "normalized_shape_difference": 1.0247858581041556e-15
+      "front_length_px": 488.411254969545,
+      "back_length_px": 488.41125496954464,
+      "relative_length_difference": 6.98306006863243e-16,
+      "normalized_shape_difference": 8.881140996821101e-16
     },
     {
       "name": "right_upper_panel_join",
       "status": "pass",
-      "front_length_px": 419.12698372208274,
-      "back_length_px": 419.1269837220825,
-      "relative_length_difference": 5.424935264821805e-16,
-      "normalized_shape_difference": 1.332797511495474e-15
+      "front_length_px": 423.36962440920206,
+      "back_length_px": 423.36962440920183,
+      "relative_length_difference": 5.370571300681394e-16,
+      "normalized_shape_difference": 1.265502151755216e-15
     },
     {
       "name": "left_lower_panel_join",
       "status": "pass",
-      "front_length_px": 496.4680374315358,
-      "back_length_px": 496.4680374315359,
-      "relative_length_difference": 2.2899125250795973e-16,
-      "normalized_shape_difference": 3.7145197423525377e-16
+      "front_length_px": 497.05382386916267,
+      "back_length_px": 497.0538238691628,
+      "relative_length_difference": 2.2872138239809884e-16,
+      "normalized_shape_difference": 3.2726990355568843e-16
     },
     {
       "name": "right_lower_panel_join",
@@ -44,12 +44,12 @@
     "hem"
   ],
   "connected_components": 1,
-  "vertices": 13950,
+  "vertices": 13948,
   "faces": 25094,
-  "seam_bridge_faces": 516,
+  "seam_bridge_faces": 522,
   "topology": {
-    "seam_boundary_edges_present": 516,
-    "seam_boundary_edges_total": 516,
+    "seam_boundary_edges_present": 522,
+    "seam_boundary_edges_total": 522,
     "seam_boundary_edge_missing": {
       "left_upper_panel_join": [],
       "right_upper_panel_join": [],
@@ -67,36 +67,36 @@
       {
         "constraint_id": "finished_garment.flat_chest_width.front.2.armpit_l.armpit_r",
         "target_pixels": 590.0,
-        "actual_pixels": 589.8666968124593,
-        "error_mm": -0.13330318754071868,
+        "actual_pixels": 589.8661646946028,
+        "error_mm": -0.13383530539715593,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.shoulder_width.front.2.shoulder_l.shoulder_r",
         "target_pixels": 480.0,
-        "actual_pixels": 479.9999586585064,
-        "error_mm": -4.134149361334494e-05,
+        "actual_pixels": 480.0002333277218,
+        "error_mm": 0.00023332772178719097,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_l.cuff_l_center",
         "target_pixels": 300.0,
-        "actual_pixels": 299.9914455460684,
-        "error_mm": -0.008554453931594708,
+        "actual_pixels": 299.99132820993947,
+        "error_mm": -0.008671790060532203,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.sleeve_length.front.2.shoulder_r.cuff_r_center",
         "target_pixels": 300.0,
-        "actual_pixels": 300.00030568258074,
-        "error_mm": 0.0003056825807448149,
+        "actual_pixels": 299.9996687520291,
+        "error_mm": -0.00033124797090522407,
         "within_tolerance": true
       },
       {
         "constraint_id": "finished_garment.body_length.front.2.high_point_shoulder_center.hem_center",
         "target_pixels": 720.0,
-        "actual_pixels": 720.5927381881961,
-        "error_mm": 0.5927381881961082,
+        "actual_pixels": 720.593412244336,
+        "error_mm": 0.5934122443360366,
         "within_tolerance": true
       }
     ],
