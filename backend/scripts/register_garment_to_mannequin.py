@@ -118,6 +118,7 @@ def register_garment_obj(
     registered[:, :2] = (converted[:, :2] - source_mid) @ rotation.T + target_mid
     # Six anatomical torso bands, each with its own width-varying front/back
     # mannequin depth field. Sleeve extensions use separate arm-side samples.
+    preview_clearance_m = 0.005
     registered[:, 2] = converted[:, 2]
     garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
     finished = garment_data.get("measurements", {}).get("finished_garment", [])
@@ -195,7 +196,7 @@ def register_garment_obj(
             raise ValueError(f"Insufficient mannequin surface vertices in anatomical region {name}.")
         fz, bz = sample_z(xy, local_front), sample_z(xy, local_back)
         front_side = converted[selected, 2] >= 0.0
-        registered[selected, 2] = np.where(front_side, fz + 0.005, bz - 0.005)
+        registered[selected, 2] = np.where(front_side, fz + preview_clearance_m, bz - preview_clearance_m)
         all_front_z.extend(fz.tolist())
         all_back_z.extend(bz.tolist())
         region_reports.append({
@@ -204,7 +205,7 @@ def register_garment_obj(
             "mean_front_depth_m": float(np.mean(fz)),
             "mean_back_depth_m": float(np.mean(bz)),
             "mean_surface_depth_m": float(np.mean(fz - bz)),
-            "preview_clearance_each_side_m": 0.005, "status": "mapped",
+            "preview_clearance_each_side_m": preview_clearance_m, "status": "mapped",
         })
 
     # Map sleeve extensions separately to the corresponding mannequin arm side.
@@ -324,10 +325,12 @@ def register_garment_obj(
             "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
             "garment_finished_chest_circumference_m": garment_chest_m,
             "chest_ease_m": chest_ease,
-            "radial_clearance_m": radial_clearance,
+            "preview_clearance_each_side_m": preview_clearance_m,
             "mean_sampled_torso_depth_m": surface_depth_mean,
             "torso_vertices_surface_referenced": int(np.count_nonzero(torso_mask)),
-            "regions": region_reports,\n            "sleeves": sleeve_reports,\n            "preview_clearance_each_side_m": 0.005,\n            "sleeve_depth_preserved": False
+            "regions": region_reports,
+            "sleeves": sleeve_reports,
+            "sleeve_depth_preserved": False
         },
         "warnings": [
             "This is rigid landmark-based coordinate placement, not draping or fitting.",
