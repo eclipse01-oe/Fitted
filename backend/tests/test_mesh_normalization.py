@@ -334,6 +334,33 @@ def test_flat_chest_width_anchor_moves_horizontally_without_lifting_armhole():
     assert float(horizontal_shift.max()) <= max(np.ptp(baseline[:, 0]), np.ptp(baseline[:, 1])) * 0.1801
 
 
+
+
+def test_body_length_constraint_can_correct_vertical_torso_dimension():
+    image = np.zeros((140, 160, 4), dtype=np.uint8)
+    image[10:130, 20:140, 3] = 255
+    labels = np.zeros((140, 160), dtype=np.uint8)
+    labels[10:130, 20:140] = 5
+    top = (80.0, 20.0)
+    hem = (80.0, 119.0)
+    width = _constraint("flat_chest_width", (35.0, 65.0), (124.0, 65.0), 89.0)
+    width.measurement_name = "flat_chest_width"
+    body = _constraint("body_length", top, hem, 97.0)
+    body.measurement_name = "body_length"
+
+    result = normalize_garment_mesh(
+        image,
+        landmarks={"high_point_shoulder_center": top, "hem_center": hem},
+        constraints=[width, body],
+        region_labels=labels,
+        max_local_deformation_fraction=0.04,
+        max_nfev=360,
+    )
+
+    body_residual = next(item for item in result.residuals if item.constraint_id == "body_length")
+    assert body_residual.within_tolerance
+    assert abs(body_residual.error_mm) <= 0.5
+
 def test_cuff_center_is_live_midpoint_not_an_independent_mesh_vertex():
     image = np.zeros((120, 160, 4), dtype=np.uint8)
     image[10:110, 10:150, 3] = 255
