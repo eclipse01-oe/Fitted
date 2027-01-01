@@ -1,15 +1,15 @@
 {
   "status": "connected",
-  "vertices": 13950,
+  "vertices": 13948,
   "faces": 25094,
-  "front_panel_vertices": 6975,
-  "back_panel_vertices": 6975,
-  "seam_bridge_faces": 516,
+  "front_panel_vertices": 6974,
+  "back_panel_vertices": 6974,
+  "seam_bridge_faces": 522,
   "seam_vertex_pairs": {
-    "left_upper_panel_join": 64,
-    "right_upper_panel_join": 65,
+    "left_upper_panel_join": 65,
+    "right_upper_panel_join": 66,
     "left_lower_panel_join": 65,
-    "right_lower_panel_join": 68
+    "right_lower_panel_join": 69
   },
   "open_edges": [
     "neckline",
@@ -23,8 +23,8 @@
   },
   "connected_components": 1,
   "topology": {
-    "seam_boundary_edges_present": 516,
-    "seam_boundary_edges_total": 516,
+    "seam_boundary_edges_present": 522,
+    "seam_boundary_edges_total": 522,
     "seam_boundary_edge_missing": {
       "left_upper_panel_join": [],
       "right_upper_panel_join": [],
