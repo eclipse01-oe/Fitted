@@ -230,12 +230,19 @@ def _make_sleeve(name, front_armhole_length, back_armhole_length,
     }
 
 
-def _resample_indices(indices, count):
+def _resample_indices(indices, count, vertices):
     values = np.asarray(indices, dtype=np.int64)
     if len(values) == count:
         return values.tolist()
-    positions = np.linspace(0, len(values) - 1, count)
-    return values[np.rint(positions).astype(int)].tolist()
+    points = np.asarray(vertices, dtype=np.float64)[values]
+    lengths = np.concatenate(([0.0], np.cumsum(
+        np.linalg.norm(np.diff(points, axis=0), axis=1)
+    )))
+    if lengths[-1] <= 1e-8:
+        raise ValueError("Cannot resample a zero-length sewing boundary.")
+    targets = np.linspace(0.0, lengths[-1], count)
+    chosen = [int(values[int(np.argmin(np.abs(lengths - target)))]) for target in targets]
+    return chosen
 
 
 def _build_pattern(input_path, output_dir, checkpoint):
@@ -370,8 +377,8 @@ def _build_pattern(input_path, output_dir, checkpoint):
     seams = []
     def add_seam(name, first_panel, first_ids, second_panel, second_ids):
         count = min(len(first_ids), len(second_ids))
-        a = _resample_indices(first_ids, count)
-        b = _resample_indices(second_ids, count)
+        a = _resample_indices(first_ids, count, panel_by_name[first_panel]["vertices_mm"])
+        b = _resample_indices(second_ids, count, panel_by_name[second_panel]["vertices_mm"])
         pairs = [[offsets[first_panel] + int(x), offsets[second_panel] + int(y)]
                  for x, y in zip(a, b)]
         seams.append({"name": name, "pairs": pairs})
