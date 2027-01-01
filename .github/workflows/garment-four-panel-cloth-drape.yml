@@ -18,7 +18,7 @@ on:
 
 concurrency:
   group: fitted-four-panel-cloth-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   four-panel-drape:
