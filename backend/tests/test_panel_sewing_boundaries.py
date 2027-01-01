@@ -102,8 +102,9 @@ def test_front_uses_inner_neckline_while_back_uses_outer_neckline():
     back = _neckline_landmark_path(garment.back, view_name="back")
 
     assert front.shape[1] == back.shape[1] == 2
-    assert front[0, 0] == pytest.approx(back[0, 0])
-    assert front[-1, 0] == pytest.approx(back[-1, 0])
+    mirrored_width = garment.back.image_rgba.shape[1]
+    assert back[0, 0] == pytest.approx(mirrored_width - 1 - front[-1, 0])
+    assert back[-1, 0] == pytest.approx(mirrored_width - 1 - front[0, 0])
     assert front[len(front) // 2, 1] > back[len(back) // 2, 1]
     assert len(front) >= 24
     assert len(back) >= 24
