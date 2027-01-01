@@ -1,10 +1,9 @@
-"""Register an image-reconstructed garment mesh in mannequin world coordinates.
+"""Register a reconstructed garment in mannequin coordinates.
 
-The sewn mesh is authored in millimetres with X horizontal, Y up and Z depth.
-The mannequin OBJ is already authored in metres with the same axis convention.
-This stage converts units, applies the existing uniform height ratio, and
-centres the garment's local bounds on the mannequin's world-space bounds.
-It does not deform the garment or perform mannequin fitting.
+X/Y garment dimensions remain measurement-driven. Z depth is sampled from the
+actual mannequin mesh at corresponding X/Y locations, separately for the
+mannequin's front and back surfaces. This is depth referencing, not draping:
+the garment is not scaled in X/Y, collision-resolved, or fitted to the body.
 """
 from __future__ import annotations
 
@@ -13,13 +12,15 @@ import json
 from pathlib import Path
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
 
 
-def _read_obj_vertices(path: Path) -> np.ndarray:
+def _read_obj(path: Path) -> tuple[np.ndarray, list[str]]:
+    lines = path.read_text(encoding="utf-8").splitlines()
     vertices = []
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for line_number, line in enumerate(lines, 1):
         if line.startswith("v "):
             values = line.split()
             if len(values) < 4:
@@ -30,7 +31,32 @@ def _read_obj_vertices(path: Path) -> np.ndarray:
             vertices.append(point)
     if not vertices:
         raise ValueError(f"No vertices found in OBJ: {path}")
-    return np.asarray(vertices, dtype=np.float64)
+    return np.asarray(vertices, dtype=np.float64), lines
+
+
+def _sample_surface_depth(
+    query_xy: np.ndarray,
+    mannequin_vertices: np.ndarray,
+    *,
+    front: bool,
+    neighbours: int = 6,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Interpolate Z from the selected mannequin surface using nearby XY vertices."""
+    mid_z = float(np.median(mannequin_vertices[:, 2]))
+    surface = mannequin_vertices[
+        mannequin_vertices[:, 2] >= mid_z if front else mannequin_vertices[:, 2] < mid_z
+    ]
+    if len(surface) < neighbours:
+        raise ValueError("Mannequin OBJ does not contain enough vertices on both depth sides.")
+    tree = cKDTree(surface[:, :2])
+    distances, indices = tree.query(query_xy, k=min(neighbours, len(surface)))
+    if distances.ndim == 1:
+        distances = distances[:, None]
+        indices = indices[:, None]
+    weights = 1.0 / np.maximum(distances, 1e-8) ** 2
+    weights /= weights.sum(axis=1, keepdims=True)
+    depth = np.sum(surface[indices, 2] * weights, axis=1)
+    return depth, distances[:, 0]
 
 
 def register_garment_obj(
@@ -44,20 +70,35 @@ def register_garment_obj(
     scale = MannequinScale.from_heights(
         human_reference_height_cm, mannequin_height_cm
     )
-    garment_vertices = _read_obj_vertices(garment_obj)
-    mannequin_vertices = _read_obj_vertices(mannequin_obj)
+    garment_vertices, source_lines = _read_obj(garment_obj)
+    mannequin_vertices, _ = _read_obj(mannequin_obj)
 
-    # Current sewing/shaping outputs use millimetres (1 px per mm in the
-    # pipeline); the HMR2 mannequin OBJ is already in metres.
+    # The pipeline uses 1 target pixel per mm; the HMR2 OBJ is already metres.
     converted = garment_vertices * (0.001 * scale.factor)
-    garment_center = (converted.min(axis=0) + converted.max(axis=0)) * 0.5
     mannequin_min = mannequin_vertices.min(axis=0)
     mannequin_max = mannequin_vertices.max(axis=0)
     mannequin_center = (mannequin_min + mannequin_max) * 0.5
-    translation = mannequin_center - garment_center
-    registered = converted + translation
+    garment_center_xy = (
+        (converted[:, :2].min(axis=0) + converted[:, :2].max(axis=0)) * 0.5
+    )
+    translation_xy = mannequin_center[:2] - garment_center_xy
+    registered = converted.copy()
+    registered[:, :2] += translation_xy
 
-    source_lines = garment_obj.read_text(encoding="utf-8").splitlines()
+    # Preserve each panel's front/back identity and X/Y measurement dimensions,
+    # but use the mannequin mesh to supply the corresponding depth surface.
+    garment_mid_z = float(np.median(converted[:, 2]))
+    front_mask = converted[:, 2] >= garment_mid_z
+    back_mask = ~front_mask
+    front_depth, front_distance = _sample_surface_depth(
+        registered[front_mask, :2], mannequin_vertices, front=True
+    )
+    back_depth, back_distance = _sample_surface_depth(
+        registered[back_mask, :2], mannequin_vertices, front=False
+    )
+    registered[front_mask, 2] = front_depth
+    registered[back_mask, 2] = back_depth
+
     output_lines = []
     vertex_index = 0
     for line in source_lines:
@@ -75,6 +116,7 @@ def register_garment_obj(
 
     garment_span = registered.max(axis=0) - registered.min(axis=0)
     mannequin_span = mannequin_max - mannequin_min
+    max_sample_distance = float(max(front_distance.max(), back_distance.max()))
     report = {
         "status": "registered",
         "coordinate_system": {
@@ -92,7 +134,7 @@ def register_garment_obj(
             "source_mesh_unit": "millimetre",
             "target_mesh_unit": "metre",
         },
-        "translation_m": translation.tolist(),
+        "translation_xy_m": translation_xy.tolist(),
         "garment_bounds_m": {
             "min": registered.min(axis=0).tolist(),
             "max": registered.max(axis=0).tolist(),
@@ -103,17 +145,28 @@ def register_garment_obj(
             "max": mannequin_max.tolist(),
             "dimensions": mannequin_span.tolist(),
         },
+        "depth_reference": {
+            "source": "HMR2 mannequin OBJ surface vertices",
+            "method": "inverse_distance_weighted_nearest_XY_surface_samples",
+            "front_vertices": int(front_mask.sum()),
+            "back_vertices": int(back_mask.sum()),
+            "max_nearest_sample_distance_m": max_sample_distance,
+            "front_surface_assumed": "greater_Z_than_mannequin_median",
+            "back_surface_assumed": "lesser_Z_than_mannequin_median",
+        },
         "mannequin_fitted": False,
-        "garment_deformed": False,
-        "depth_source": "existing_image_shell_depth_prior",
-        "depth_note": (
-            "Coordinate registration does not make garment depth mannequin-derived. "
-            "Surface-based depth transfer is a separate geometry stage and must not "
-            "be represented as completed by this transform."
-        ),
+        "garment_xy_dimensions_preserved": True,
+        "garment_depth_referenced_to_mannequin": True,
+        "collision_resolved": False,
         "measurement_policy": (
-            "Original garment measurements remain unchanged; this transform changes "
-            "only mesh units and world-space translation."
+            "Original garment measurements remain unchanged. X/Y dimensions are "
+            "preserved; only unit conversion, XY translation, and Z depth referencing "
+            "are applied. No body-fit deformation is performed."
+        ),
+        "warnings": (
+            ["Some garment vertices are far from the nearest mannequin surface sample; "
+             "inspect sleeves and hem in Blender."]
+            if max_sample_distance > 0.08 else []
         ),
     }
     return report
