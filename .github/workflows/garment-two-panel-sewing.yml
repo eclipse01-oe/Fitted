@@ -163,5 +163,25 @@ jobs:
           print(json.dumps(registration, indent=2))
           if registration.get("status") != "landmark_aligned" or registration.get("mannequin_fitted") is not False:
               raise SystemExit("Mannequin registration report is invalid or claims fitting.")
+          depth = registration.get("depth_reference", {})
+          expected_regions = {
+              "shoulder_upper_chest", "chest", "underarm",
+              "mid_torso", "waist", "lower_torso_hem",
+          }
+          regions = depth.get("regions", [])
+          mapped_regions = {item.get("name") for item in regions if item.get("status") == "mapped" and item.get("vertex_count", 0) > 0}
+          if mapped_regions != expected_regions:
+              raise SystemExit(f"Expected all six torso regions to map; got {sorted(mapped_regions)}")
+          sleeves = depth.get("sleeves", [])
+          expected_sleeves = {"wearer_right_sleeve", "wearer_left_sleeve"}
+          mapped_sleeves = {item.get("name") for item in sleeves if item.get("status") == "mapped" and item.get("vertex_count", 0) > 0}
+          if mapped_sleeves != expected_sleeves:
+              raise SystemExit(f"Expected both sleeve regions to map; got {sorted(mapped_sleeves)}")
+          clearance = depth.get("preview_clearance_each_side_m")
+          if clearance is None or abs(float(clearance) - 0.005) > 1e-9:
+              raise SystemExit(f"Unexpected preview-only clearance: {clearance}")
+          if registration.get("collision_resolved") is not False:
+              raise SystemExit("Preview clearance must not be reported as collision resolution.")
+          print("Validated six torso regions, both sleeve regions, and preview-only clearance.")
           PY
 # Re-run reconstruction against the 30 cm sleeve measurement in my-shirt-input.json.
