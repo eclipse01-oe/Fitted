@@ -85,7 +85,7 @@ jobs:
           MANNEQUIN="image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj"
           STATUS="image/test/two-panel-sewing/sewing-status.json"
           if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "passed"' "$STATUS"; then
-            blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-garment-mannequin-world-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png" --mannequin "$MANNEQUIN"
+            blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-garment-mannequin-world-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png" --mannequin "image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj" --mannequin "$MANNEQUIN"
             for VIEW in front back side three-quarter; do
               if [ "$VIEW" = "front" ]; then
                 IMAGE="image/test/two-panel-sewing/two-panel-garment-mannequin-world-blender.png"
