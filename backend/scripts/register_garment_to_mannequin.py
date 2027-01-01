@@ -145,8 +145,8 @@ def register_garment_obj(
         return name
 
     # Anatomical target levels are measured from the mannequin, not guessed
-    # from garment image rows. The shirt hem is kept on the lower torso/hip
-    # envelope rather than being extrapolated toward the mannequin's knees.
+    # from garment image rows. Preserve the supplied finished body length;
+    # do not clamp the hem to a pelvis heuristic or shorten the garment.
     neck = get_joint(physical_joints, "neck")
     shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
     pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
@@ -157,7 +157,7 @@ def register_garment_obj(
         float(body_length_item["value"]) / {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(body_length_item.get("unit"), 1.0) * scale.factor
         if body_length_item else 0.64
     )
-    hem_target_y = max(shoulder_y - body_length_m, pelvis_y - 0.12)
+    hem_target_y = shoulder_y - body_length_m
     armpit_target_y = shoulder_y - min(0.11, max(0.075, (shoulder_y - pelvis_y) * 0.25))
 
     def torso_edges_at(y_value: float) -> tuple[float, float]:
