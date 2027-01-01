@@ -71,6 +71,8 @@ jobs:
             python3 scripts/register_garment_to_mannequin.py \
               --garment-obj "$OBJ" \
               --mannequin-obj "$MANNEQUIN" \
+              --landmarks-json "image/test/two-panel-sewing/normalized-landmarks.json" \
+              --mannequin-metadata "metadata/bfe753a7-b5a4-438f-8517-48309030677c.json" \
               --human-reference-height-cm 160 \
               --mannequin-height-cm 160 \
               --output-obj "image/test/two-panel-sewing/two-panel-garment-mannequin-world.obj" \
@@ -153,7 +155,7 @@ jobs:
               raise SystemExit("Mannequin world-coordinate registration did not produce its outputs.")
           registration = json.loads(registration_path.read_text())
           print(json.dumps(registration, indent=2))
-          if registration.get("status") != "registered" or registration.get("mannequin_fitted") is not False:
+          if registration.get("status") != "landmark_aligned" or registration.get("mannequin_fitted") is not False:
               raise SystemExit("Mannequin registration report is invalid or claims fitting.")
           PY
 # Re-run reconstruction against the 30 cm sleeve measurement in my-shirt-input.json.
