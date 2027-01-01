@@ -146,10 +146,10 @@ def _cap_half(half_width, height, exponent, side, samples=201):
     t = np.linspace(0.0, 1.0, samples)
     if side == "left":
         x = -half_width * (1.0 - t)
-        y = height * np.power(t, exponent)
+        y = height * (1.0 - np.power(t, exponent))
     else:
         x = half_width * t
-        y = height * np.power(1.0 - t, exponent)
+        y = height * np.power(t, exponent)
     return np.column_stack((x, y))
 
 
