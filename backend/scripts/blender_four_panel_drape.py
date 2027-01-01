@@ -194,13 +194,10 @@ def orient_panels(pattern, mannequin_vertices, joints):
             spring_edges.append((a, b))
             global_pairs.append({"name": seam["name"], "a": a, "b": b})
 
-    # Explicit loose edges are Blender cloth sewing springs; they are not
-    # face edges and therefore do not add artificial surface slabs.
-    garment = add_mesh_object("FITTED_four_panel_garment", all_vertices, all_faces, spring_edges)
-    garment.data.materials.append(make_material("FITTED_knit_fabric", (0.34, 0.37, 0.40)))
-    mannequin = None
+    # Import and normalize the mannequin before creating the cloth object so
+    # shoulder seam anchors can be placed on its actual shoulder surface.
     bpy.ops.wm.obj_import(filepath=str(MANNEQUIN_PATH))
-    candidates = [o for o in bpy.context.scene.objects if o.type == "MESH" and o != garment]
+    candidates = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     if not candidates:
         raise RuntimeError("Mannequin OBJ did not import as a mesh.")
     mannequin = candidates[-1]
@@ -214,35 +211,105 @@ def orient_panels(pattern, mannequin_vertices, joints):
     mannequin.data.materials.append(make_material("FITTED_mannequin_material", (0.24, 0.27, 0.30)))
     mannequin.modifiers.new("FITTED_body_collision", "COLLISION")
     if getattr(mannequin, "collision", None) is not None:
-        mannequin.collision.thickness_outer = 0.004
-        mannequin.collision.thickness_inner = 0.002
+        mannequin.collision.thickness_outer = 0.008
+        mannequin.collision.thickness_inner = 0.003
 
-    return garment, mannequin, global_pairs, panel_offsets, panel_world
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mannequin_bvh = BVHTree.FromObject(mannequin, depsgraph)
+    pin_indices = set()
+    blend_displacements = {}
+    for pair in global_pairs:
+        if pair["name"] not in ("left_shoulder", "right_shoulder"):
+            continue
+        a, b = pair["a"], pair["b"]
+        original_a = Vector(all_vertices[a])
+        original_b = Vector(all_vertices[b])
+        midpoint = (original_a + original_b) * 0.5
+        probes = (
+            midpoint + Vector((0.0, 0.025, 0.0)),
+            midpoint + Vector((0.0, 0.045, 0.0)),
+            midpoint,
+        )
+        candidates = []
+        for probe in probes:
+            nearest = mannequin_bvh.find_nearest(probe)
+            if nearest is None:
+                continue
+            location, normal, _face_index, distance = nearest
+            score = float(distance) + max(0.0, 0.25 - float(normal.y)) * 0.05
+            candidates.append((score, location, normal))
+        if not candidates:
+            raise RuntimeError("Could not locate a mannequin shoulder surface anchor.")
+        _score, location, normal = min(candidates, key=lambda item: item[0])
+        target = location + normal * 0.006
+        all_vertices[a] = tuple(target)
+        all_vertices[b] = tuple(target)
+        pin_indices.update((a, b))
+
+        # Blend the anchor displacement into the first three interior rows so
+        # the shoulder edge does not create a sharp, stretched hinge.
+        for index, original in ((a, original_a), (b, original_b)):
+            panel_name = None
+            for candidate_name in ("front_bodice", "back_bodice"):
+                start = panel_offsets[candidate_name]
+                end = start + len(panel_by_name[candidate_name]["vertices_mm"])
+                if start <= index < end:
+                    panel_name = candidate_name
+                    break
+            if panel_name is None:
+                continue
+            panel = panel_by_name[panel_name]
+            start = panel_offsets[panel_name]
+            nu = int(panel["nu"])
+            local_index = index - start
+            row, column = divmod(local_index, nu)
+            displacement = target - original
+            for depth, weight in ((1, 0.50), (2, 0.25), (3, 0.10)):
+                neighbour = start + (row + depth) * nu + column
+                if neighbour < start + len(panel["vertices_mm"]):
+                    if neighbour not in blend_displacements:
+                        blend_displacements[neighbour] = [Vector((0.0, 0.0, 0.0)), 0]
+                    blend_displacements[neighbour][0] += displacement * weight
+                    blend_displacements[neighbour][1] += 1
+
+    for index, (displacement_sum, count) in blend_displacements.items():
+        all_vertices[index] = tuple(Vector(all_vertices[index]) + displacement_sum / max(count, 1))
+
+    # Explicit loose edges are Blender cloth sewing springs; they are not
+    # face edges and therefore do not add artificial surface slabs.
+    garment = add_mesh_object("FITTED_four_panel_garment", all_vertices, all_faces, spring_edges)
+    garment.data.materials.append(make_material("FITTED_knit_fabric", (0.34, 0.37, 0.40)))
+    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices)
 
 
-def add_cloth_simulation(garment):
+def add_cloth_simulation(garment, pin_indices):
     cloth = garment.modifiers.new("FITTED_cloth_sewing_simulation", "CLOTH")
     settings = cloth.settings
-    settings.quality = 8
+    settings.quality = 10
     settings.mass = 0.22
     settings.tension_stiffness = 22.0
     settings.compression_stiffness = 22.0
     settings.shear_stiffness = 8.0
     settings.bending_stiffness = 0.6
-    settings.tension_damping = 8.0
+    settings.tension_damping = 10.0
     if hasattr(settings, "compression_damping"):
-        settings.compression_damping = 8.0
-    settings.shear_damping = 6.0
+        settings.compression_damping = 10.0
+    settings.shear_damping = 8.0
     settings.use_sewing_springs = True
-    settings.sewing_force_max = 8.0
+    settings.sewing_force_max = 40.0
+    pin_group = garment.vertex_groups.new(name="FITTED_shoulder_support")
+    if pin_indices:
+        pin_group.add(list(pin_indices), 1.0, "REPLACE")
+    settings.vertex_group_mass = pin_group.name
+    settings.pin_stiffness = 50.0
     collision = cloth.collision_settings
     collision.use_collision = True
-    collision.distance_min = 0.004
-    collision.collision_quality = 4
+    collision.distance_min = 0.006
+    collision.collision_quality = 8
     collision.use_self_collision = True
-    collision.self_distance_min = 0.003
+    collision.self_distance_min = 0.004
     if hasattr(collision, "self_friction"):
-        collision.self_friction = 5.0
+        collision.self_friction = 8.0
     return cloth
 
 
@@ -533,14 +600,14 @@ def main():
     bpy.ops.object.delete(use_global=False)
     mannequin_vertices = read_obj_vertices(mannequin_path)
     joints = physical_joints(metadata_path, mannequin_vertices)
-    garment, mannequin, pairs, offsets, panel_world = orient_panels(
+    garment, mannequin, pairs, offsets, panel_world, pin_indices = orient_panels(
         pattern, mannequin_vertices, joints
     )
     base_vertices = [tuple(v.co) for v in garment.data.vertices]
     base_faces = [list(poly.vertices) for poly in garment.data.polygons]
     # Blender's sewing springs are loose mesh edges connecting corresponding
     # vertices; no artificial face strips are added between separate panels.
-    cloth = add_cloth_simulation(garment)
+    cloth = add_cloth_simulation(garment, pin_indices)
 
     scene = bpy.context.scene
     scene.gravity = (0.0, -9.81, 0.0)
@@ -578,7 +645,9 @@ def main():
         "pattern_measurements_mm": pattern["derived_measurements_mm"],
         "measurement_sources": pattern["measurement_sources"],
         "warnings": pattern["warnings"],
-        "mannequin_fitted": True,
+        "mannequin_fitted": False,
+        "draped_on_mannequin": True,
+        "shoulder_support_pin_count": len(pin_indices),
         "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment",
     })
     write_obj(output_dir / "four-panel-draped-garment.obj", welded_vertices, welded_faces)
