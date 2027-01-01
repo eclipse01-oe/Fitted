@@ -309,19 +309,144 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
         "garment_vertices": int(len(final_vertices)),
         "garment_faces": int(len(final_faces)),
         "criteria": {
-            "seam_gap_max_m": 0.015,
+            "seam_gap_max_m": 0.005,
             "edge_strain_max": 1.5,
             "edge_strain_min": 0.5,
             "penetration_tolerance_m": 0.002,
         },
         "status": "passed" if (
-            max((x[1] for x in seam_gaps), default=0.0) <= 0.015
+            max((x[1] for x in seam_gaps), default=0.0) <= 0.005
             and max_strain <= 1.5
             and min_strain >= 0.5
             and not penetrations
         ) else "failed",
     }
     return report, final_vertices, final_faces
+
+
+
+def weld_sewn_panels(vertices, faces, pairs, max_gap_m=0.005):
+    """Weld paired sewing-boundary vertices after the cloth solver closes seams."""
+    parent = list(range(len(vertices)))
+
+    def find(value):
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    def union(a, b):
+        root_a, root_b = find(a), find(b)
+        if root_a != root_b:
+            parent[root_b] = root_a
+
+    welded_pairs = 0
+    skipped_pairs = 0
+    for pair in pairs:
+        a, b = int(pair["a"]), int(pair["b"])
+        if math.dist(vertices[a], vertices[b]) <= max_gap_m:
+            union(a, b)
+            welded_pairs += 1
+        else:
+            skipped_pairs += 1
+
+    groups = {}
+    for index in range(len(vertices)):
+        groups.setdefault(find(index), []).append(index)
+    roots = sorted(groups, key=lambda root: min(groups[root]))
+    remap = {}
+    welded_vertices = []
+    for new_index, root in enumerate(roots):
+        members = groups[root]
+        average = tuple(
+            sum(float(vertices[index][axis]) for index in members) / len(members)
+            for axis in range(3)
+        )
+        welded_vertices.append(average)
+        for index in members:
+            remap[index] = new_index
+
+    welded_faces = []
+    for face in faces:
+        mapped = []
+        for index in face:
+            value = remap[int(index)]
+            if not mapped or mapped[-1] != value:
+                mapped.append(value)
+        if len(mapped) > 1 and mapped[0] == mapped[-1]:
+            mapped.pop()
+        if len(set(mapped)) >= 3:
+            welded_faces.append(mapped)
+
+    # Count connected surface components and edge manifoldness after welding.
+    face_parent = list(range(len(welded_vertices)))
+
+    def face_find(value):
+        while face_parent[value] != value:
+            face_parent[value] = face_parent[face_parent[value]]
+            value = face_parent[value]
+        return value
+
+    def face_union(a, b):
+        ra, rb = face_find(a), face_find(b)
+        if ra != rb:
+            face_parent[rb] = ra
+
+    edge_counts = {}
+    used_vertices = set()
+    for face in welded_faces:
+        for index in face:
+            used_vertices.add(index)
+        for offset in range(len(face)):
+            a = face[offset]
+            b = face[(offset + 1) % len(face)]
+            face_union(a, b)
+            edge = tuple(sorted((a, b)))
+            edge_counts[edge] = edge_counts.get(edge, 0) + 1
+
+    connected_components = len({face_find(index) for index in used_vertices})
+    nonmanifold_edges = sum(count > 2 for count in edge_counts.values())
+    boundary_edges = [edge for edge, count in edge_counts.items() if count == 1]
+    boundary_adjacency = {}
+    for a, b in boundary_edges:
+        boundary_adjacency.setdefault(a, set()).add(b)
+        boundary_adjacency.setdefault(b, set()).add(a)
+    degree_issues = sum(len(neighbours) != 2 for neighbours in boundary_adjacency.values())
+    boundary_components = 0
+    visited = set()
+    for start in boundary_adjacency:
+        if start in visited:
+            continue
+        boundary_components += 1
+        stack = [start]
+        visited.add(start)
+        while stack:
+            current = stack.pop()
+            for neighbour in boundary_adjacency[current]:
+                if neighbour not in visited:
+                    visited.add(neighbour)
+                    stack.append(neighbour)
+
+    topology = {
+        "weld_tolerance_m": max_gap_m,
+        "seam_pairs_welded": welded_pairs,
+        "seam_pairs_skipped": skipped_pairs,
+        "vertex_count": len(welded_vertices),
+        "face_count": len(welded_faces),
+        "connected_component_count": connected_components,
+        "boundary_loop_count": boundary_components,
+        "boundary_edge_count": len(boundary_edges),
+        "boundary_degree_issue_count": degree_issues,
+        "nonmanifold_edge_count": nonmanifold_edges,
+        "status": "passed" if (
+            skipped_pairs == 0
+            and connected_components == 1
+            and boundary_components == 4
+            and degree_issues == 0
+            and nonmanifold_edges == 0
+        ) else "failed",
+    }
+    return welded_vertices, welded_faces, topology
 
 
 def render_views(garment, mannequin, output_dir):
@@ -430,6 +555,11 @@ def main():
     report, final_vertices, final_faces = validate_drape(
         garment, mannequin, pairs, base_vertices, base_faces
     )
+    welded_vertices, welded_faces, topology = weld_sewn_panels(
+        final_vertices, final_faces, pairs, max_gap_m=0.005
+    )
+    report["welded_topology"] = topology
+    report["status"] = "passed" if report["status"] == "passed" and topology["status"] == "passed" else "failed"
     report.update({
         "method": "four_measurement_driven_pattern_panels_with_blender_cloth_sewing_springs",
         "panels": [p["name"] for p in pattern["panels"]],
@@ -451,7 +581,7 @@ def main():
         "mannequin_fitted": True,
         "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment",
     })
-    write_obj(output_dir / "four-panel-draped-garment.obj", final_vertices, final_faces)
+    write_obj(output_dir / "four-panel-draped-garment.obj", welded_vertices, welded_faces)
     (output_dir / "four-panel-drape-report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
