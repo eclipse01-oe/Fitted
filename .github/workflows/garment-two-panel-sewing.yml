@@ -8,7 +8,7 @@ on:
       - "backend/app/garment/**"
       - "backend/scripts/run_two_panel_sewing.py"
       - "backend/scripts/image_output.py"
-      - "backend/scripts/render_obj_preview.py"
+      - "backend/scripts/render_obj_preview.py"\n      - "backend/scripts/register_garment_to_mannequin.py"\n      - "backend/image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
       - ".github/workflows/garment-two-panel-sewing.yml"
@@ -66,12 +66,12 @@ jobs:
           OBJ="image/test/two-panel-sewing/two-panel-sewn-garment.obj"
           STATUS="image/test/two-panel-sewing/sewing-status.json"
           if [ -f "$OBJ" ] && [ -f "$STATUS" ] && grep -q '"status": "passed"' "$STATUS"; then
-            blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-sewn-garment-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png"
+            blender --background --python scripts/render_obj_preview.py -- "$OBJ" "image/test/two-panel-sewing/two-panel-garment-mannequin-world-blender.png" --texture "image/test/two-panel-sewing/front-normalized.png"
             for VIEW in front back side three-quarter; do
               if [ "$VIEW" = "front" ]; then
                 IMAGE="image/test/two-panel-sewing/two-panel-sewn-garment-blender.png"
               else
-                IMAGE="image/test/two-panel-sewing/two-panel-sewn-garment-blender-$VIEW.png"
+                IMAGE="image/test/two-panel-sewing/two-panel-garment-mannequin-world-blender-$VIEW.png"
               fi
               test -s "$IMAGE"
             done
