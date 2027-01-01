@@ -104,12 +104,25 @@ jobs:
           report = json.loads(Path("image/test/four-panel-cloth/four-panel-drape-report.json").read_text())
           print(json.dumps(report, indent=2))
           if report.get("status") != "passed":
-              raise SystemExit("Four-panel cloth validation failed: open seams, penetration, or excessive edge strain.")
+              raise SystemExit("Four-panel cloth validation failed: open seams, penetration, excessive edge strain, or invalid welded topology.")
+          topology = report.get("welded_topology", {})
+          expected_topology = {
+              "connected_component_count": 1,
+              "boundary_loop_count": 4,
+              "boundary_degree_issue_count": 0,
+              "nonmanifold_edge_count": 0,
+              "status": "passed",
+          }
+          for key, expected in expected_topology.items():
+              if topology.get(key) != expected:
+                  raise SystemExit(f"Invalid sewn-shell topology: {key}={topology.get(key)!r}, expected {expected!r}")
           required = [
               "four-panel-drape-front.png",
               "four-panel-drape-back.png",
               "four-panel-drape-side.png",
               "four-panel-drape-three-quarter.png",
+              "four-panel-pattern.json",
+              "four-panel-pattern-preview.png",
               "four-panel-draped-garment.obj",
               "four-panel-drape.blend",
           ]
