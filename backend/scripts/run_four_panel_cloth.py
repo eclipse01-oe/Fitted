@@ -316,10 +316,15 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
 
     shoulder_l = _point(front, "shoulder_l")
     shoulder_r = _point(front, "shoulder_r")
-    shoulder_px = float(np.linalg.norm(shoulder_r - shoulder_l))
-    px_per_mm = shoulder_px / shoulder_width
+    armpit_l = _point(front, "armpit_l")
+    armpit_r = _point(front, "armpit_r")
+    # The input profile explicitly defines the front armpit-to-armpit span as
+    # the horizontal scale reference. Shoulder width is a pattern constraint,
+    # never the image pixel-to-mm scale anchor.
+    chest_pixel_span = float(np.linalg.norm(armpit_r - armpit_l))
+    px_per_mm = chest_pixel_span / chest_flat
     if px_per_mm <= 0:
-        raise ValueError("Shoulder scale reference is degenerate.")
+        raise ValueError("Front armpit span scale reference is degenerate.")
 
     collar_l = _point(front, "collar_l")
     collar_r = _point(front, "collar_r")
@@ -330,8 +335,6 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
         max(20.0, float(neck_center[1] - shoulder_y) / px_per_mm)
         if neck_center is not None else 65.0
     )
-    armpit_l = _point(front, "armpit_l")
-    armpit_r = _point(front, "armpit_r")
     armhole_drop = float(np.mean([armpit_l[1], armpit_r[1]]) - shoulder_y) / px_per_mm
     armhole_drop = float(np.clip(armhole_drop, 120.0, 240.0))
 
@@ -474,9 +477,11 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "hem_width": hem_source,
             "bicep_width": bicep_source,
             "cuff_width": cuff_source,
+            "image_scale": "front_armpit_span_to_finished_flat_chest_width",
         },
         "derived_measurements_mm": {
             "flat_chest_width": chest_flat,
+            "image_pixels_per_mm": px_per_mm,
             "shoulder_width": shoulder_width,
             "body_length": body_length,
             "sleeve_length": sleeve_length,
