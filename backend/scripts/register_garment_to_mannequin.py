@@ -244,9 +244,9 @@ def register_garment_obj(
             "preview_clearance_each_side_m": 0.005, "status": "mapped",
         })
 
-    body_chest_perimeter = float("nan")
-    body_chest_depth = float("nan")
-    chest_ease = float("nan")
+    body_chest_perimeter = None
+    body_chest_depth = None
+    chest_ease = None
     chest_y = shoulder_y + 0.55 * (armpit_y - shoulder_y)
     chest_band = mannequin_vertices[
         (np.abs(mannequin_vertices[:, 1] - chest_y) <= 0.018)
