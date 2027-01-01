@@ -188,7 +188,12 @@ def register_garment_obj(
             region_reports.append({"name": name, "vertex_count": 0, "status": "empty"})
             continue
         xy = registered[selected, :2]
-        fz, bz = sample_z(xy, front_mesh), sample_z(xy, back_mesh)
+        band_half = max((high - low) * 0.75, 0.025)
+        local_front = front_mesh[np.abs(front_mesh[:, 1] - (high + low) * 0.5) <= band_half]
+        local_back = back_mesh[np.abs(back_mesh[:, 1] - (high + low) * 0.5) <= band_half]
+        if len(local_front) < 4 or len(local_back) < 4:
+            raise ValueError(f"Insufficient mannequin surface vertices in anatomical region {name}.")
+        fz, bz = sample_z(xy, local_front), sample_z(xy, local_back)
         front_side = converted[selected, 2] >= 0.0
         registered[selected, 2] = np.where(front_side, fz + 0.005, bz - 0.005)
         all_front_z.extend(fz.tolist())
@@ -204,9 +209,14 @@ def register_garment_obj(
 
     # Map sleeve extensions separately to the corresponding mannequin arm side.
     sleeve_reports = []
-    sleeve_indices = np.flatnonzero(~torso_mask)
+    sleeve_mask = (
+        ((registered[:, 0] < torso_min_x) | (registered[:, 0] > torso_max_x))
+        & (registered[:, 1] <= max(shoulder_y, armpit_y) + 0.025)
+        & (registered[:, 1] >= min(shoulder_y, float(elbow_right[1]), float(elbow_left[1])) - 0.025)
+    )
     elbow_right = get_joint(physical_joints, "right_elbow")
     elbow_left = get_joint(physical_joints, "left_elbow")
+    sleeve_indices = np.flatnonzero(sleeve_mask)
     for name, shoulder, elbow, sign in (
         ("wearer_right_sleeve", target_right, elbow_right, -1.0),
         ("wearer_left_sleeve", target_left, elbow_left, 1.0),
