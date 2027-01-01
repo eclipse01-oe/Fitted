@@ -365,6 +365,7 @@ def _build_pattern(input_path, output_dir, checkpoint):
     )
 
     panels = [front_pattern, back_pattern, sleeve_left, sleeve_right]
+    panel_by_name = {panel["name"]: panel for panel in panels}
     offsets = {}
     cursor = 0
     for panel in panels:
