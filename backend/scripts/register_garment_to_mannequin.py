@@ -19,6 +19,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 import numpy as np
+from scipy.interpolate import RBFInterpolator
 from scipy.spatial import ConvexHull, cKDTree
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
@@ -118,8 +119,153 @@ def register_garment_obj(
     converted = garment_vertices * unit_factor
     registered = converted.copy()
     registered[:, :2] = (converted[:, :2] - source_mid) @ rotation.T + target_mid
-    # Six anatomical torso bands, each with its own width-varying front/back
-    # mannequin depth field. Sleeve extensions use separate arm-side samples.
+    # Stage A — map the complete panel footprint using anatomical landmarks.
+    # The back image is mirrored into the front-view garment coordinate frame;
+    # therefore its left/right landmark names swap before the two views are
+    # combined. One shared warp is applied to both panels so paired sewing
+    # boundaries remain geometrically compatible.
+    image_path = landmarks_json.parent / "front-normalized.png"
+    try:
+        import cv2
+        image = cv2.imread(str(image_path), cv2.IMREAD_UNCHANGED)
+        image_width = int(image.shape[1]) if image is not None else int(np.ceil(garment_vertices[:, 0].max())) + 1
+    except Exception:
+        image_width = int(np.ceil(garment_vertices[:, 0].max())) + 1
+
+    back = landmarks.get("back", {})
+    swap_pairs = {"_l": "_r", "_r": "_l"}
+    def back_name(name: str) -> str:
+        if name.endswith("_l"):
+            return name[:-2] + "_r"
+        if name.endswith("_r"):
+            return name[:-2] + "_l"
+        return name
+
+    # Anatomical target levels are measured from the mannequin, not guessed
+    # from garment image rows. The shirt hem is kept on the lower torso/hip
+    # envelope rather than being extrapolated toward the mannequin's knees.
+    neck = get_joint(physical_joints, "neck")
+    shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
+    pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
+    finished_measurements = garment_data.get("measurements", {}).get("finished_garment", [])
+    body_length_item = next((x for x in finished_measurements if x.get("name") == "body_length"), None)
+    body_length_m = (
+        float(body_length_item["value"]) / {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(body_length_item.get("unit"), 1.0) * scale.factor
+        if body_length_item else 0.64
+    )
+    hem_target_y = max(shoulder_y - body_length_m, pelvis_y - 0.12)
+    armpit_target_y = shoulder_y - min(0.11, max(0.075, (shoulder_y - pelvis_y) * 0.25))
+
+    def torso_edges_at(y_value: float) -> tuple[float, float]:
+        band = mannequin_vertices[
+            (np.abs(mannequin_vertices[:, 1] - y_value) <= 0.035)
+            & (np.abs(mannequin_vertices[:, 2]) <= 0.16)
+        ]
+        if len(band) < 6:
+            band = mannequin_vertices[
+                (np.abs(mannequin_vertices[:, 1] - y_value) <= 0.065)
+                & (np.abs(mannequin_vertices[:, 2]) <= 0.20)
+            ]
+        if len(band) < 4:
+            raise ValueError(f"Mannequin has insufficient torso surface around Y={y_value:.3f}m.")
+        return float(np.quantile(band[:, 0], 0.05)), float(np.quantile(band[:, 0], 0.95))
+
+    def source_landmark(name: str) -> np.ndarray | None:
+        front_point = front.get(name)
+        back_point = back.get(back_name(name))
+        points = []
+        if front_point is not None:
+            points.append(np.asarray(front_point, dtype=np.float64))
+        if back_point is not None:
+            point = np.asarray(back_point, dtype=np.float64).copy()
+            point[0] = image_width - 1 - point[0]
+            points.append(point)
+        if not points:
+            return None
+        pixel = np.mean(np.asarray(points), axis=0)
+        xy = np.asarray([pixel[0], -pixel[1]]) * unit_factor
+        return (xy - source_mid) @ rotation.T + target_mid
+
+    # Control landmarks cover neckline, shoulders, armholes, torso sides and
+    # hem. Side targets follow the mannequin's local torso envelope at their
+    # anatomical height, so a vertex cannot remain at an unrelated image-space
+    # Y position merely because its Z depth was sampled nearby.
+    control_source, control_target, control_names = [], [], []
+    def add_control(name: str, target: np.ndarray) -> None:
+        source = source_landmark(name)
+        if source is not None and np.isfinite(source).all() and np.isfinite(target).all():
+            control_source.append(source)
+            control_target.append(np.asarray(target, dtype=np.float64))
+            control_names.append(name)
+
+    add_control("shoulder_l", target_right[:2])
+    add_control("shoulder_r", target_left[:2])
+    add_control("collar_center_outer", neck[:2])
+    add_control("collar_center_inner", neck[:2] + np.asarray([0.0, -0.012]))
+    left_edge_arm, right_edge_arm = torso_edges_at(armpit_target_y)
+    add_control("armpit_l", np.asarray([left_edge_arm, armpit_target_y]))
+    add_control("armpit_r", np.asarray([right_edge_arm, armpit_target_y]))
+
+    # Side-seam controls are placed at their proportional height between
+    # underarm and hem, then snapped to the corresponding mannequin torso edge.
+    front_hem_y = float(front.get("hem_center", [0.0, 0.0])[1])
+    front_armpit_y = float(np.mean([front.get("armpit_l", [0, 0])[1], front.get("armpit_r", [0, 0])[1]]))
+    def side_target(name: str, source_y: float) -> None:
+        denominator = max(front_hem_y - front_armpit_y, 1.0)
+        fraction = float(np.clip((source_y - front_armpit_y) / denominator, 0.0, 1.0))
+        y_value = armpit_target_y + fraction * (hem_target_y - armpit_target_y)
+        x_left, x_right = torso_edges_at(y_value)
+        target_x = x_left if name.endswith("_l") else x_right
+        add_control(name, np.asarray([target_x, y_value]))
+
+    for name in ("side_seam_l_upper", "side_seam_l_mid", "side_seam_r_upper", "side_seam_r_mid"):
+        point = front.get(name)
+        if point is not None:
+            side_target(name, float(point[1]))
+    hem_left_x, hem_right_x = torso_edges_at(hem_target_y)
+    add_control("hem_l_corner", np.asarray([hem_left_x, hem_target_y]))
+    add_control("hem_r_corner", np.asarray([hem_right_x, hem_target_y]))
+    add_control("hem_center", np.asarray([(hem_left_x + hem_right_x) * 0.5, hem_target_y]))
+
+    if len(control_source) < 6:
+        raise ValueError(
+            "Full-panel landmark placement requires at least six valid anatomical controls; "
+            f"received {len(control_source)} ({control_names})."
+        )
+    source_controls = np.asarray(control_source, dtype=np.float64)
+    target_controls = np.asarray(control_target, dtype=np.float64)
+    # Remove duplicate source controls while retaining the mean target. This
+    # can occur when a synthetic back repeats a neckline/shoulder landmark.
+    unique_source, inverse = np.unique(np.round(source_controls, 8), axis=0, return_inverse=True)
+    if len(unique_source) != len(source_controls):
+        averaged_targets = np.zeros((len(unique_source), 2), dtype=np.float64)
+        counts = np.zeros(len(unique_source), dtype=np.float64)
+        for idx, group in enumerate(inverse):
+            averaged_targets[group] += target_controls[idx]
+            counts[group] += 1.0
+        target_controls = averaged_targets / counts[:, None]
+        source_controls = unique_source
+    if len(source_controls) < 6:
+        raise ValueError("Anatomical landmark controls collapsed to fewer than six unique points.")
+    # Thin-plate spline supplies a smooth, shared 2D position warp. Depth is
+    # deliberately untouched here; regional mannequin depth is Stage B.
+    displacement = target_controls - source_controls
+    landmark_warp = RBFInterpolator(
+        source_controls, displacement, kernel="thin_plate_spline", smoothing=1e-7
+    )
+    registered[:, :2] += landmark_warp(registered[:, :2])
+    landmark_mapping_report = {
+        "method": "shared_thin_plate_spline_from_front_back_anatomical_landmarks",
+        "control_landmarks": control_names,
+        "unique_control_count": int(len(source_controls)),
+        "front_back_share_same_warp": True,
+        "targets": {name: target.tolist() for name, target in zip(control_names, control_target)},
+        "hem_target_y_m": hem_target_y,
+        "mannequin_fitted": False,
+    }
+
+    # Stage B — after positional placement, construct six smooth anatomical
+    # depth regions. Seven ordered anchors are required for six intervals.
     preview_clearance_m = 0.005
     registered[:, 2] = converted[:, 2]
     garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
@@ -135,8 +281,6 @@ def register_garment_obj(
         divisor = {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(flat_item.get("unit"), 1.0)
         garment_chest_m = 2.0 * float(flat_item["value"]) / divisor
 
-    shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
-    pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
     source_armpits = np.asarray([front.get("armpit_l"), front.get("armpit_r")], dtype=np.float64)
     if source_armpits.shape != (2, 2) or not np.isfinite(source_armpits).all():
         raise ValueError("Garment landmarks must include finite armpit_l and armpit_r.")
@@ -163,6 +307,7 @@ def register_garment_obj(
         armpit_y,
         armpit_y + 0.34 * (hem_y - armpit_y),
         armpit_y + 0.68 * (hem_y - armpit_y),
+        armpit_y + 0.85 * (hem_y - armpit_y),
         hem_y,
     ], dtype=np.float64)
     anchors = np.sort(anchors)[::-1]
@@ -292,7 +437,7 @@ def register_garment_obj(
             "unit": "metre",
         },
         "alignment": {
-            "method": "rigid_2d_alignment_using_front_shoulder_midpoint_and_axis",
+            "method": "rigid_initial_alignment_then_shared_anatomical_landmark_tps",
             "garment_left_image_landmark_maps_to": "mannequin_right_shoulder",
             "garment_right_image_landmark_maps_to": "mannequin_left_shoulder",
             "garment_shoulder_width_m": garment_width,
@@ -302,6 +447,7 @@ def register_garment_obj(
             "rotation_matrix_2d": rotation.tolist(),
             "shoulder_width_scaled_or_deformed": False,
         },
+        "landmark_mapping": landmark_mapping_report,
         "scale": {
             "method": "existing_uniform_height_ratio_plus_mm_to_m",
             "human_reference_height_cm": scale.human_reference_height_cm,
@@ -325,7 +471,7 @@ def register_garment_obj(
         "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
         "depth_reference": {
-            "method": "six_garment_anchored_torso_bands_and_independent_arm_surface_sampling",
+            "method": "six_post-placement_anatomical_regions_with_independent_arm_surface_sampling",
             "circumference_estimate_method": "diagnostic_torso_width_restricted_mesh_band",
             "mannequin_chest_depth_m": body_chest_depth,
             "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
@@ -341,7 +487,8 @@ def register_garment_obj(
         "warnings": [
             "This is rigid landmark-based coordinate placement, not draping or fitting.",
             "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
-            "Torso is mapped through six anatomical bands; sleeves are sampled independently against the corresponding arm-side surface.",
+            "Front and back panels share one anatomical landmark position warp to preserve paired sewing boundaries.",
+            "Six regional depth intervals are applied only after landmark-based positional placement; sleeves use separate arm-side surface samples.",
         ],
     }
     return report
