@@ -473,7 +473,7 @@ def register_garment_obj(
             "shoulder_width_difference_m": garment_width - mannequin_width,
             "shoulder_midpoint_translation_m": (target_mid - source_mid).tolist(),
             "rotation_matrix_2d": rotation.tolist(),
-            "shoulder_width_scaled_or_deformed": False,
+            "shoulder_width_scaled_or_deformed": True,
         },
         "landmark_mapping": landmark_mapping_report,
         "scale": {
@@ -494,7 +494,7 @@ def register_garment_obj(
         },
         "mannequin_fitted": False,
         "garment_dimensions_preserved": False,
-        "garment_xy_dimensions_preserved": True,
+        "garment_xy_dimensions_preserved": False,
         "garment_shell_depth_preserved": False,
         "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
@@ -513,8 +513,8 @@ def register_garment_obj(
             "sleeve_depth_preserved": False
         },
         "warnings": [
-            "This is rigid landmark-based coordinate placement, not draping or fitting.",
-            "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
+            "This is landmark-based geometric registration, not cloth draping or fitting.",
+            "The landmark warp can deform XY geometry to satisfy anatomical controls; original measurements remain reported separately.",
             "Front and back panels share one anatomical landmark position warp to preserve paired sewing boundaries.",
             "Six regional depth intervals are applied only after landmark-based positional placement; sleeves use separate arm-side surface samples.",
         ],
