@@ -10,6 +10,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+import shutil
 
 import cv2
 import numpy as np
@@ -17,9 +19,6 @@ import numpy as np
 BACKEND = Path(__file__).resolve().parents[1]
 if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
-
-from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
-from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
 
 
 def _measurement(items, name, default=None):
@@ -245,24 +244,60 @@ def _resample_indices(indices, count, vertices):
     return chosen
 
 
-def _build_pattern(input_path, output_dir, checkpoint):
+def _load_normalized_views(output_dir, checkpoint, normalized_cache_dir, input_path):
+    cache = Path(normalized_cache_dir) if normalized_cache_dir else None
+    if cache is not None:
+        front_path = cache / "front-normalized.png"
+        back_path = cache / "back-normalized.png"
+        landmarks_path = cache / "normalized-landmarks.json"
+        if front_path.is_file() and back_path.is_file() and landmarks_path.is_file():
+            front_rgba = cv2.imread(str(front_path), cv2.IMREAD_UNCHANGED)
+            back_rgba = cv2.imread(str(back_path), cv2.IMREAD_UNCHANGED)
+            if (front_rgba is not None and back_rgba is not None
+                    and front_rgba.ndim == 3 and back_rgba.ndim == 3
+                    and front_rgba.shape[2] == 4 and back_rgba.shape[2] == 4):
+                landmarks = json.loads(landmarks_path.read_text(encoding="utf-8"))
+                front = SimpleNamespace(view="front", image_rgba=front_rgba,
+                                        landmarks=landmarks["front"])
+                back = SimpleNamespace(view="back", image_rgba=back_rgba,
+                                       landmarks=landmarks["back"])
+                shutil.copy2(front_path, output_dir / "front-normalized.png")
+                shutil.copy2(back_path, output_dir / "back-normalized.png")
+                (output_dir / "normalized-landmarks.json").write_text(
+                    json.dumps(landmarks, indent=2) + "\\n", encoding="utf-8"
+                )
+                return front, back, "reused_committed_normalization"
+    # Fallback: regenerate normalization when no committed cache is available.
+    from app.garment.utils.garmentiq_landmark_detector import GarmentIQLandmarkDetector
+    from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
     detector = GarmentIQLandmarkDetector(model_path=checkpoint, device="cpu")
     preprocessor = PreprocessGarmentImage(
         detector, target_pixels_per_mm=1.0, cloth_category="upper"
     )
     garment = preprocessor.process(input_path)
-    output_dir.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(output_dir / "front-normalized.png"),
                 cv2.cvtColor(garment.front.image_rgba, cv2.COLOR_RGBA2BGRA))
     cv2.imwrite(str(output_dir / "back-normalized.png"),
                 cv2.cvtColor(garment.back.image_rgba, cv2.COLOR_RGBA2BGRA))
-    landmark_report = {
+    landmarks = {
         name: {key: [float(p[0]), float(p[1])] for key, p in view.landmarks.items()}
         for name, view in (("front", garment.front), ("back", garment.back))
     }
     (output_dir / "normalized-landmarks.json").write_text(
-        json.dumps(landmark_report, indent=2) + "\n", encoding="utf-8"
+        json.dumps(landmarks, indent=2) + "\\n", encoding="utf-8"
     )
+    return garment.front, garment.back, "fresh_hrnet_preprocessing"
+
+
+def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    front, back, normalization_source = _load_normalized_views(
+        output_dir, checkpoint, normalized_cache_dir, input_path
+    )
+    landmark_report = {
+        "front": {key: [float(p[0]), float(p[1])] for key, p in front.landmarks.items()},
+        "back": {key: [float(p[0]), float(p[1])] for key, p in back.landmarks.items()},
+    }
 
     data = json.loads(Path(input_path).read_text(encoding="utf-8"))
     finished = data.get("measurements", {}).get("finished_garment", [])
@@ -279,8 +314,6 @@ def _build_pattern(input_path, output_dir, checkpoint):
     if None in (shoulder_width, body_length, sleeve_length):
         raise ValueError("Shoulder width, body length and sleeve length are required.")
 
-    front = garment.front
-    back = garment.back
     shoulder_l = _point(front, "shoulder_l")
     shoulder_r = _point(front, "shoulder_r")
     shoulder_px = float(np.linalg.norm(shoulder_r - shoulder_l))
@@ -426,6 +459,7 @@ def _build_pattern(input_path, output_dir, checkpoint):
         "units": "mm",
         "garment_id": data.get("garment_id"),
         "profile_name": data.get("profile_name"),
+        "normalization_source": normalization_source,
         "panel_count": 4,
         "panels": panels,
         "vertices_mm": flat_vertices,
@@ -492,12 +526,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, default=BACKEND / "app/models/garmentiq/hrnet.pth")
+    parser.add_argument("--normalized-cache-dir", type=Path, default=BACKEND / "image/test/two-panel-sewing")
     parser.add_argument("--mannequin-obj", type=Path, required=True)
     parser.add_argument("--mannequin-metadata", type=Path, required=True)
     parser.add_argument("--blender-script", type=Path, required=True)
     args = parser.parse_args()
-    report = _build_pattern(args.input, args.output_dir, args.checkpoint)
+    report = _build_pattern(args.input, args.output_dir, args.checkpoint, args.normalized_cache_dir)
     command = [
         "blender", "--background", "--python", str(args.blender_script), "--",
         str(args.output_dir / "four-panel-pattern.json"),
