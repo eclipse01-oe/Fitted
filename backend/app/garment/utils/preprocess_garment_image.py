@@ -358,6 +358,9 @@ class PreprocessGarmentImage:
                 constraints=constraints,
                 target_pixels_per_mm=self.target_pixels_per_mm,
                 region_labels=region_labels,
+                # The full garment mesh has many coupled vertices; allow the
+                # optimizer enough evaluations to converge all dimensions.
+                max_nfev=360,
             )
         except MeshNormalizationError as exc:
             raise GarmentInputError(f"Mesh normalization failed: {exc}") from exc
