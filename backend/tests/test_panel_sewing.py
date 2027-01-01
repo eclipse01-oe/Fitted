@@ -12,12 +12,11 @@ from test_panel_sewing_boundaries import _garment
 def _garment_with_synthetic_back():
     garment = _garment()
     back = garment.back
-    width = back.image_rgba.shape[1]
     back.image_rgba = cv2.flip(back.image_rgba, 1)
-    back.landmarks = {
-        name: (float(width - 1 - point[0]), float(point[1]))
-        for name, point in back.landmarks.items()
-    }
+    from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
+    back.landmarks = PreprocessGarmentImage._mirror_landmarks_to_back_view(
+        back.landmarks, image_width=back.image_rgba.shape[1]
+    )
     return garment
 
 
