@@ -78,10 +78,10 @@ def test_traces_profile_defined_sewing_boundaries_for_two_panels():
     }
     assert all(pair.status == "pass" for pair in result.sewing_pairs)
     pairs = {pair.name: pair for pair in result.sewing_pairs}
-    assert pairs["left_upper_panel_join"].back.name == "back_right_upper_join"
-    assert pairs["right_upper_panel_join"].back.name == "back_left_upper_join"
-    assert pairs["left_lower_panel_join"].back.name == "back_right_lower_join"
-    assert pairs["right_lower_panel_join"].back.name == "back_left_lower_join"
+    assert pairs["left_upper_panel_join"].back.name == "back_left_upper_join"
+    assert pairs["right_upper_panel_join"].back.name == "back_right_upper_join"
+    assert pairs["left_lower_panel_join"].back.name == "back_left_lower_join"
+    assert pairs["right_lower_panel_join"].back.name == "back_right_lower_join"
     assert result.front.open_edges == ("neckline", "left_cuff", "right_cuff", "hem")
     assert result.back.open_edges == ("neckline", "left_cuff", "right_cuff", "hem")
 
