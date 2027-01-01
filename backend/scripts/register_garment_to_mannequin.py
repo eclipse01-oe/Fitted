@@ -209,13 +209,13 @@ def register_garment_obj(
 
     # Map sleeve extensions separately to the corresponding mannequin arm side.
     sleeve_reports = []
+    elbow_right = get_joint(physical_joints, "right_elbow")
+    elbow_left = get_joint(physical_joints, "left_elbow")
     sleeve_mask = (
         ((registered[:, 0] < torso_min_x) | (registered[:, 0] > torso_max_x))
         & (registered[:, 1] <= max(shoulder_y, armpit_y) + 0.025)
         & (registered[:, 1] >= min(shoulder_y, float(elbow_right[1]), float(elbow_left[1])) - 0.025)
     )
-    elbow_right = get_joint(physical_joints, "right_elbow")
-    elbow_left = get_joint(physical_joints, "left_elbow")
     sleeve_indices = np.flatnonzero(sleeve_mask)
     for name, shoulder, elbow, sign in (
         ("wearer_right_sleeve", target_right, elbow_right, -1.0),
