@@ -396,11 +396,11 @@ def _build_pattern(input_path, output_dir, checkpoint):
     add_seam("left_armhole_front", "front_bodice", arm_left,
              "left_sleeve", cap_left)
     add_seam("left_armhole_back", "back_bodice", back_arm_left,
-             "left_sleeve", cap_right)
+             "left_sleeve", list(reversed(cap_right)))
     add_seam("right_armhole_front", "front_bodice", arm_right,
              "right_sleeve", cap_right)
     add_seam("right_armhole_back", "back_bodice", back_arm_right,
-             "right_sleeve", cap_left)
+             "right_sleeve", list(reversed(cap_left)))
 
     for sleeve_name, sleeve in (("left_sleeve", sleeve_left), ("right_sleeve", sleeve_right)):
         add_seam(f"{sleeve_name}_underarm", sleeve_name, sleeve["underarm_left"],
