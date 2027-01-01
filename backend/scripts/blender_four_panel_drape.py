@@ -70,7 +70,6 @@ def orient_panels(pattern, mannequin_vertices, joints):
     joint_right = Vector(joints[2])
     joint_left = Vector(joints[5])
     shoulder_axis = joint_left - joint_right
-    shoulder_axis.y = 0.0
     if shoulder_axis.length < 1e-8:
         raise RuntimeError("Mannequin shoulder axis is degenerate.")
     shoulder_axis.normalize()
@@ -142,7 +141,6 @@ def orient_panels(pattern, mannequin_vertices, joints):
         garment_shoulder = centre + shoulder_axis * (shoulder_sign * 0.5 * (
             float(panel_by_name["front_bodice"]["measurements_mm"]["shoulder_width"]) * 0.001
         ))
-        garment_shoulder.y = shoulder_y
         arm_vertices = mannequin_vertices[
             (np.linalg.norm(
                 np.cross(mannequin_vertices - np.asarray(shoulder_joint),
@@ -217,7 +215,8 @@ def add_cloth_simulation(garment):
     settings.shear_stiffness = 8.0
     settings.bending_stiffness = 0.6
     settings.tension_damping = 8.0
-    settings.compression_damping = 8.0
+    if hasattr(settings, "compression_damping"):
+        settings.compression_damping = 8.0
     settings.shear_damping = 6.0
     settings.use_sewing_springs = True
     settings.sewing_force_max = 8.0
@@ -227,7 +226,8 @@ def add_cloth_simulation(garment):
     collision.collision_quality = 4
     collision.use_self_collision = True
     collision.self_distance_min = 0.003
-    collision.self_friction = 5.0
+    if hasattr(collision, "self_friction"):
+        collision.self_friction = 5.0
     return cloth
 
 
@@ -263,6 +263,7 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
         if rest > 1e-7:
             strains.append(current / rest)
     max_strain = max(strains) if strains else 1.0
+    min_strain = min(strains) if strains else 1.0
     p95_strain = float(np.percentile(strains, 95)) if strains else 1.0
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -286,6 +287,7 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
             for name in sorted({name for name, _ in seam_gaps})
         },
         "edge_strain_max": float(max_strain),
+        "edge_strain_min": float(min_strain),
         "edge_strain_p95": p95_strain,
         "penetrating_vertex_count": len(penetrations),
         "max_penetration_m": max((p["depth_m"] for p in penetrations), default=0.0),
@@ -294,11 +296,13 @@ def validate_drape(garment, mannequin, pairs, base_vertices, base_faces):
         "criteria": {
             "seam_gap_max_m": 0.015,
             "edge_strain_max": 1.5,
+            "edge_strain_min": 0.5,
             "penetration_tolerance_m": 0.002,
         },
         "status": "passed" if (
             max((x[1] for x in seam_gaps), default=0.0) <= 0.015
             and max_strain <= 1.5
+            and min_strain >= 0.5
             and not penetrations
         ) else "failed",
     }
