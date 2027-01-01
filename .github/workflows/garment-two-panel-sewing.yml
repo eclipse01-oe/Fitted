@@ -1,6 +1,11 @@
 # Re-render after the image-space camera clipping fix.
 name: Garment Two-Panel Sewing Preview
 
+# Only one reconstruction run may write generated outputs to dev at a time.
+concurrency:
+  group: fitted-garment-two-panel-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [dev]
