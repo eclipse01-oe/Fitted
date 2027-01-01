@@ -88,22 +88,16 @@ def main() -> None:
     def aim(obj, point, up_axis="Y"):
         obj.rotation_euler = (Vector(point) - obj.location).to_track_quat("-Z", up_axis).to_euler()
 
-    # The OBJ is authored in image-space XY (Y is vertical, Z is depth).
-    # Blender's default OBJ importer converts its Y-up coordinates to Blender
-    # Z-up, so the source Z/depth axis becomes Blender's Y axis. Looking along
-    # Blender Z therefore produces a top-down view of the torso cross-section.
-    # View from the converted front side instead, with Blender Z as camera up.
-    bpy.ops.object.camera_add(location=center + Vector((0.0, -extent * 2.5, 0.0)))
-    camera = bpy.context.object
-    camera.name = "FITTED_preview_camera"
-    aim(camera, center, up_axis="Z")
-    camera.data.type = "ORTHO"
-    camera.data.ortho_scale = extent * 1.1
-    # OBJ coordinates are image-space pixels, not metres. Blender's default
-    # camera far clip (1000 units) can exclude the whole garment.
-    camera.data.clip_start = max(extent * 0.001, 0.001)
-    camera.data.clip_end = extent * 10.0
-    scene.camera = camera
+    # OBJ is authored in image-space XY (Y is vertical, Z is depth). Blender's
+    # OBJ importer maps that depth axis to Blender Y, so front/back are +/-Y.
+    # Render orthographic views from both faces, one side, and a three-quarter
+    # angle; a single front render can hide panel overlap and depth errors.
+    view_directions = {
+        "front": Vector((0.0, -1.0, 0.0)),
+        "back": Vector((0.0, 1.0, 0.0)),
+        "side": Vector((1.0, 0.0, 0.0)),
+        "three-quarter": Vector((0.65, -0.76, 0.0)).normalized(),
+    }
 
     for location, energy, size in [
         (center + Vector((extent, -extent, extent)), 4200, extent * 1.2),
@@ -119,7 +113,25 @@ def main() -> None:
 
     scene.render.filepath = str(args.output.resolve())
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.render.render(write_still=True)
+    for view_name, direction in view_directions.items():
+        bpy.ops.object.camera_add(location=center + direction * extent * 2.5)
+        camera = bpy.context.object
+        camera.name = f"FITTED_{view_name.replace('-', '_')}_camera"
+        aim(camera, center, up_axis="Z")
+        camera.data.type = "ORTHO"
+        camera.data.ortho_scale = extent * 1.1
+        camera.data.clip_start = max(extent * 0.001, 0.001)
+        camera.data.clip_end = extent * 10.0
+        scene.camera = camera
+        output_path = args.output if view_name == "front" else args.output.with_name(
+            f"{args.output.stem}-{view_name}{args.output.suffix}"
+        )
+        scene.render.filepath = str(output_path.resolve())
+        bpy.ops.render.render(write_still=True)
+
+    blend_path = args.output.with_suffix(".blend")
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()))
+    print(f"Rendered {len(view_directions)} views for {args.obj}; saved Blender scene -> {blend_path}")
     blend_path = args.output.with_suffix(".blend")
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_path.resolve()))
     print(f"Rendered {args.obj} -> {args.output}; saved Blender scene -> {blend_path}")
