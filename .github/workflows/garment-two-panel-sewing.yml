@@ -146,5 +146,13 @@ jobs:
           print(json.dumps(status, indent=2))
           if status.get("status") != "passed":
               raise SystemExit("Garment reconstruction did not pass validation.")
+          registration_path = Path("image/test/two-panel-sewing/mannequin-registration.json")
+          registered_obj = Path("image/test/two-panel-sewing/two-panel-garment-mannequin-world.obj")
+          if not registration_path.is_file() or not registered_obj.is_file():
+              raise SystemExit("Mannequin world-coordinate registration did not produce its outputs.")
+          registration = json.loads(registration_path.read_text())
+          print(json.dumps(registration, indent=2))
+          if registration.get("status") != "registered" or registration.get("mannequin_fitted") is not False:
+              raise SystemExit("Mannequin registration report is invalid or claims fitting.")
           PY
 # Re-run reconstruction against the 30 cm sleeve measurement in my-shirt-input.json.
