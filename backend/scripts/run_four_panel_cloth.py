@@ -55,6 +55,22 @@ def _image_span_mm(view, x0, x1, pixels_per_mm, multiplier=1.0, fallback=280.0):
     return float(np.clip(span, 180.0, 420.0)), "normalized_image_silhouette"
 
 
+
+
+def _mask_row_span_mm(view, y_px, pixels_per_mm):
+    """Measure the garment silhouette width at one common horizontal row."""
+    mask = view.image_rgba[:, :, 3] > 0
+    target = int(np.clip(round(float(y_px)), 0, mask.shape[0] - 1))
+    candidates = [target]
+    for offset in range(1, 8):
+        candidates.extend((target - offset, target + offset))
+    for row in candidates:
+        if 0 <= row < mask.shape[0]:
+            xs = np.flatnonzero(mask[row])
+            if len(xs) >= 2:
+                return float(xs[-1] - xs[0] + 1) / max(pixels_per_mm, 1e-8)
+    return None
+
 def _polyline_length(points):
     p = np.asarray(points, dtype=np.float64)
     return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
@@ -64,9 +80,13 @@ def _make_bodice(name, *, width_mm, length_mm, shoulder_width_mm,
                   neck_width_mm, neck_depth_mm, armhole_drop_mm,
                   waist_width_mm, hem_width_mm, front):
     nu = 33
+    armhole_t = float(np.clip(armhole_drop_mm / length_mm, 0.12, 0.45))
+    # Give each armhole seam 33 ordered boundary vertices so every sleeve-cap
+    # seam vertex has a corresponding bodice vertex before cloth simulation.
     row_t = sorted(set(
-        [float(x) for x in np.linspace(0.0, 1.0, 33)]
-        + [float(np.clip(armhole_drop_mm / length_mm, 0.12, 0.45)), 0.68]
+        [float(x) for x in np.linspace(0.0, armhole_t, 33)]
+        + [float(x) for x in np.linspace(armhole_t, 1.0, 33)]
+        + [0.68]
     ))
     shoulder_half = shoulder_width_mm * 0.5
     chest_half = width_mm * 0.5
@@ -340,9 +360,18 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
 
     waist_points = [_point(front, n, required=False) for n in ("side_seam_l_mid", "side_seam_r_mid")]
     if all(p is not None for p in waist_points):
-        waist_flat = float(abs(waist_points[1][0] - waist_points[0][0])) / px_per_mm
-        waist_flat = float(np.clip(waist_flat, chest_flat * 0.72, chest_flat * 1.08))
-        waist_source = "normalized_image_landmarks"
+        # The two detected side-seam landmarks can sit at different heights.
+        # Measure both silhouette edges at their shared mean Y instead of
+        # subtracting their X coordinates as if they were horizontally aligned.
+        waist_y = float(np.mean([p[1] for p in waist_points]))
+        waist_span = _mask_row_span_mm(front, waist_y, px_per_mm)
+        if waist_span is not None:
+            waist_flat = waist_span
+            waist_source = "normalized_silhouette_common_waist_row"
+        else:
+            waist_flat = float(abs(waist_points[1][0] - waist_points[0][0])) / px_per_mm
+            waist_source = "normalized_landmark_x_fallback"
+        waist_flat = float(np.clip(waist_flat, chest_flat * 0.78, chest_flat * 1.08))
     else:
         body_waist, _ = _measurement(body, "waist_circumference", 840.0)
         waist_flat = float(np.clip((body_waist + 100.0) * 0.5, chest_flat * 0.72, chest_flat * 1.08))
@@ -358,15 +387,15 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
 
     sleeve_bicep, bicep_source = _image_span_mm(
         front, float(shoulder_l[0]), float(_point(front, "cuff_l_center")[0]),
-        px_per_mm, multiplier=2.0, fallback=300.0
+        px_per_mm, multiplier=1.0, fallback=230.0
     )
     cuff_point = _point(front, "cuff_l_center")
     sleeve_cuff, cuff_source = _image_span_mm(
         front, float(cuff_point[0]) - 3, float(cuff_point[0]) + 3,
-        px_per_mm, multiplier=2.0, fallback=250.0
+        px_per_mm, multiplier=1.0, fallback=190.0
     )
-    sleeve_bicep = float(np.clip(sleeve_bicep, 240.0, 380.0))
-    sleeve_cuff = float(np.clip(sleeve_cuff, 180.0, 340.0))
+    sleeve_bicep = float(np.clip(sleeve_bicep, 200.0, 320.0))
+    sleeve_cuff = float(np.clip(sleeve_cuff, 190.0, 280.0))
 
     front_pattern = _make_bodice(
         "front_bodice", width_mm=chest_flat, length_mm=body_length,
@@ -457,8 +486,12 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
         flat_vertices.extend(panel["vertices_mm"])
         flat_faces.extend([[offset + int(i) for i in face] for face in panel["faces"]])
 
+    body_chest, body_chest_source = _measurement(body, "chest_circumference", None)
+    finished_chest = chest_flat * 2.0
+    chest_ease = (finished_chest - body_chest) if body_chest is not None else None
+
     pattern_report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "units": "mm",
         "garment_id": data.get("garment_id"),
         "profile_name": data.get("profile_name"),
@@ -477,10 +510,14 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "hem_width": hem_source,
             "bicep_width": bicep_source,
             "cuff_width": cuff_source,
+            "body_chest_circumference": body_chest_source,
             "image_scale": "front_armpit_span_to_finished_flat_chest_width",
         },
         "derived_measurements_mm": {
             "flat_chest_width": chest_flat,
+            "body_chest_circumference": body_chest,
+            "finished_chest_circumference": finished_chest,
+            "chest_ease": chest_ease,
             "image_pixels_per_mm": px_per_mm,
             "shoulder_width": shoulder_width,
             "body_length": body_length,
@@ -497,8 +534,10 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "back_armhole_seam_length": back_arm_len,
         },
         "warnings": [
-            "Sleeve bicep and cuff widths are inferred from the normalized front silhouette.",
-            "Waist and hem widths are image-derived or estimated; verify against the physical garment.",
+            "Sleeve bicep and cuff widths are inferred from the normalized front silhouette; compare with the profile baseline.",
+            "Waist width is measured from both silhouette edges at a shared horizontal row, avoiding vertically mismatched landmark subtraction.",
+            "Hem width is image-derived or estimated; verify against the physical garment.",
+            "Body chest circumference may be an assumed sample value; finished chest ease is reported rather than silently applied.",
             "The back image is synthetic in the current input, so back-specific shaping is provisional.",
             "Neckband, hem turn-up, cuff turn-up and seam allowances are not yet included.",
         ],
