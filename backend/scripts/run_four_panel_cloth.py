@@ -264,7 +264,7 @@ def _load_normalized_views(output_dir, checkpoint, normalized_cache_dir, input_p
                 shutil.copy2(front_path, output_dir / "front-normalized.png")
                 shutil.copy2(back_path, output_dir / "back-normalized.png")
                 (output_dir / "normalized-landmarks.json").write_text(
-                    json.dumps(landmarks, indent=2) + "\\n", encoding="utf-8"
+                    json.dumps(landmarks, indent=2) + "\n", encoding="utf-8"
                 )
                 return front, back, "reused_committed_normalization"
     # Fallback: regenerate normalization when no committed cache is available.
@@ -284,7 +284,7 @@ def _load_normalized_views(output_dir, checkpoint, normalized_cache_dir, input_p
         for name, view in (("front", garment.front), ("back", garment.back))
     }
     (output_dir / "normalized-landmarks.json").write_text(
-        json.dumps(landmarks, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(landmarks, indent=2) + "\n", encoding="utf-8"
     )
     return garment.front, garment.back, "fresh_hrnet_preprocessing"
 
