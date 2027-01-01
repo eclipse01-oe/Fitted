@@ -272,21 +272,23 @@ class PreprocessGarmentImage:
     def _mirror_landmarks_to_back_view(landmarks: Mapping[str, Point], *, image_width: int) -> dict[str, Point]:
         """Mirror front landmarks into back-view image coordinates.
 
-        Left/right suffixes are view-relative: after turning the garment over,
+        Left/right markers are view-relative: after turning the garment over,
         a point on the front image's left edge appears on the back image's
-        right edge. Reflect coordinates and exchange the side-qualified names
-        together so every back landmark describes the side where it is drawn.
+        right edge. Reflect coordinates and exchange every standalone l/r
+        token, including tokens embedded in compound landmark names.
         """
         if image_width < 1:
             raise ValueError("image_width must be positive.")
         mirrored: dict[str, Point] = {}
         for name, (x, y) in landmarks.items():
-            if name.endswith("_l"):
-                target_name = name[:-2] + "_r"
-            elif name.endswith("_r"):
-                target_name = name[:-2] + "_l"
-            else:
-                target_name = name
+            # Side markers are standalone underscore-delimited tokens, not
+            # necessarily terminal suffixes. Handle compound names such as
+            # sleeve_l_outer_edge_mid, side_seam_l_upper and cuff_l_inner.
+            parts = name.split("_")
+            target_name = "_".join(
+                "r" if part == "l" else "l" if part == "r" else part
+                for part in parts
+            )
             if target_name in mirrored:
                 raise GarmentInputError(
                     f"Mirroring landmarks produced a duplicate key: {target_name!r}."
