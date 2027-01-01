@@ -80,42 +80,54 @@ def add_mesh_object(name, vertices, faces, edges=()):
 
 
 def orient_panels(pattern, mannequin_vertices, joints):
-    # The exported physical mannequin uses X-right, Y-up, Z-depth.
+    # Build an anatomical torso frame. The mannequin can be bent or rotated;
+    # world-Y alignment would place a vertical shirt on a tilted torso.
     joint_right = Vector(joints[2])
     joint_left = Vector(joints[5])
-    shoulder_axis = joint_left - joint_right
-    if shoulder_axis.length < 1e-8:
-        raise RuntimeError("Mannequin shoulder axis is degenerate.")
-    shoulder_axis.normalize()
-    up = Vector((0.0, 1.0, 0.0))
     centre = (joint_right + joint_left) * 0.5
-    shoulder_y = centre.y
+    pelvis_centre = Vector(joints[39])
+    torso_axis = centre - pelvis_centre
+    if torso_axis.length < 1e-8:
+        raise RuntimeError("Mannequin shoulder-to-pelvis torso axis is degenerate.")
+    torso_axis.normalize()
 
-    torso = [
-        point for point in mannequin_vertices
-        if point.y < shoulder_y + 0.015
-        and point.y > shoulder_y - 0.48
-        and abs(point.x - centre.x) < 0.25
-    ]
-    front_surface = [point for point in torso if point.z > 0.0]
-    back_surface = [point for point in torso if point.z < 0.0]
+    shoulder_axis = joint_left - joint_right
+    shoulder_axis -= torso_axis * shoulder_axis.dot(torso_axis)
+    if shoulder_axis.length < 1e-8:
+        raise RuntimeError("Mannequin shoulder axis is degenerate after torso-frame projection.")
+    shoulder_axis.normalize()
+    depth_axis = shoulder_axis.cross(torso_axis)
+    if depth_axis.length < 1e-8:
+        raise RuntimeError("Mannequin torso depth axis is degenerate.")
+    depth_axis.normalize()
+    if depth_axis.dot(Vector((0.0, 0.0, 1.0))) < 0.0:
+        depth_axis.negate()
+
+    torso_depths = []
+    for point in mannequin_vertices:
+        relative = point - centre
+        down_distance = -relative.dot(torso_axis)
+        lateral_distance = abs(relative.dot(shoulder_axis))
+        if -0.02 <= down_distance <= 0.48 and lateral_distance < 0.25:
+            torso_depths.append(relative.dot(depth_axis))
+    front_surface = [value for value in torso_depths if value > 0.0]
+    back_surface = [value for value in torso_depths if value < 0.0]
     if len(front_surface) < 10 or len(back_surface) < 10:
-        raise RuntimeError("Mannequin torso does not provide front/back collision surfaces.")
-    front_z = _quantile([point.z for point in front_surface], 0.95) + 0.025
-    back_z = _quantile([point.z for point in back_surface], 0.05) - 0.025
-
-    # Align the panels to the shoulder axis using rotation + translation only.
-    rotation = math.atan2(shoulder_axis.y, shoulder_axis.x)
-    cosine, sine = math.cos(rotation), math.sin(rotation)
+        raise RuntimeError("Mannequin torso does not provide front/back surfaces in its anatomical frame.")
+    front_depth = _quantile(front_surface, 0.95) + 0.025
+    back_depth = _quantile(back_surface, 0.05) - 0.025
 
     def body_point(x_mm, y_mm, side):
         x = float(x_mm) * 0.001
-        y = -float(y_mm) * 0.001
         if side == "back":
             x = -x
-        rx = cosine * x - sine * y
-        ry = sine * x + cosine * y
-        return Vector((centre.x + rx, shoulder_y + ry, front_z if side == "front" else back_z))
+        depth = front_depth if side == "front" else back_depth
+        return (
+            centre
+            + shoulder_axis * x
+            - torso_axis * (float(y_mm) * 0.001)
+            + depth_axis * depth
+        )
 
     panel_by_name = {p["name"]: p for p in pattern["panels"]}
     all_vertices = []
@@ -146,29 +158,40 @@ def orient_panels(pattern, mannequin_vertices, joints):
         if arm_axis.length < 1e-8:
             raise RuntimeError(f"{name} mannequin arm axis is degenerate.")
         arm_axis.normalize()
-        across = arm_axis.cross(Vector((0.0, 0.0, 1.0)))
+        across = arm_axis.cross(depth_axis)
         if across.length < 1e-8:
-            across = Vector((1.0, 0.0, 0.0))
+            across = shoulder_axis.copy()
         across.normalize()
-        # Keep the measured garment shoulder span; joints define orientation,
-        # not a scale target. The sleeve origin follows the garment shoulder.
+        # Keep the measured garment shoulder span; the mannequin arm defines
+        # sleeve orientation, while the pattern retains its measured length.
         shoulder_sign = -1.0 if image_side == "left" else 1.0
-        garment_shoulder = centre + shoulder_axis * (shoulder_sign * 0.5 * (
-            float(panel_by_name["front_bodice"]["measurements_mm"]["shoulder_width"]) * 0.001
-        ))
+        garment_shoulder = (
+            centre
+            + shoulder_axis * (shoulder_sign * 0.5 * (
+                float(panel_by_name["front_bodice"]["measurements_mm"]["shoulder_width"]) * 0.001
+            ))
+            + depth_axis * front_depth
+        )
         arm_vertices = [
             point for point in mannequin_vertices
             if (point - shoulder_joint).cross(arm_axis).length < 0.11
             and (point - shoulder_joint).length < 0.42
         ]
-        arm_front = [point for point in arm_vertices if point.z > 0.0]
-        sleeve_z = (_quantile([point.z for point in arm_front], 0.9) + 0.02) if arm_front else front_z
+        arm_front_depths = [
+            (point - shoulder_joint).dot(depth_axis)
+            for point in arm_vertices
+            if (point - shoulder_joint).dot(depth_axis) > 0.0
+        ]
+        sleeve_depth = (_quantile(arm_front_depths, 0.9) + 0.02) if arm_front_depths else front_depth
+        base_depth = (garment_shoulder - shoulder_joint).dot(depth_axis)
         world = []
         for x_mm, y_mm in panel["vertices_mm"]:
-            point = garment_shoulder + across * (float(x_mm) * 0.001) + arm_axis * (float(y_mm) * 0.001)
-            # Translate the entire flat panel in depth; preserve the arm bone's
-            # Z component rather than flattening every sleeve vertex to one Z.
-            point.z += sleeve_z - garment_shoulder.z
+            point = (
+                garment_shoulder
+                + across * (float(x_mm) * 0.001)
+                + arm_axis * (float(y_mm) * 0.001)
+                + depth_axis * (sleeve_depth - base_depth)
+            )
             world.append(point)
         panel_world[name] = world
         all_vertices.extend([tuple(p) for p in world])
@@ -226,8 +249,8 @@ def orient_panels(pattern, mannequin_vertices, joints):
         original_b = Vector(all_vertices[b])
         midpoint = (original_a + original_b) * 0.5
         probes = (
-            midpoint + Vector((0.0, 0.025, 0.0)),
-            midpoint + Vector((0.0, 0.045, 0.0)),
+            midpoint + torso_axis * 0.025,
+            midpoint + torso_axis * 0.045,
             midpoint,
         )
         candidates = []
@@ -236,7 +259,7 @@ def orient_panels(pattern, mannequin_vertices, joints):
             if nearest is None:
                 continue
             location, normal, _face_index, distance = nearest
-            score = float(distance) + max(0.0, 0.25 - float(normal.y)) * 0.05
+            score = float(distance) + max(0.0, 0.25 - float(normal.dot(torso_axis))) * 0.05
             candidates.append((score, location, normal))
         if not candidates:
             raise RuntimeError("Could not locate a mannequin shoulder surface anchor.")
@@ -279,7 +302,15 @@ def orient_panels(pattern, mannequin_vertices, joints):
     # face edges and therefore do not add artificial surface slabs.
     garment = add_mesh_object("FITTED_four_panel_garment", all_vertices, all_faces, spring_edges)
     garment.data.materials.append(make_material("FITTED_knit_fabric", (0.34, 0.37, 0.40)))
-    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices)
+    placement_frame = {
+        "shoulder_axis": list(shoulder_axis),
+        "torso_axis": list(torso_axis),
+        "depth_axis": list(depth_axis),
+        "front_depth_m": front_depth,
+        "back_depth_m": back_depth,
+        "torso_axis_source": "shoulder_center_to_pelvis_joint",
+    }
+    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame
 
 
 def add_cloth_simulation(garment, pin_indices):
@@ -600,7 +631,7 @@ def main():
     bpy.ops.object.delete(use_global=False)
     mannequin_vertices = read_obj_vertices(mannequin_path)
     joints = physical_joints(metadata_path, mannequin_vertices)
-    garment, mannequin, pairs, offsets, panel_world, pin_indices = orient_panels(
+    garment, mannequin, pairs, offsets, panel_world, pin_indices, placement_frame = orient_panels(
         pattern, mannequin_vertices, joints
     )
     base_vertices = [tuple(v.co) for v in garment.data.vertices]
@@ -628,7 +659,7 @@ def main():
     report["welded_topology"] = topology
     report["status"] = "passed" if report["status"] == "passed" and topology["status"] == "passed" else "failed"
     report.update({
-        "method": "four_measurement_driven_pattern_panels_with_blender_cloth_sewing_springs",
+        "method": "four_measurement_driven_panels_rigidly_placed_in_mannequin_torso_frame_then_cloth_draped",
         "panels": [p["name"] for p in pattern["panels"]],
         "sewing_springs": len(pairs),
         "cloth_settings": {
@@ -648,6 +679,7 @@ def main():
         "mannequin_fitted": False,
         "draped_on_mannequin": True,
         "shoulder_support_pin_count": len(pin_indices),
+        "anatomical_placement_frame": placement_frame,
         "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment",
     })
     write_obj(output_dir / "four-panel-draped-garment.obj", welded_vertices, welded_faces)
