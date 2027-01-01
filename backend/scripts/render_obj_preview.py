@@ -107,11 +107,11 @@ def main() -> None:
     scene.world.use_nodes = True
     world_background = scene.world.node_tree.nodes.get("Background")
     if world_background:
-        world_background.inputs["Color"].default_value = (0.16, 0.16, 0.16, 1.0)
-        world_background.inputs["Strength"].default_value = 0.8
+        world_background.inputs["Color"].default_value = (0.10, 0.10, 0.10, 1.0)
+        world_background.inputs["Strength"].default_value = 0.35
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "Medium High Contrast"
-    scene.view_settings.exposure = 1.0
+    scene.view_settings.exposure = -1.0
     scene.view_settings.gamma = 1.0
 
     def aim(obj, point, up_axis="Y"):
@@ -127,9 +127,9 @@ def main() -> None:
     }
 
     for location, energy, size in [
-        (center + Vector((extent, -extent, extent)), 900, extent * 1.2),
-        (center + Vector((-extent, -extent, -extent * 0.3)), 650, extent),
-        (center + Vector((0, extent, extent * 0.8)), 750, extent),
+        (center + Vector((extent, -extent, extent)), 350, extent * 1.2),
+        (center + Vector((-extent, -extent, -extent * 0.3)), 250, extent),
+        (center + Vector((0, extent, extent * 0.8)), 300, extent),
     ]:
         bpy.ops.object.light_add(type="AREA", location=location)
         light = bpy.context.object
