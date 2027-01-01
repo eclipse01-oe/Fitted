@@ -1,0 +1,133 @@
+name: FITTED Four-Panel Cloth Drape
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "backend/scripts/run_four_panel_cloth.py"
+      - "backend/scripts/blender_four_panel_drape.py"
+      - "backend/app/garment/utils/preprocess_garment_image.py"
+      - "backend/app/garment/utils/garmentiq_landmark_detector.py"
+      - "backend/app/garment/garment_config/**"
+      - "backend/references/my-shirt-input.json"
+      - "backend/image/shirt.jpeg"
+      - "backend/image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj"
+      - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
+      - ".github/workflows/garment-four-panel-cloth-drape.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: fitted-four-panel-cloth-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  four-panel-drape:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install reconstruction dependencies and Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "numpy==2.4.6" "opencv-python-headless==4.10.0.84" garmentiq==0.0.4.11 "rembg[cpu]" pillow scipy triangle
+          blender --version
+      - name: Cache GarmentIQ HRNet checkpoint
+        id: hrnet-cache
+        uses: actions/cache@v4
+        with:
+          path: backend/app/models/garmentiq/hrnet.pth
+          key: garmentiq-hrnet-v1
+      - name: Download GarmentIQ HRNet checkpoint
+        if: steps.hrnet-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p app/models/garmentiq
+          curl --fail --location --retry 3 \
+            https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth \
+            --output app/models/garmentiq/hrnet.pth
+          test -s app/models/garmentiq/hrnet.pth
+      - name: Remove stale four-panel outputs
+        run: |
+          mkdir -p image/test/four-panel-cloth
+          find image/test/four-panel-cloth -maxdepth 1 -type f -delete
+      - name: Build four patterns and run Blender cloth drape
+        env:
+          PYTHONPATH: .
+          OMP_NUM_THREADS: "1"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          python3 scripts/run_four_panel_cloth.py \
+            --input references/my-shirt-input.json \
+            --output-dir image/test/four-panel-cloth \
+            --checkpoint app/models/garmentiq/hrnet.pth \
+            --mannequin-obj image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
+            --mannequin-metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
+            --blender-script scripts/blender_four_panel_drape.py
+      - name: Commit four-panel patterns, renders and diagnostics
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A image/test/four-panel-cloth/
+          if ! git diff --cached --quiet; then
+            git commit -m "Save four-panel cloth drape results"
+            for ATTEMPT in 1 2 3; do
+              git fetch origin dev
+              git rebase origin/dev
+              if git push origin HEAD:dev; then
+                break
+              fi
+              if [ "$ATTEMPT" -eq 3 ]; then
+                echo "Could not push four-panel outputs after 3 attempts."
+                exit 1
+              fi
+              git rebase --abort || true
+            done
+          else
+            echo "No four-panel outputs were generated."
+          fi
+      - name: Upload four-panel simulation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitted-four-panel-cloth-drape
+          path: |
+            backend/image/test/four-panel-cloth/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce cloth simulation validation
+        if: always()
+        run: |
+          REPORT="image/test/four-panel-cloth/four-panel-drape-report.json"
+          if [ ! -s "$REPORT" ]; then
+            echo "Missing four-panel-drape-report.json; cloth simulation did not produce a report."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("image/test/four-panel-cloth/four-panel-drape-report.json").read_text())
+          print(json.dumps(report, indent=2))
+          if report.get("status") != "passed":
+              raise SystemExit("Four-panel cloth validation failed: open seams, penetration, or excessive edge strain.")
+          required = [
+              "four-panel-drape-front.png",
+              "four-panel-drape-back.png",
+              "four-panel-drape-side.png",
+              "four-panel-drape-three-quarter.png",
+              "four-panel-draped-garment.obj",
+              "four-panel-drape.blend",
+          ]
+          missing = [name for name in required if not Path("image/test/four-panel-cloth", name).is_file()]
+          if missing:
+              raise SystemExit(f"Missing required drape outputs: {missing}")
+          print("Four-panel cloth simulation and visual outputs passed validation.")
+          PY
