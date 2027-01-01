@@ -210,6 +210,27 @@ def register_garment_obj(
     add_control("armpit_l", np.asarray([left_edge_arm, armpit_target_y]))
     add_control("armpit_r", np.asarray([right_edge_arm, armpit_target_y]))
 
+    # Sleeve landmarks are mapped independently along each mannequin upper
+    # arm. The finished shoulder-to-cuff measurement determines the target
+    # point; this prevents the sleeve extensions from inheriting a torso-only
+    # warp and hanging away from the arms.
+    elbow_right = get_joint(physical_joints, "right_elbow")
+    elbow_left = get_joint(physical_joints, "left_elbow")
+    sleeve_item = next((x for x in finished_measurements if x.get("name") == "sleeve_length"), None)
+    sleeve_length_m = (
+        float(sleeve_item["value"]) / {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(sleeve_item.get("unit"), 1.0) * scale.factor
+        if sleeve_item else None
+    )
+    def cuff_target(shoulder: np.ndarray, elbow: np.ndarray) -> np.ndarray:
+        arm_axis = elbow[:2] - shoulder[:2]
+        arm_span = float(np.linalg.norm(arm_axis))
+        if arm_span <= 1e-8:
+            raise ValueError("Mannequin shoulder-to-elbow axis is degenerate.")
+        distance = sleeve_length_m if sleeve_length_m is not None else arm_span * 0.55
+        return shoulder[:2] + arm_axis / arm_span * distance
+    add_control("cuff_l_center", cuff_target(target_right, elbow_right))
+    add_control("cuff_r_center", cuff_target(target_left, elbow_left))
+
     # Side-seam controls are placed at their proportional height between
     # underarm and hem, then snapped to the corresponding mannequin torso edge.
     front_hem_y = float(front.get("hem_center", [0.0, 0.0])[1])
@@ -269,6 +290,7 @@ def register_garment_obj(
         "front_back_share_same_warp": True,
         "targets": {name: target.tolist() for name, target in zip(control_names, control_target)},
         "hem_target_y_m": hem_target_y,
+        "sleeve_target_length_m": sleeve_length_m,
         "mannequin_fitted": False,
     }
 
