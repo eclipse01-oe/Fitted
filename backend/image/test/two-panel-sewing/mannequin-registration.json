@@ -16,24 +16,24 @@
     "target_mesh_unit": "metre"
   },
   "translation_xy_m": [
-    -0.50242272681,
-    0.6009950957400001
+    -0.50242545865,
+    0.60092754695
   ],
   "garment_bounds_m": {
     "min": [
-      -0.47319307982,
-      -0.30500490425999993,
-      -0.14749074341796398
+      -0.47324307135,
+      -0.3050724530500001,
+      -0.1473278085090117
     ],
     "max": [
-      0.43074096982,
-      0.5977923242600001,
-      0.253738716179323
+      0.43079096134999995,
+      0.59785987305,
+      0.2537387141196088
     ],
     "dimensions": [
-      0.9039340496399999,
-      0.90279722852,
-      0.40122945959728695
+      0.9040340326999999,
+      0.9029323261000001,
+      0.4010665226286205
     ]
   },
   "mannequin_bounds_m": {
@@ -56,9 +56,9 @@
   "depth_reference": {
     "source": "HMR2 mannequin OBJ surface vertices",
     "method": "inverse_distance_weighted_nearest_XY_surface_samples",
-    "front_vertices": 7623,
+    "front_vertices": 7621,
     "back_vertices": 6327,
-    "max_nearest_sample_distance_m": 0.5382911194904304,
+    "max_nearest_sample_distance_m": 0.5383585394522012,
     "front_surface_assumed": "greater_Z_than_mannequin_median",
     "back_surface_assumed": "lesser_Z_than_mannequin_median"
   },
