@@ -1,4 +1,5 @@
 name: Garment Preprocessor Tests
+# Revalidate semantic back-view side pairing.
 
 on:
   push:
