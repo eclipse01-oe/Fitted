@@ -380,7 +380,9 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if len(argv) != 4:
         raise RuntimeError("Expected pattern.json, mannequin.obj, mannequin metadata.json and output directory.")
-    pattern_path, mannequin_path, metadata_path, output_dir = map(Path, argv)
+    pattern_path, mannequin_path, metadata_path, output_dir = (
+        Path(value).resolve() for value in argv
+    )
     MANNEQUIN_PATH = mannequin_path
     output_dir.mkdir(parents=True, exist_ok=True)
     pattern = json.loads(pattern_path.read_text(encoding="utf-8"))
