@@ -122,8 +122,10 @@ def register_garment_obj(
     garment_span = registered.max(axis=0) - registered.min(axis=0)
     mannequin_span = mannequin_max - mannequin_min
     max_sample_distance = float(max(front_distance.max(), back_distance.max()))
+    max_accepted_sample_distance_m = 0.08
+    registration_valid = max_sample_distance <= max_accepted_sample_distance_m
     report = {
-        "status": "registered",
+        "status": "registered" if registration_valid else "failed",
         "coordinate_system": {
             "name": "mannequin_world",
             "up_axis": "Y",
@@ -156,6 +158,7 @@ def register_garment_obj(
             "front_vertices": int(front_mask.sum()),
             "back_vertices": int(back_mask.sum()),
             "max_nearest_sample_distance_m": max_sample_distance,
+            "max_accepted_sample_distance_m": max_accepted_sample_distance_m,
             "front_surface_assumed": "greater_Z_than_mannequin_median",
             "back_surface_assumed": "lesser_Z_than_mannequin_median",
         },
@@ -169,9 +172,10 @@ def register_garment_obj(
             "are applied. No body-fit deformation is performed."
         ),
         "warnings": (
-            ["Some garment vertices are far from the nearest mannequin surface sample; "
-             "inspect sleeves and hem in Blender."]
-            if max_sample_distance > 0.08 else []
+            ["Registration rejected: garment-to-mannequin surface correspondence exceeds "
+             f"the {max_accepted_sample_distance_m:.3f} m maximum sample distance. "
+             "Do not treat this output as a valid mannequin registration."]
+            if not registration_valid else []
         ),
     }
     return report
