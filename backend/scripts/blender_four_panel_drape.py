@@ -285,7 +285,7 @@ def orient_panels(pattern, mannequin_vertices, joints):
 def add_cloth_simulation(garment, pin_indices):
     cloth = garment.modifiers.new("FITTED_cloth_sewing_simulation", "CLOTH")
     settings = cloth.settings
-    settings.quality = 10
+    settings.quality = 6
     settings.mass = 0.22
     settings.tension_stiffness = 22.0
     settings.compression_stiffness = 22.0
@@ -296,7 +296,7 @@ def add_cloth_simulation(garment, pin_indices):
         settings.compression_damping = 10.0
     settings.shear_damping = 8.0
     settings.use_sewing_springs = True
-    settings.sewing_force_max = 40.0
+    settings.sewing_force_max = 25.0
     pin_group = garment.vertex_groups.new(name="FITTED_shoulder_support")
     if pin_indices:
         pin_group.add(list(pin_indices), 1.0, "REPLACE")
@@ -305,7 +305,7 @@ def add_cloth_simulation(garment, pin_indices):
     collision = cloth.collision_settings
     collision.use_collision = True
     collision.distance_min = 0.006
-    collision.collision_quality = 8
+    collision.collision_quality = 4
     collision.use_self_collision = True
     collision.self_distance_min = 0.004
     if hasattr(collision, "self_friction"):
@@ -612,7 +612,7 @@ def main():
     scene = bpy.context.scene
     scene.gravity = (0.0, -9.81, 0.0)
     scene.frame_start = 1
-    scene.frame_end = 90
+    scene.frame_end = 60
     scene.render.fps = 24
     scene.frame_set(1)
     for frame in range(2, scene.frame_end + 1):
