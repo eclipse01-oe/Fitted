@@ -10,14 +10,9 @@ from test_panel_sewing_boundaries import _garment
 
 
 def _garment_with_synthetic_back():
-    garment = _garment()
-    back = garment.back
-    back.image_rgba = cv2.flip(back.image_rgba, 1)
-    from app.garment.utils.preprocess_garment_image import PreprocessGarmentImage
-    back.landmarks = PreprocessGarmentImage._mirror_landmarks_to_back_view(
-        back.landmarks, image_width=back.image_rgba.shape[1]
-    )
-    return garment
+    # _garment() supplies the same coordinate/name transform used by
+    # preprocessing, so do not mirror the fixture a second time.
+    return _garment()
 
 
 def test_sews_four_panel_joins_into_one_connected_mesh_and_preserves_openings():
