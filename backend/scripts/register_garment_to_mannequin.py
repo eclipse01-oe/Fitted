@@ -17,6 +17,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 import numpy as np
+from scipy.spatial import ConvexHull
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
 from app.utils.joint_utils import get_joint
@@ -75,6 +76,7 @@ def register_garment_obj(
     mannequin_metadata: Path,
     human_reference_height_cm: float,
     mannequin_height_cm: float,
+    garment_input: Path,
 ) -> dict:
     scale = MannequinScale.from_heights(human_reference_height_cm, mannequin_height_cm)
     garment_vertices, source_lines = _read_obj(garment_obj)
@@ -114,9 +116,74 @@ def register_garment_obj(
     converted = garment_vertices * unit_factor
     registered = converted.copy()
     registered[:, :2] = (converted[:, :2] - source_mid) @ rotation.T + target_mid
-    # Preserve the shell's existing depth. No nearest-vertex projection,
-    # flattening, collision resolution, or unmeasured body-fit deformation.
+    # Replace oversized torso depth with mannequin mesh cross-sections.
+    # Chest ease is derived from the finished garment measurement.
     registered[:, 2] = converted[:, 2]
+    garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
+    finished = garment_data.get("measurements", {}).get("finished_garment", [])
+    chest_item = next((item for item in finished if item.get("name") == "chest_circumference"), None)
+    if chest_item is not None:
+        divisor = 100.0 if chest_item.get("unit") == "cm" else 1000.0 if chest_item.get("unit") == "mm" else 1.0
+        garment_chest_m = float(chest_item["value"]) / divisor
+    else:
+        flat_item = next((item for item in finished if item.get("name") == "flat_chest_width"), None)
+        if flat_item is None:
+            raise ValueError("Depth registration requires finished chest_circumference or flat_chest_width.")
+        divisor = 100.0 if flat_item.get("unit") == "cm" else 1000.0 if flat_item.get("unit") == "mm" else 1.0
+        garment_chest_m = 2.0 * float(flat_item["value"]) / divisor
+
+    shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
+    pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
+    torso_center_x = float(target_mid[0])
+    body_band = mannequin_vertices[
+        (np.abs(mannequin_vertices[:, 1] - (shoulder_y - 0.12)) <= 0.025)
+        & (np.abs(mannequin_vertices[:, 0] - torso_center_x) <= 0.25)
+    ]
+    if len(body_band) < 8:
+        raise ValueError("Could not sample mannequin chest cross-section from physical mesh.")
+    body_chest_perimeter = float(ConvexHull(body_band[:, (0, 2)]).area)
+    body_chest_depth = float(np.ptp(body_band[:, 2]))
+    chest_ease = garment_chest_m - body_chest_perimeter
+    radial_clearance = max(0.0, chest_ease) / (2.0 * np.pi)
+
+    profile_y = np.linspace(max(pelvis_y + 0.015, registered[:, 1].min()),
+                            shoulder_y - 0.025, 28)
+    profile_front, profile_back, profile_valid_y = [], [], []
+    for sample_y in profile_y:
+        band = mannequin_vertices[
+            (np.abs(mannequin_vertices[:, 1] - sample_y) <= 0.022)
+            & (np.abs(mannequin_vertices[:, 0] - torso_center_x) <= 0.25)
+        ]
+        if len(band) >= 5:
+            profile_valid_y.append(float(sample_y))
+            profile_back.append(float(np.min(band[:, 2])))
+            profile_front.append(float(np.max(band[:, 2])))
+    if len(profile_valid_y) < 4:
+        raise ValueError("Insufficient mannequin torso cross-sections for depth registration.")
+
+    source_armpit_l = np.asarray(front.get("armpit_l"), dtype=np.float64)
+    source_armpit_r = np.asarray(front.get("armpit_r"), dtype=np.float64)
+    if source_armpit_l.shape != (2,) or source_armpit_r.shape != (2,):
+        raise ValueError("Garment landmarks must include armpit_l and armpit_r.")
+    armpit_source = np.asarray([source_armpit_l, source_armpit_r], dtype=np.float64)
+    armpit_xy = armpit_source * unit_factor
+    armpit_xy[:, 1] *= -1.0
+    armpit_xy = (armpit_xy - source_mid) @ rotation.T + target_mid
+    torso_min_x, torso_max_x = sorted(armpit_xy[:, 0].tolist())
+    torso_mask = (
+        (registered[:, 0] >= torso_min_x)
+        & (registered[:, 0] <= torso_max_x)
+        & (registered[:, 1] <= shoulder_y)
+        & (registered[:, 1] >= pelvis_y)
+    )
+    profile_y_arr = np.asarray(profile_valid_y, dtype=np.float64)
+    front_z = np.interp(registered[torso_mask, 1], profile_y_arr, np.asarray(profile_front))
+    back_z = np.interp(registered[torso_mask, 1], profile_y_arr, np.asarray(profile_back))
+    front_side = converted[torso_mask, 2] >= 0.0
+    registered[torso_mask, 2] = np.where(
+        front_side, front_z + radial_clearance, back_z - radial_clearance
+    )
+    surface_depth_mean = float(np.mean(np.asarray(profile_front) - np.asarray(profile_back)))
 
     output_lines = []
     vertex_index = 0
@@ -174,12 +241,23 @@ def register_garment_obj(
         "mannequin_fitted": False,
         "garment_dimensions_preserved": True,
         "garment_shell_depth_preserved": True,
-        "mannequin_surface_depth_referenced": False,
+        "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
+        "depth_reference": {
+            "method": "mannequin_mesh_torso_cross_sections_with_measured_chest_ease",
+            "mannequin_chest_depth_m": body_chest_depth,
+            "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
+            "garment_finished_chest_circumference_m": garment_chest_m,
+            "chest_ease_m": chest_ease,
+            "radial_clearance_m": radial_clearance,
+            "mean_sampled_torso_depth_m": surface_depth_mean,
+            "torso_vertices_surface_referenced": int(np.count_nonzero(torso_mask)),
+            "sleeve_depth_preserved": True
+        },
         "warnings": [
             "This is rigid landmark-based coordinate placement, not draping or fitting.",
             "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
-            "The current shell depth remains image/profile-derived; mannequin surface correspondence is a separate pending stage.",
+            "Torso depth is referenced to mannequin mesh cross-sections; sleeves retain image-derived shell depth.",
         ],
     }
     return report
@@ -193,6 +271,7 @@ def main() -> None:
     parser.add_argument("--mannequin-metadata", type=Path, required=True)
     parser.add_argument("--human-reference-height-cm", type=float, required=True)
     parser.add_argument("--mannequin-height-cm", type=float, required=True)
+    parser.add_argument("--garment-input", type=Path, required=True)
     parser.add_argument("--output-obj", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
@@ -204,6 +283,7 @@ def main() -> None:
         mannequin_metadata=args.mannequin_metadata,
         human_reference_height_cm=args.human_reference_height_cm,
         mannequin_height_cm=args.mannequin_height_cm,
+        garment_input=args.garment_input,
     )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
