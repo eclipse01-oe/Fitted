@@ -101,13 +101,12 @@ def _polyline_length(points):
 def _make_bodice(name, *, width_mm, length_mm, shoulder_width_mm,
                   neck_width_mm, neck_depth_mm, armhole_drop_mm,
                   waist_width_mm, hem_width_mm, front):
-    nu = 33
+    nu = 25
     armhole_t = float(np.clip(armhole_drop_mm / length_mm, 0.12, 0.45))
-    # Give each armhole seam 33 ordered boundary vertices so every sleeve-cap
-    # seam vertex has a corresponding bodice vertex before cloth simulation.
+    # Seventeen ordered armhole samples match each half of the sleeve cap.
     row_t = sorted(set(
-        [float(x) for x in np.linspace(0.0, armhole_t, 33)]
-        + [float(x) for x in np.linspace(armhole_t, 1.0, 33)]
+        [float(x) for x in np.linspace(0.0, armhole_t, 17)]
+        + [float(x) for x in np.linspace(armhole_t, 1.0, 17)]
         + [0.68]
     ))
     shoulder_half = shoulder_width_mm * 0.5
@@ -207,7 +206,7 @@ def _solve_cap_exponent(half_width, height, target_length, side):
         else:
             hi = mid
     exponent = (lo + hi) * 0.5
-    return _cap_half(half_width, height, exponent, side, samples=33), exponent
+    return _cap_half(half_width, height, exponent, side, samples=17), exponent
 
 
 def _make_sleeve(name, front_armhole_length, back_armhole_length,
@@ -233,7 +232,7 @@ def _make_sleeve(name, front_armhole_length, back_armhole_length,
     )
     cap = np.vstack((left_cap, right_cap[1:]))
     nu = len(cap)
-    nv = 25
+    nv = 20
     cuff_half = cuff_flat_width_mm * 0.5
     vertices = []
     for row in range(nv):
