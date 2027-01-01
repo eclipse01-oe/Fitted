@@ -77,7 +77,7 @@
   "mannequin_surface_depth_referenced": true,
   "collision_resolved": false,
   "depth_reference": {
-    "method": "mannequin_mesh_torso_cross_sections_with_measured_chest_ease",
+    "method": "mannequin_mesh_xy_surface_interpolation_with_measured_chest_ease",
     "circumference_estimate_method": "convex_hull_of_mesh_vertices_near_chest_height",
     "mannequin_chest_depth_m": 0.21445196,
     "mannequin_chest_circumference_estimate_m": 1.1916757627155197,
