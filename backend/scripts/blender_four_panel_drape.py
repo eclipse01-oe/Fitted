@@ -197,10 +197,10 @@ def orient_panels(pattern, mannequin_vertices, joints):
     bm.to_mesh(mannequin.data)
     bm.free()
     mannequin.data.materials.append(make_material("FITTED_mannequin_material", (0.24, 0.27, 0.30)))
-    collision = mannequin.modifiers.new("FITTED_body_collision", "COLLISION")
-    if hasattr(collision, "settings"):
-        collision.settings.thickness_outer = 0.004
-        collision.settings.thickness_inner = 0.002
+    mannequin.modifiers.new("FITTED_body_collision", "COLLISION")
+    if getattr(mannequin, "collision", None) is not None:
+        mannequin.collision.thickness_outer = 0.004
+        mannequin.collision.thickness_inner = 0.002
 
     return garment, mannequin, global_pairs, panel_offsets, panel_world
 
