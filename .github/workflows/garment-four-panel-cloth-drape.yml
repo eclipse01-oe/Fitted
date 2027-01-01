@@ -11,6 +11,7 @@ on:
       - "backend/app/garment/garment_config/**"
       - "backend/references/my-shirt-input.json"
       - "backend/image/shirt.jpeg"
+      - "backend/image/test/two-panel-sewing/**"
       - "backend/image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj"
       - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
       - ".github/workflows/garment-four-panel-cloth-drape.yml"
@@ -38,22 +39,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y blender libegl1 libgl1
           python3 -m pip install --upgrade pip
-          python3 -m pip install "numpy==2.4.6" "opencv-python-headless==4.10.0.84" garmentiq==0.0.4.11 "rembg[cpu]" pillow scipy triangle
+          python3 -m pip install "numpy==2.4.6" "opencv-python-headless==4.10.0.84"
           blender --version
-      - name: Cache GarmentIQ HRNet checkpoint
-        id: hrnet-cache
-        uses: actions/cache@v4
-        with:
-          path: backend/app/models/garmentiq/hrnet.pth
-          key: garmentiq-hrnet-v1
-      - name: Download GarmentIQ HRNet checkpoint
-        if: steps.hrnet-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p app/models/garmentiq
-          curl --fail --location --retry 3 \
-            https://huggingface.co/lygitdata/garmentiq/resolve/main/hrnet.pth \
-            --output app/models/garmentiq/hrnet.pth
-          test -s app/models/garmentiq/hrnet.pth
       - name: Remove stale four-panel outputs
         run: |
           mkdir -p image/test/four-panel-cloth
@@ -67,7 +54,7 @@ jobs:
           python3 scripts/run_four_panel_cloth.py \
             --input references/my-shirt-input.json \
             --output-dir image/test/four-panel-cloth \
-            --checkpoint app/models/garmentiq/hrnet.pth \
+            --normalized-cache-dir image/test/two-panel-sewing \
             --mannequin-obj image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj \
             --mannequin-metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json \
             --blender-script scripts/blender_four_panel_drape.py
