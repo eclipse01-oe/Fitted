@@ -234,10 +234,9 @@ class PreprocessGarmentImage:
         else:
             # Synthetic back is made only from the fully normalized front.
             mirrored = cv2.flip(front.image_rgba, 1)
-            mirrored_landmarks = {
-                name: (float(mirrored.shape[1] - 1 - x), float(y))
-                for name, (x, y) in front.landmarks.items()
-            }
+            mirrored_landmarks = self._mirror_landmarks_to_back_view(
+                front.landmarks, image_width=mirrored.shape[1]
+            )
             # The synthetic back keeps the outer neckline construction. Remove
             # the copied inner/front collar trace from its texture so the
             # front-only neckline detail is not duplicated on the back.
@@ -268,6 +267,32 @@ class PreprocessGarmentImage:
             normalization_residuals=residuals,
             normalization_warnings=tuple(normalization_warnings),
         )
+
+    @staticmethod
+    def _mirror_landmarks_to_back_view(landmarks: Mapping[str, Point], *, image_width: int) -> dict[str, Point]:
+        """Mirror front landmarks into back-view image coordinates.
+
+        Left/right suffixes are view-relative: after turning the garment over,
+        a point on the front image's left edge appears on the back image's
+        right edge. Reflect coordinates and exchange the side-qualified names
+        together so every back landmark describes the side where it is drawn.
+        """
+        if image_width < 1:
+            raise ValueError("image_width must be positive.")
+        mirrored: dict[str, Point] = {}
+        for name, (x, y) in landmarks.items():
+            if name.endswith("_l"):
+                target_name = name[:-2] + "_r"
+            elif name.endswith("_r"):
+                target_name = name[:-2] + "_l"
+            else:
+                target_name = name
+            if target_name in mirrored:
+                raise GarmentInputError(
+                    f"Mirroring landmarks produced a duplicate key: {target_name!r}."
+                )
+            mirrored[target_name] = (float(image_width - 1 - x), float(y))
+        return mirrored
 
     @staticmethod
     def _remove_inner_neckline_trace(rgba: np.ndarray, landmarks: Mapping[str, Point]) -> np.ndarray:
