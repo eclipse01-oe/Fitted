@@ -26,6 +26,7 @@ def args_after_dash():
     p.add_argument("--input", type=Path, required=True)
     p.add_argument("--profile", type=Path, required=True)
     p.add_argument("--mannequin", type=Path, required=True)
+    p.add_argument("--mannequin-metadata", type=Path, required=True)
     p.add_argument("--output-dir", type=Path, required=True)
     p.add_argument("--frames", type=int, default=70)
     return p.parse_args(argv)
@@ -136,7 +137,8 @@ def make_sleeve_pattern(upper_flat_mm, cuff_flat_mm, sleeve_length_mm, target_ha
     front = cap_half(cap_h)
     back = [(x, -y) for x, y in reversed(front)]
     cap = front + back[1:]
-    cuff_line = [(sleeve_length_mm, cuff), (sleeve_length_mm, 0.0), (sleeve_length_mm, -cuff)]
+    cuff_x = cap_h + sleeve_length_mm
+    cuff_line = [(cuff_x, cuff), (cuff_x, 0.0), (cuff_x, -cuff)]
     outline = [
         ("sleeve_cap_front", front),
         ("sleeve_cap_back", back),
@@ -174,7 +176,7 @@ def build_panel(name, segments, transform, rings=5):
         removed = len(boundary) - 1
         boundary.pop()
         for key in list(named):
-            named[key] = [index for index in named[key] if index != removed]
+            named[key] = [0 if index == removed else index for index in named[key]]
     if len(boundary) < 8:
         raise ValueError(f"{name} outline is too small")
     # A radial quad/triangle fill keeps a connected, subdivided cloth surface
@@ -296,6 +298,13 @@ def main():
     center_x = (min(v[0] for v in mannequin_vertices)+max(v[0] for v in mannequin_vertices))/2
     center_z = (min(v[2] for v in mannequin_vertices)+max(v[2] for v in mannequin_vertices))/2
     shoulder_y = max_y - 0.115
+    metadata = json.loads(args.mannequin_metadata.read_text())
+    raw_joints = metadata["keypoints_3d"]
+    raw_y = [float(point[1]) for point in raw_joints]
+    joint_scale = (max_y-min_y) / (max(raw_y)-min(raw_y))
+    def physical_joint(index):
+        raw = raw_joints[index]
+        return Vector((float(raw[0])*joint_scale, -float(raw[1])*joint_scale, -float(raw[2])*joint_scale))
     mannequin.modifiers.new("FITTED cloth collision", "COLLISION")
     if hasattr(mannequin, "collision"):
         mannequin.collision.thickness_outer = 0.006
@@ -322,14 +331,40 @@ def main():
         # The sleeve pattern is laid flat beside the armhole. The simulation
         # will pull its cap to the front/back armhole and close its underarm.
         shoulder_x = center_x + sign*(shoulder/2000.0)
-        sleeve_front_z = get_surface_z(
-            mannequin_vertices, shoulder_y-armhole_depth/2000.0, True, shoulder_x
-        ) + 0.018
-        def sleeve_transform(x,y,sign=sign,shoulder_x=shoulder_x,sleeve_front_z=sleeve_front_z):
-            return (shoulder_x + sign*x/1000.0,
-                    shoulder_y - armhole_depth/2000.0 + y/1000.0,
-                    sleeve_front_z)
+        # Image-left corresponds to the mannequin's right arm in the front view.
+        shoulder_index, elbow_index = (2, 3) if side == "left" else (5, 6)
+        joint_shoulder = physical_joint(shoulder_index)
+        joint_elbow = physical_joint(elbow_index)
+        arm_axis = (joint_elbow-joint_shoulder).normalized()
+        world_up = Vector((0.0, 1.0, 0.0))
+        width_axis = (world_up-arm_axis*arm_axis.dot(world_up)).normalized()
+        front_direction = Vector((0.0, 0.0, 1.0))
+        normal = arm_axis.cross(width_axis).normalized()
+        if normal.dot(front_direction) < 0:
+            width_axis.negate()
+            normal.negate()
+        shoulder_anchor = Vector((
+            shoulder_x,
+            shoulder_y-0.020,
+            0.5*(get_surface_z(mannequin_vertices, shoulder_y-0.020, True, shoulder_x)
+                 + get_surface_z(mannequin_vertices, shoulder_y-0.020, False, shoulder_x)),
+        ))
+        sleeve_origin = shoulder_anchor-arm_axis*(cap_height/1000.0)+normal*0.025
+        def sleeve_transform(x,y,sleeve_origin=sleeve_origin,arm_axis=arm_axis,
+                             width_axis=width_axis,normal=normal):
+            point = sleeve_origin+arm_axis*(x/1000.0)+width_axis*(y/1000.0)
+            return tuple(point)
         sleeve = build_panel(f"{side}_sleeve", sleeve_outline, sleeve_transform)
+        sleeve["arm_mapping"] = {
+            "mannequin_shoulder_joint": list(joint_shoulder),
+            "mannequin_elbow_joint": list(joint_elbow),
+            "arm_axis": list(arm_axis),
+            "width_axis": list(width_axis),
+            "normal": list(normal),
+            "garment_shoulder_anchor": list(shoulder_anchor),
+            "cuff_center_target": list(shoulder_anchor+arm_axis*(sleeve_length/1000.0)),
+            "shoulder_to_cuff_target_mm": sleeve_length,
+        }
         sleeves.append(sleeve)
 
     panels = [front, back] + sleeves
@@ -460,11 +495,14 @@ def main():
         "status": "passed" if not length_mismatches and seam_gap <= 12.0 and max_strain <= 1.5 and min_strain >= 0.5 else "failed",
         "method": "four_panel_blender_cloth_sewing",
         "panels": panel_reports,
+        "sleeve_arm_mapping": {p["name"]:p["arm_mapping"] for p in sleeves},
         "measurements_mm": {
             "chest_flat_width": chest, "shoulder_width": shoulder,
             "body_length": length, "sleeve_length": sleeve_length,
             "upper_sleeve_flat_width": upper_sleeve, "sleeve_cuff_flat_width": cuff_width,
             "armhole_depth_profile_estimate": armhole_depth,
+            "body_chest_circumference": next((float(x["value"])*(10.0 if x.get("unit")=="cm" else 1.0) for x in manifest.get("measurements",{}).get("body",[]) if x.get("name")=="chest_circumference"), None),
+            "finished_chest_circumference": next((float(x["value"])*(10.0 if x.get("unit")=="cm" else 1.0) for x in finished if x.get("name")=="chest_circumference"), chest*2),
         },
         "pattern_assumptions": {
             "sleeve_cap_height_mm": cap_height,
