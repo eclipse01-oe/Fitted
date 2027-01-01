@@ -17,8 +17,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 import numpy as np
-from scipy.spatial import ConvexHull
-from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+from scipy.spatial import ConvexHull, cKDTree
 
 from app.garment.utils.scale_garment_to_mannequin import MannequinScale
 from app.utils.joint_utils import get_joint
@@ -117,94 +116,137 @@ def register_garment_obj(
     converted = garment_vertices * unit_factor
     registered = converted.copy()
     registered[:, :2] = (converted[:, :2] - source_mid) @ rotation.T + target_mid
-    # Replace oversized torso depth with mannequin mesh cross-sections.
-    # Chest ease is derived from the finished garment measurement.
+    # Six anatomical torso bands, each with its own width-varying front/back
+    # mannequin depth field. Sleeve extensions use separate arm-side samples.
     registered[:, 2] = converted[:, 2]
     garment_data = json.loads(garment_input.read_text(encoding="utf-8"))
     finished = garment_data.get("measurements", {}).get("finished_garment", [])
-    chest_item = next((item for item in finished if item.get("name") == "chest_circumference"), None)
-    if chest_item is not None:
-        divisor = 100.0 if chest_item.get("unit") == "cm" else 1000.0 if chest_item.get("unit") == "mm" else 1.0
+    chest_item = next((x for x in finished if x.get("name") == "chest_circumference"), None)
+    if chest_item:
+        divisor = {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(chest_item.get("unit"), 1.0)
         garment_chest_m = float(chest_item["value"]) / divisor
     else:
-        flat_item = next((item for item in finished if item.get("name") == "flat_chest_width"), None)
-        if flat_item is None:
-            raise ValueError("Depth registration requires finished chest_circumference or flat_chest_width.")
-        divisor = 100.0 if flat_item.get("unit") == "cm" else 1000.0 if flat_item.get("unit") == "mm" else 1.0
+        flat_item = next((x for x in finished if x.get("name") == "flat_chest_width"), None)
+        if not flat_item:
+            raise ValueError("Depth registration requires chest_circumference or flat_chest_width.")
+        divisor = {"cm": 100.0, "mm": 1000.0, "m": 1.0}.get(flat_item.get("unit"), 1.0)
         garment_chest_m = 2.0 * float(flat_item["value"]) / divisor
 
     shoulder_y = float((target_right[1] + target_left[1]) * 0.5)
     pelvis_y = float(get_joint(physical_joints, "pelvis")[1])
-    torso_center_x = float(target_mid[0])
-    body_band = mannequin_vertices[
-        (np.abs(mannequin_vertices[:, 1] - (shoulder_y - 0.12)) <= 0.025)
-        & (np.abs(mannequin_vertices[:, 0] - torso_center_x) <= 0.25)
-    ]
-    if len(body_band) < 8:
-        raise ValueError("Could not sample mannequin chest cross-section from physical mesh.")
-    body_chest_perimeter = float(ConvexHull(body_band[:, (0, 2)]).area)
-    body_chest_depth = float(np.ptp(body_band[:, 2]))
-    chest_ease = garment_chest_m - body_chest_perimeter
-    radial_clearance = max(0.0, chest_ease) / (2.0 * np.pi)
-
-    profile_y = np.linspace(max(pelvis_y + 0.015, registered[:, 1].min()),
-                            shoulder_y - 0.025, 28)
-    profile_front, profile_back, profile_valid_y = [], [], []
-    for sample_y in profile_y:
-        band = mannequin_vertices[
-            (np.abs(mannequin_vertices[:, 1] - sample_y) <= 0.022)
-            & (np.abs(mannequin_vertices[:, 0] - torso_center_x) <= 0.25)
-        ]
-        if len(band) >= 5:
-            profile_valid_y.append(float(sample_y))
-            profile_back.append(float(np.min(band[:, 2])))
-            profile_front.append(float(np.max(band[:, 2])))
-    if len(profile_valid_y) < 4:
-        raise ValueError("Insufficient mannequin torso cross-sections for depth registration.")
-
-    source_armpit_l = np.asarray(front.get("armpit_l"), dtype=np.float64)
-    source_armpit_r = np.asarray(front.get("armpit_r"), dtype=np.float64)
-    if source_armpit_l.shape != (2,) or source_armpit_r.shape != (2,):
-        raise ValueError("Garment landmarks must include armpit_l and armpit_r.")
-    armpit_source = np.asarray([source_armpit_l, source_armpit_r], dtype=np.float64)
-    armpit_xy = armpit_source * unit_factor
+    source_armpits = np.asarray([front.get("armpit_l"), front.get("armpit_r")], dtype=np.float64)
+    if source_armpits.shape != (2, 2) or not np.isfinite(source_armpits).all():
+        raise ValueError("Garment landmarks must include finite armpit_l and armpit_r.")
+    armpit_xy = source_armpits * unit_factor
     armpit_xy[:, 1] *= -1.0
     armpit_xy = (armpit_xy - source_mid) @ rotation.T + target_mid
     torso_min_x, torso_max_x = sorted(armpit_xy[:, 0].tolist())
+    armpit_y = float(np.mean(armpit_xy[:, 1]))
     torso_mask = (
-        (registered[:, 0] >= torso_min_x)
-        & (registered[:, 0] <= torso_max_x)
-        & (registered[:, 1] <= shoulder_y)
-        & (registered[:, 1] >= pelvis_y)
+        (registered[:, 0] >= torso_min_x) & (registered[:, 0] <= torso_max_x)
+        & (registered[:, 1] <= shoulder_y + 0.025)
+        & (registered[:, 1] >= min(pelvis_y, float(registered[:, 1].min())))
     )
-    profile_y_arr = np.asarray(profile_valid_y, dtype=np.float64)
-    # Interpolate each mannequin side in the horizontal (X,Y) plane. A
-    # height-only min/max profile creates a rectangular shell; XY interpolation
-    # follows the mannequin's changing torso contour across its width.
-    front_surface = mannequin_vertices[mannequin_vertices[:, 2] > 0.005]
-    back_surface = mannequin_vertices[mannequin_vertices[:, 2] < -0.005]
-    if len(front_surface) < 8 or len(back_surface) < 8:
-        raise ValueError("Mannequin mesh does not contain enough front/back surface vertices.")
-    front_xy = front_surface[:, :2]
-    back_xy = back_surface[:, :2]
-    front_linear = LinearNDInterpolator(front_xy, front_surface[:, 2], fill_value=np.nan)
-    back_linear = LinearNDInterpolator(back_xy, back_surface[:, 2], fill_value=np.nan)
-    front_nearest = NearestNDInterpolator(front_xy, front_surface[:, 2])
-    back_nearest = NearestNDInterpolator(back_xy, back_surface[:, 2])
-    torso_xy = registered[torso_mask, :2]
-    front_z = np.asarray(front_linear(torso_xy), dtype=np.float64)
-    back_z = np.asarray(back_linear(torso_xy), dtype=np.float64)
-    front_missing = ~np.isfinite(front_z)
-    back_missing = ~np.isfinite(back_z)
-    if np.any(front_missing):
-        front_z[front_missing] = front_nearest(torso_xy[front_missing])
-    if np.any(back_missing):
-        back_z[back_missing] = back_nearest(torso_xy[back_missing])
-    front_side = converted[torso_mask, 2] >= 0.0
-    registered[torso_mask, 2] = np.where(
-        front_side, front_z + radial_clearance, back_z - radial_clearance
-    )
-    surface_depth_mean = float(np.mean(np.asarray(profile_front) - np.asarray(profile_back)))
+    # Six bands are anchored to shoulder, underarm and pelvis landmarks.
+    hem_y = float(registered[torso_mask, 1].min()) if np.any(torso_mask) else pelvis_y
+    anchors = np.asarray([
+        shoulder_y,
+        shoulder_y + 0.45 * (armpit_y - shoulder_y),
+        armpit_y,
+        armpit_y + 0.34 * (pelvis_y - armpit_y),
+        armpit_y + 0.68 * (pelvis_y - armpit_y),
+        pelvis_y,
+        min(pelvis_y, hem_y),
+    ], dtype=np.float64)
+    anchors = np.sort(anchors)[::-1]
+    region_names = ["shoulder_upper_chest", "chest", "underarm", "mid_torso", "waist", "lower_torso_hem"]
+    front_mesh = mannequin_vertices[mannequin_vertices[:, 2] > 0.003]
+    back_mesh = mannequin_vertices[mannequin_vertices[:, 2] < -0.003]
+    if len(front_mesh) < 8 or len(back_mesh) < 8:
+        raise ValueError("Mannequin mesh lacks front/back surface vertices.")
+
+    def sample_z(xy: np.ndarray, mesh: np.ndarray) -> np.ndarray:
+        tree = cKDTree(mesh[:, :2])
+        k = min(6, len(mesh))
+        distances, indices = tree.query(xy, k=k)
+        if k == 1:
+            distances, indices = distances[:, None], indices[:, None]
+        weights = 1.0 / np.maximum(distances, 1e-5) ** 2
+        return np.sum(mesh[indices, 2] * weights, axis=1) / np.sum(weights, axis=1)
+
+    region_reports = []
+    torso_indices = np.flatnonzero(torso_mask)
+    all_front_z, all_back_z = [], []
+    for i, name in enumerate(region_names):
+        high, low = float(anchors[i]), float(anchors[i + 1])
+        # Small overlap at band edges avoids unreferenced seam rows.
+        selected = torso_indices[
+            (registered[torso_indices, 1] <= high + 0.008)
+            & (registered[torso_indices, 1] >= low - 0.008)
+        ]
+        if not len(selected):
+            region_reports.append({"name": name, "vertex_count": 0, "status": "empty"})
+            continue
+        xy = registered[selected, :2]
+        fz, bz = sample_z(xy, front_mesh), sample_z(xy, back_mesh)
+        front_side = converted[selected, 2] >= 0.0
+        registered[selected, 2] = np.where(front_side, fz + 0.005, bz - 0.005)
+        all_front_z.extend(fz.tolist())
+        all_back_z.extend(bz.tolist())
+        region_reports.append({
+            "name": name, "y_range_m": [low, high],
+            "vertex_count": int(len(selected)),
+            "mean_front_depth_m": float(np.mean(fz)),
+            "mean_back_depth_m": float(np.mean(bz)),
+            "mean_surface_depth_m": float(np.mean(fz - bz)),
+            "preview_clearance_each_side_m": 0.005, "status": "mapped",
+        })
+
+    # Map sleeve extensions separately to the corresponding mannequin arm side.
+    sleeve_reports = []
+    sleeve_indices = np.flatnonzero(~torso_mask)
+    elbow_right = get_joint(physical_joints, "right_elbow")
+    elbow_left = get_joint(physical_joints, "left_elbow")
+    for name, shoulder, elbow, sign in (
+        ("wearer_right_sleeve", target_right, elbow_right, -1.0),
+        ("wearer_left_sleeve", target_left, elbow_left, 1.0),
+    ):
+        indices = sleeve_indices[((registered[sleeve_indices, 0] - target_mid[0]) * sign) > 0]
+        if not len(indices):
+            sleeve_reports.append({"name": name, "vertex_count": 0, "status": "empty"})
+            continue
+        arm_length = float(np.linalg.norm(elbow[:2] - shoulder[:2]))
+        arm_region = mannequin_vertices[
+            (((mannequin_vertices[:, 0] - target_mid[0]) * sign) > 0)
+            & (np.linalg.norm(mannequin_vertices[:, :2] - shoulder[:2], axis=1) <= arm_length + 0.12)
+        ]
+        fm, bm = arm_region[arm_region[:, 2] > 0.003], arm_region[arm_region[:, 2] < -0.003]
+        if len(fm) < 4 or len(bm) < 4:
+            sleeve_reports.append({"name": name, "vertex_count": int(len(indices)), "status": "insufficient_arm_surface"})
+            continue
+        fz, bz = sample_z(registered[indices, :2], fm), sample_z(registered[indices, :2], bm)
+        front_side = converted[indices, 2] >= 0.0
+        registered[indices, 2] = np.where(front_side, fz + 0.005, bz - 0.005)
+        sleeve_reports.append({
+            "name": name, "vertex_count": int(len(indices)),
+            "mean_front_depth_m": float(np.mean(fz)),
+            "mean_back_depth_m": float(np.mean(bz)),
+            "preview_clearance_each_side_m": 0.005, "status": "mapped",
+        })
+
+    body_chest_perimeter = float("nan")
+    body_chest_depth = float("nan")
+    chest_ease = float("nan")
+    chest_y = shoulder_y + 0.55 * (armpit_y - shoulder_y)
+    chest_band = mannequin_vertices[
+        (np.abs(mannequin_vertices[:, 1] - chest_y) <= 0.018)
+        & (np.abs(mannequin_vertices[:, 0] - target_mid[0]) <= 0.16)
+    ]
+    if len(chest_band) >= 8:
+        body_chest_perimeter = float(ConvexHull(chest_band[:, (0, 2)]).area)
+        body_chest_depth = float(np.ptp(chest_band[:, 2]))
+        chest_ease = garment_chest_m - body_chest_perimeter
+    surface_depth_mean = float(np.mean(np.asarray(all_front_z) - np.asarray(all_back_z))) if all_front_z else 0.0
 
     output_lines = []
     vertex_index = 0
@@ -266,8 +308,8 @@ def register_garment_obj(
         "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
         "depth_reference": {
-            "method": "mannequin_mesh_xy_surface_interpolation_with_measured_chest_ease",
-            "circumference_estimate_method": "convex_hull_of_mesh_vertices_near_chest_height",
+            "method": "six_anatomical_torso_bands_and_independent_arm_surface_sampling",
+            "circumference_estimate_method": "diagnostic_torso_width_restricted_mesh_band",
             "mannequin_chest_depth_m": body_chest_depth,
             "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
             "garment_finished_chest_circumference_m": garment_chest_m,
@@ -275,12 +317,12 @@ def register_garment_obj(
             "radial_clearance_m": radial_clearance,
             "mean_sampled_torso_depth_m": surface_depth_mean,
             "torso_vertices_surface_referenced": int(np.count_nonzero(torso_mask)),
-            "sleeve_depth_preserved": True
+            "regions": region_reports,\n            "sleeves": sleeve_reports,\n            "preview_clearance_each_side_m": 0.005,\n            "sleeve_depth_preserved": False
         },
         "warnings": [
             "This is rigid landmark-based coordinate placement, not draping or fitting.",
             "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
-            "Torso depth is referenced to mannequin mesh cross-sections; sleeves retain image-derived shell depth.",
+            "Torso is mapped through six anatomical bands; sleeves are sampled independently against the corresponding arm-side surface.",
         ],
     }
     return report
