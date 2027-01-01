@@ -1,0 +1,83 @@
+{
+  "status": "landmark_aligned",
+  "coordinate_system": {
+    "name": "mannequin_world",
+    "up_axis": "Y",
+    "horizontal_axis": "X",
+    "depth_axis": "Z",
+    "unit": "metre"
+  },
+  "alignment": {
+    "method": "rigid_2d_alignment_using_front_shoulder_midpoint_and_axis",
+    "garment_left_image_landmark_maps_to": "mannequin_right_shoulder",
+    "garment_right_image_landmark_maps_to": "mannequin_left_shoulder",
+    "garment_shoulder_width_m": 0.5102605633399471,
+    "mannequin_shoulder_joint_width_m": 0.33249886738751105,
+    "shoulder_width_difference_m": 0.17776169595243602,
+    "shoulder_midpoint_translation_m": [
+      -0.469764385034395,
+      0.658929775039309
+    ],
+    "rotation_matrix_2d": [
+      [
+        0.9956036023723556,
+        0.09366678676664665
+      ],
+      [
+        -0.09366678676664665,
+        0.9956036023723556
+      ]
+    ],
+    "shoulder_width_scaled_or_deformed": false
+  },
+  "scale": {
+    "method": "existing_uniform_height_ratio_plus_mm_to_m",
+    "human_reference_height_cm": 160.0,
+    "mannequin_height_cm": 160.0,
+    "factor": 1.0
+  },
+  "garment_bounds_m": {
+    "min": [
+      -0.4604772528756007,
+      -0.2689991594311075,
+      -0.21201524473000002
+    ],
+    "max": [
+      0.43948274325301495,
+      0.6655213067228191,
+      0.21203972712000002
+    ],
+    "dimensions": [
+      0.8999599961286157,
+      0.9345204661539266,
+      0.4240549718500001
+    ]
+  },
+  "mannequin_bounds_m": {
+    "min": [
+      -0.39706144,
+      -0.65360629,
+      -0.16552347
+    ],
+    "max": [
+      0.35460933,
+      0.94639371,
+      0.26014471
+    ],
+    "dimensions": [
+      0.75167077,
+      1.6,
+      0.42566818
+    ]
+  },
+  "mannequin_fitted": false,
+  "garment_dimensions_preserved": true,
+  "garment_shell_depth_preserved": true,
+  "mannequin_surface_depth_referenced": false,
+  "collision_resolved": false,
+  "warnings": [
+    "This is rigid landmark-based coordinate placement, not draping or fitting.",
+    "Garment shoulder width is preserved even when it differs from mannequin shoulder-joint width.",
+    "The current shell depth remains image/profile-derived; mannequin surface correspondence is a separate pending stage."
+  ]
+}
