@@ -323,14 +323,14 @@ SHORT_SLEEVE_SHIRT_CONSTRUCTION = GarmentConstruction(
         PatternEdgeDefinition("back_right_lower_join", "back_panel", "back", "panel_seam", ("hem_r_corner", "side_seam_r_mid", "side_seam_r_upper", "armpit_r", "sleeve_r_inner_edge", "cuff_r_inner"), "curve", "silhouette"),
     ),
     seams=(
-        # Side suffixes are garment-relative after the back-view landmark
-        # transform has reflected coordinates AND swapped left/right names.
-        # Therefore the same semantic side is paired here; its image coordinate
-        # is already on the opposite side of the back photograph.
-        SewingSeamDefinition("left_upper_panel_join", "front_left_upper_join", "back_left_upper_join", "panel_join"),
-        SewingSeamDefinition("right_upper_panel_join", "front_right_upper_join", "back_right_upper_join", "panel_join"),
-        SewingSeamDefinition("left_lower_panel_join", "front_left_lower_join", "back_left_lower_join", "panel_join"),
-        SewingSeamDefinition("right_lower_panel_join", "front_right_lower_join", "back_right_lower_join", "panel_join"),
+        # Landmark suffixes describe image sides. The turned-over back reflects
+        # x AND swaps every standalone l/r token, so the same physical edge
+        # appears on the opposite image side. Pair opposite labels here; panel
+        # sewing later reflects the back into the shared assembly frame.
+        SewingSeamDefinition("left_upper_panel_join", "front_left_upper_join", "back_right_upper_join", "panel_join"),
+        SewingSeamDefinition("right_upper_panel_join", "front_right_upper_join", "back_left_upper_join", "panel_join"),
+        SewingSeamDefinition("left_lower_panel_join", "front_left_lower_join", "back_right_lower_join", "panel_join"),
+        SewingSeamDefinition("right_lower_panel_join", "front_right_lower_join", "back_left_lower_join", "panel_join"),
     ),
 )
 
