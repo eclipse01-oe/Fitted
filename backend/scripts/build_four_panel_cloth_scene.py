@@ -403,14 +403,14 @@ def main():
     settings.air_damping = 2.0
     settings.use_sewing_springs = True
     settings.sewing_force_max = 80.0
-    settings.use_collision = True
-    settings.distance_min = 0.006
     collision = cloth.collision_settings
+    collision.use_collision = True
     collision.collision_quality = 5
     collision.distance_min = 0.006
     collision.use_self_collision = True
     collision.self_distance_min = 0.004
     collision.self_friction = 5.0
+    collision.friction = 5.0
     scene = bpy.context.scene
     scene.gravity = (0.0, -9.81, 0.0)
     scene.frame_start = 1
@@ -491,8 +491,23 @@ def main():
     under=sum(x<0.5 for x in strain)/max(len(strain),1)
     seam_gap=max((x["max_gap_mm"] for x in gaps),default=0.0)
     length_mismatches=[x for x in seam_reports if x["relative_length_difference"]>0.05]
+    mannequin_bvh = BVHTree.FromPolygons(
+        [Vector(v) for v in mannequin_vertices],
+        [tuple(poly.vertices) for poly in mannequin.data.polygons],
+        all_triangles=False,
+    )
+    penetration_depths = []
+    for point in final_vertices:
+        nearest = mannequin_bvh.find_nearest(Vector(point))
+        if nearest is None:
+            continue
+        location, normal_at_surface, _face_index, _distance = nearest
+        signed = (Vector(point)-location).dot(normal_at_surface)
+        penetration_depths.append(signed*1000.0)
+    worst_penetration = min(penetration_depths, default=0.0)
+    penetration_vertices = sum(value < -2.0 for value in penetration_depths)
     report = {
-        "status": "passed" if not length_mismatches and seam_gap <= 12.0 and max_strain <= 1.5 and min_strain >= 0.5 else "failed",
+        "status": "passed" if not length_mismatches and seam_gap <= 12.0 and max_strain <= 1.5 and min_strain >= 0.5 and worst_penetration >= -2.0 else "failed",
         "method": "four_panel_blender_cloth_sewing",
         "panels": panel_reports,
         "sleeve_arm_mapping": {p["name"]:p["arm_mapping"] for p in sleeves},
@@ -515,6 +530,11 @@ def main():
         "edge_strain": {
             "edge_count":len(strain),"max_ratio":max_strain,"min_ratio":min_strain,
             "fraction_over_1_5":over,"fraction_under_0_5":under,
+        },
+        "body_penetration": {
+            "vertices_tested":len(penetration_depths),
+            "worst_signed_distance_mm":worst_penetration,
+            "vertices_penetrating_more_than_2mm":penetration_vertices,
         },
         "simulation": {"frames":scene.frame_end,"gravity_m_s2":[0,-9.81,0],
                        "sewing_springs":True,"body_collision":True,"self_collision":True},
