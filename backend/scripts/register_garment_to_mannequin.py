@@ -150,16 +150,20 @@ def register_garment_obj(
         & (registered[:, 1] <= shoulder_y + 0.025)
         & (registered[:, 1] >= min(pelvis_y, float(registered[:, 1].min())))
     )
-    # Six bands are anchored to shoulder, underarm and pelvis landmarks.
+    # The garment hem, not the mannequin pelvis, defines the lower garment
+    # segmentation extent. The pelvis may sit close to the shirt underarm
+    # landmark on some HMR2 poses; using it as the lower anchor collapses
+    # the middle bands and leaves one enormous lower-torso band.
     hem_y = float(registered[torso_mask, 1].min()) if np.any(torso_mask) else pelvis_y
+    if hem_y >= armpit_y:
+        raise ValueError("Garment hem must be below its underarm landmarks in mannequin Y coordinates.")
     anchors = np.asarray([
         shoulder_y,
         shoulder_y + 0.45 * (armpit_y - shoulder_y),
         armpit_y,
-        armpit_y + 0.34 * (pelvis_y - armpit_y),
-        armpit_y + 0.68 * (pelvis_y - armpit_y),
-        pelvis_y,
-        min(pelvis_y, hem_y),
+        armpit_y + 0.34 * (hem_y - armpit_y),
+        armpit_y + 0.68 * (hem_y - armpit_y),
+        hem_y,
     ], dtype=np.float64)
     anchors = np.sort(anchors)[::-1]
     region_names = ["shoulder_upper_chest", "chest", "underarm", "mid_torso", "waist", "lower_torso_hem"]
@@ -321,7 +325,7 @@ def register_garment_obj(
         "mannequin_surface_depth_referenced": True,
         "collision_resolved": False,
         "depth_reference": {
-            "method": "six_anatomical_torso_bands_and_independent_arm_surface_sampling",
+            "method": "six_garment_anchored_torso_bands_and_independent_arm_surface_sampling",
             "circumference_estimate_method": "diagnostic_torso_width_restricted_mesh_band",
             "mannequin_chest_depth_m": body_chest_depth,
             "mannequin_chest_circumference_estimate_m": body_chest_perimeter,
