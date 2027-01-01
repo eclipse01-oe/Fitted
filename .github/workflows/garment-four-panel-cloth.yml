@@ -1,0 +1,105 @@
+name: FITTED Four-Panel Cloth Reconstruction
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - ".github/workflows/garment-four-panel-cloth.yml"
+      - "backend/scripts/build_four_panel_cloth_scene.py"
+      - "backend/references/my-shirt-input.json"
+      - "backend/app/garment/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json"
+      - "backend/image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj"
+      - "backend/metadata/bfe753a7-b5a4-438f-8517-48309030677c.json"
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: "Cloth simulation frames"
+        required: false
+        default: "70"
+
+concurrency:
+  group: fitted-four-panel-cloth-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  reconstruct-and-drape:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender libegl1 libgl1
+          blender --version
+
+      - name: Build four panels and run cloth sewing simulation
+        env:
+          BLENDER_USER_CONFIG: /tmp/fitted-blender-config
+          BLENDER_USER_SCRIPTS: /tmp/fitted-blender-scripts
+          PYTHONUNBUFFERED: "1"
+        run: |
+          mkdir -p image/test/four-panel-cloth
+          FRAMES="${{ inputs.frames || '70' }}"
+          blender --background --python scripts/build_four_panel_cloth_scene.py --             --input references/my-shirt-input.json             --profile app/garment_config/measurement_profiles/mens_xl_regular_fit_tshirt.json             --mannequin image/blender/bfe753a7-b5a4-438f-8517-48309030677c.obj             --mannequin-metadata metadata/bfe753a7-b5a4-438f-8517-48309030677c.json             --output-dir image/test/four-panel-cloth             --frames "$FRAMES"
+
+      - name: Save four-panel renders and reports to dev
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A image/test/four-panel-cloth/
+          if ! git diff --cached --quiet; then
+            git commit -m "Save four-panel cloth reconstruction outputs"
+            for ATTEMPT in 1 2 3; do
+              git fetch origin dev
+              git rebase origin/dev
+              if git push origin HEAD:dev; then
+                break
+              fi
+              if [ "$ATTEMPT" -eq 3 ]; then
+                echo "Could not push generated outputs after 3 attempts."
+                exit 1
+              fi
+              git rebase --abort || true
+            done
+          else
+            echo "No four-panel outputs were generated."
+          fi
+
+      - name: Upload four-panel cloth results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fitted-four-panel-cloth-result
+          path: |
+            backend/image/test/four-panel-cloth/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Enforce four-panel reconstruction checks
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report_path = Path("image/test/four-panel-cloth/four-panel-cloth-report.json")
+          if not report_path.is_file():
+              raise SystemExit("Four-panel cloth report was not generated.")
+          report = json.loads(report_path.read_text())
+          print(json.dumps(report, indent=2))
+          if report.get("status") != "passed":
+              raise SystemExit("Four-panel cloth validation did not pass.")
+          expected = {"front_body", "back_body", "left_sleeve", "right_sleeve"}
+          actual = {p["name"] for p in report.get("panels", [])}
+          if actual != expected:
+              raise SystemExit(f"Expected exactly four panels; got {sorted(actual)}")
+          if len(report.get("seams", [])) != 10:
+              raise SystemExit("Expected ten explicit sewing relationships.")
+          print("Four panels, ten sewing relationships, cloth simulation and geometric checks passed.")
+          PY
