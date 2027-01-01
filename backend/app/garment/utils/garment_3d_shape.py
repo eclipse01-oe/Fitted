@@ -178,10 +178,17 @@ def shape_garment_3d(
     binary = mask > 0
     row_left = np.full(height, np.nan, dtype=np.float64)
     row_right = np.full(height, np.nan, dtype=np.float64)
+    # Restrict each row to the torso corridor between the two armpit
+    # landmarks. The full silhouette row also contains sleeve pixels; using
+    # that width here inflated torso depth by treating sleeve span as chest
+    # width (the broad slab visible in the mannequin preview).
+    torso_columns = np.arange(width, dtype=np.float64)
+    torso_corridor = (torso_columns >= left) & (torso_columns <= right)
     for row_index in np.flatnonzero(binary.any(axis=1)):
-        columns = np.flatnonzero(binary[row_index])
-        row_left[row_index] = float(columns[0])
-        row_right[row_index] = float(columns[-1])
+        columns = np.flatnonzero(binary[row_index] & torso_corridor)
+        if len(columns):
+            row_left[row_index] = float(columns[0])
+            row_right[row_index] = float(columns[-1])
     valid_rows = np.flatnonzero(np.isfinite(row_left) & np.isfinite(row_right))
     if len(valid_rows) < 2:
         raise PanelSewingError("Could not derive torso depth from garment silhouette rows.")
