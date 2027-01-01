@@ -152,6 +152,15 @@ def test_missing_back_is_explicitly_synthesized_from_front(tmp_path, monkeypatch
     assert result.back.source_type == "synthetic_estimated"
     assert result.back.image_rgba.shape == result.front.image_rgba.shape
     assert np.array_equal(result.back.image_rgba, np.flip(result.front.image_rgba, axis=1))
+    # Coordinates and view-relative side names must both be mirrored.
+    assert result.back.landmarks["shoulder_r"] == (
+        float(result.back.image_rgba.shape[1] - 1 - result.front.landmarks["shoulder_l"][0]),
+        result.front.landmarks["shoulder_l"][1],
+    )
+    assert result.back.landmarks["shoulder_l"] == (
+        float(result.back.image_rgba.shape[1] - 1 - result.front.landmarks["shoulder_r"][0]),
+        result.front.landmarks["shoulder_r"][1],
+    )
     assert result.front.pixels_per_mm == 1.0
     assert result.back.pixels_per_mm == 1.0
 
@@ -182,3 +191,25 @@ def test_landmark_detection_runs_on_original_image_before_segmentation(tmp_path,
     monkeypatch.setattr(processor, "_segment_and_crop", ordered_segment)
     processor.process(_input(front_path))
     assert calls[:2] == ["landmarks", "segmentation"]
+
+def test_mirror_landmarks_reflects_coordinates_and_swaps_view_relative_sides():
+    landmarks = {
+        "shoulder_l": (12.0, 20.0),
+        "shoulder_r": (88.0, 24.0),
+        "collar_l": (30.0, 10.0),
+        "collar_r": (70.0, 11.0),
+        "collar_center_outer": (50.0, 5.0),
+        "hem_center": (50.0, 90.0),
+    }
+
+    mirrored = PreprocessGarmentImage._mirror_landmarks_to_back_view(
+        landmarks, image_width=101
+    )
+
+    assert mirrored["shoulder_r"] == (88.0, 20.0)
+    assert mirrored["shoulder_l"] == (12.0, 24.0)
+    assert mirrored["collar_r"] == (70.0, 10.0)
+    assert mirrored["collar_l"] == (30.0, 11.0)
+    assert mirrored["collar_center_outer"] == (50.0, 5.0)
+    assert mirrored["hem_center"] == (50.0, 90.0)
+
