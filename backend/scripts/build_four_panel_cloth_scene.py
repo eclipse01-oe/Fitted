@@ -99,7 +99,7 @@ def make_body_pattern(chest_flat_mm, shoulder_mm, body_length_mm, armhole_depth_
                      (neck*0.7, shoulder_y-neck_depth_mm*0.75), (neck, shoulder_y), 24)
     # Ordered counter-clockwise outline with named, ordered seam paths.
     segments = [
-        ("left_shoulder", [(-neck, shoulder_y), (-shoulder, shoulder_y)]),
+        ("left_shoulder", [(-shoulder, shoulder_y), (-neck, shoulder_y)]),
         ("neckline", neckline),
         ("right_shoulder", [(neck, shoulder_y), (shoulder, shoulder_y)]),
         ("right_armhole", right_arm),
@@ -118,12 +118,11 @@ def make_body_pattern(chest_flat_mm, shoulder_mm, body_length_mm, armhole_depth_
     }
 
 
-def make_sleeve_pattern(upper_flat_mm, cuff_flat_mm, sleeve_length_mm, cap_samples=24):
+def make_sleeve_pattern(upper_flat_mm, cuff_flat_mm, sleeve_length_mm, target_half_length, cap_samples=24):
     upper = upper_flat_mm / 2.0
     cuff = cuff_flat_mm / 2.0
     # The sleeve-cap height is a pattern estimate because it is not supplied
     # as a measured input. Its curve is length-matched to the armhole seam.
-    target_half_length = 230.0
     cap_h = 150.0
     def cap_half(h):
         return cubic((0.0, -upper), (h*0.15, -upper),
@@ -163,8 +162,13 @@ def build_panel(name, segments, transform, rings=5):
         if boundary and math.dist(boundary[-1], pts[0]) < 1e-7:
             pts = pts[1:]
         start = len(boundary)
+        had_shared_start = bool(boundary) and math.dist(boundary[-1], pts[0]) < 1e-7
+        if had_shared_start:
+            pts = pts[1:]
+            named[seg_name] = [start - 1] + list(range(start, start + len(pts)))
+        else:
+            named[seg_name] = list(range(start, start + len(pts)))
         boundary.extend(pts)
-        named[seg_name] = list(range(start, len(boundary)))
     if len(boundary) > 1 and math.dist(boundary[0], boundary[-1]) < 1e-7:
         boundary.pop()
     if len(boundary) < 8:
@@ -299,7 +303,7 @@ def main():
     )
     body_right_len = polyline_length(body_seams["right_armhole"])
     sleeve_outline, sleeve_seams, cap_height = make_sleeve_pattern(
-        upper_sleeve, cuff_width, sleeve_length
+        upper_sleeve, cuff_width, sleeve_length, body_right_len
     )
     # Use the mannequin's actual front/back surface only to place the initial
     # flat panels outside the body. Cloth collision determines the final depth.
@@ -312,10 +316,13 @@ def main():
         # The sleeve pattern is laid flat beside the armhole. The simulation
         # will pull its cap to the front/back armhole and close its underarm.
         shoulder_x = center_x + sign*(shoulder/2000.0)
-        def sleeve_transform(x,y,sign=sign,shoulder_x=shoulder_x):
+        sleeve_front_z = get_surface_z(
+            mannequin_vertices, shoulder_y-armhole_depth/2000.0, True, shoulder_x
+        ) + 0.018
+        def sleeve_transform(x,y,sign=sign,shoulder_x=shoulder_x,sleeve_front_z=sleeve_front_z):
             return (shoulder_x + sign*x/1000.0,
                     shoulder_y - armhole_depth/2000.0 + y/1000.0,
-                    center_z + 0.02)
+                    sleeve_front_z)
         sleeve = build_panel(f"{side}_sleeve", sleeve_outline, sleeve_transform)
         sleeves.append(sleeve)
 
