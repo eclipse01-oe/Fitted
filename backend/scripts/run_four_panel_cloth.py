@@ -71,6 +71,28 @@ def _mask_row_span_mm(view, y_px, pixels_per_mm):
                 return float(xs[-1] - xs[0] + 1) / max(pixels_per_mm, 1e-8)
     return None
 
+
+def _mask_neckline_dimensions(view, pixels_per_mm, center_x_px):
+    """Read the front neckline opening directly from the normalized alpha mask."""
+    mask = view.image_rgba[:, :, 3] > 0
+    center = int(np.clip(round(float(center_x_px)), 1, mask.shape[1] - 2))
+    max_gap = 0
+    for row in range(min(240, mask.shape[0])):
+        left = np.flatnonzero(mask[row, :center])
+        right = np.flatnonzero(mask[row, center + 1:]) + center + 1
+        if len(left) and len(right):
+            max_gap = max(max_gap, int(right[0] - left[-1] - 1))
+    depth_px = None
+    for row in range(min(300, mask.shape[0])):
+        if mask[row, center]:
+            depth_px = row
+            break
+    if max_gap < 40 or depth_px is None:
+        return None, None
+    scale = max(float(pixels_per_mm), 1e-8)
+    return float(max_gap) / scale, float(depth_px) / scale
+
+
 def _polyline_length(points):
     p = np.asarray(points, dtype=np.float64)
     return float(np.linalg.norm(np.diff(p, axis=0), axis=1).sum())
@@ -348,13 +370,20 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
 
     collar_l = _point(front, "collar_l")
     collar_r = _point(front, "collar_r")
-    neck_width = float(np.linalg.norm(collar_r - collar_l)) / px_per_mm
+    landmark_neck_width = float(np.linalg.norm(collar_r - collar_l)) / px_per_mm
     shoulder_y = float((shoulder_l[1] + shoulder_r[1]) * 0.5)
     neck_center = _point(front, "collar_center_inner", required=False)
-    neck_depth = (
+    landmark_neck_depth = (
         max(20.0, float(neck_center[1] - shoulder_y) / px_per_mm)
         if neck_center is not None else 65.0
     )
+    mask_neck_width, mask_neck_depth = _mask_neckline_dimensions(
+        front, px_per_mm, float((collar_l[0] + collar_r[0]) * 0.5)
+    )
+    neck_width = mask_neck_width if mask_neck_width is not None else landmark_neck_width
+    neck_depth = mask_neck_depth if mask_neck_depth is not None else landmark_neck_depth
+    neck_source = "normalized_front_alpha_neckline" if mask_neck_width is not None else "normalized_landmarks"
+    back_neck_depth = max(12.0, neck_depth * 0.28)
     armhole_drop = float(np.mean([armpit_l[1], armpit_r[1]]) - shoulder_y) / px_per_mm
     armhole_drop = float(np.clip(armhole_drop, 120.0, 240.0))
 
@@ -406,7 +435,7 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
     back_pattern = _make_bodice(
         "back_bodice", width_mm=chest_flat, length_mm=body_length,
         shoulder_width_mm=shoulder_width, neck_width_mm=neck_width,
-        neck_depth_mm=max(12.0, neck_depth * 0.32), armhole_drop_mm=armhole_drop,
+        neck_depth_mm=back_neck_depth, armhole_drop_mm=armhole_drop,
         waist_width_mm=waist_flat, hem_width_mm=hem_flat, front=False,
     )
     nu = front_pattern["nu"]
@@ -510,6 +539,8 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "hem_width": hem_source,
             "bicep_width": bicep_source,
             "cuff_width": cuff_source,
+            "neckline": neck_source,
+            "back_neck_depth": "synthetic_back_ratio",
             "body_chest_circumference": body_chest_source,
             "image_scale": "front_armpit_span_to_finished_flat_chest_width",
         },
@@ -524,7 +555,7 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "sleeve_length": sleeve_length,
             "neck_width": neck_width,
             "front_neck_depth": neck_depth,
-            "back_neck_depth": max(12.0, neck_depth * 0.32),
+            "back_neck_depth": back_neck_depth,
             "armhole_drop": armhole_drop,
             "waist_flat_width": waist_flat,
             "hem_flat_width": hem_flat,
@@ -538,7 +569,8 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
             "Waist width is measured from both silhouette edges at a shared horizontal row, avoiding vertically mismatched landmark subtraction.",
             "Hem width is image-derived or estimated; verify against the physical garment.",
             "Body chest circumference may be an assumed sample value; finished chest ease is reported rather than silently applied.",
-            "The back image is synthetic in the current input, so back-specific shaping is provisional.",
+            "The back image is synthetic in the current input, so back neckline depth uses a conservative front-depth ratio.",
+            "Front neckline width and depth are measured from the normalized alpha opening when available.",
             "Neckband, hem turn-up, cuff turn-up and seam allowances are not yet included.",
         ],
         "pattern_is_measurement_driven": True,
