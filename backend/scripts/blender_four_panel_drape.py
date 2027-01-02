@@ -1,4 +1,5 @@
 # Anatomical camera and gravity alignment validated in workflow iteration 22.
+# Schema mapping targets distinguish front/back anatomical sleeve surfaces.
 """Blender-side four-panel sewing-spring cloth simulation and validation.
 
 The garment starts as four independently triangulated 2D pattern pieces in mm.
