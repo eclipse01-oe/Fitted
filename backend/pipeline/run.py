@@ -44,7 +44,7 @@ def main():
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
                 "required_errors": correspondence["required_error_count"],
-                "panel_placements": correspondence["panel_placements"],
+                "panel_resolution": correspondence["panel_resolution"],
                 "positioned_panels_status": positioned["status"],
                 "position_method": positioned.get("position_method"),
                 "panel_diagnostics": positioned.get("panel_diagnostics")}, indent=2), flush=True)
