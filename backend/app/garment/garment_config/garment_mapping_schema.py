@@ -99,10 +99,10 @@ _SHORT_SLEEVE_BACK = (
     _c("hem_center", "back", "back_bodice", "mid_hip", "hips", "center", "back"),
     _c("shoulder_r", "back", "left_sleeve", "left_shoulder", "leftShoulder", "left", "back"),
     _c("sleeve_r_inner_edge", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "back", fraction=0.12),
-    _c("cuff_r_center", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "front", fraction=0.55),
+    _c("cuff_r_center", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "back", fraction=0.55),
     _c("shoulder_l", "back", "right_sleeve", "right_shoulder", "rightShoulder", "right", "back"),
     _c("sleeve_l_inner_edge", "back", "right_sleeve", "right_shoulder", "rightArm", "right", "back", fraction=0.12),
-    _c("cuff_l_center", "back", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.55),
+    _c("cuff_l_center", "back", "right_sleeve", "right_shoulder", "rightArm", "right", "back", fraction=0.55),
 )
 
 SHORT_SLEEVE_SHIRT_MAPPING = GarmentMappingProfile(
