@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import numpy as np
+from app.utils.scale import height_scale
 
 def load_mannequin_artifact(obj_path, metadata_path):
     obj_path, metadata_path = Path(obj_path), Path(metadata_path)
@@ -23,6 +24,17 @@ def load_mannequin_artifact(obj_path, metadata_path):
     if not data.get("height"): raise ValueError("Mannequin reference height is missing.")
     count = sum(line.startswith("v ") for line in obj_path.read_text(encoding="utf-8").splitlines())
     if count != len(vertices): raise ValueError(f"OBJ/metadata vertex mismatch: {count} != {len(vertices)}.")
+    scale_m_per_model_unit = height_scale(vertices, float(data["height"])) / 100.0
+    # Match create_physical_mannequin_mesh(): 180-degree X rotation then metres.
+    physical_vertices_m = vertices.copy()
+    physical_vertices_m[:, 1:] *= -1.0
+    physical_vertices_m *= scale_m_per_model_unit
+    physical_joints_m = joints.copy()
+    physical_joints_m[:, 1:] *= -1.0
+    physical_joints_m *= scale_m_per_model_unit
     return {"obj_path": obj_path, "metadata_path": metadata_path, "uuid": data.get("uuid"),
-            "vertices": vertices, "faces": faces, "joints": joints, "height_cm": float(data["height"]),
+            "vertices": vertices, "faces": faces, "joints": joints,
+            "physical_vertices_m": physical_vertices_m, "physical_joints_m": physical_joints_m,
+            "scale_m_per_model_unit": scale_m_per_model_unit,
+            "height_cm": float(data["height"]),
             "coordinate_system": "physical_obj_y_up_metres"}
