@@ -41,7 +41,7 @@ class GarmentMappingProfile:
     name: str
     correspondences: tuple[LandmarkCorrespondence, ...]
     max_landmark_error_m: float = 0.035
-    max_surface_resolution_distance_m: float = 0.09
+    max_surface_resolution_distance_m: float = 0.18
     allow_planar_scale: bool = True
 
     def __post_init__(self):
