@@ -11726,6 +11726,18 @@
         "armhole_drop": 240.0,
         "waist_flat_width": 575.1315144542674,
         "hem_flat_width": 554.4067753594979
+      },
+      "landmark_vertex_indices": {
+        "shoulder_l": 0,
+        "shoulder_r": 24,
+        "armpit_l": 400,
+        "armpit_r": 424,
+        "collar_l": 6,
+        "collar_r": 18,
+        "collar_center_inner": 12,
+        "side_seam_l_mid": 600,
+        "side_seam_r_mid": 624,
+        "hem_center": 837
       }
     },
     {
@@ -23198,6 +23210,18 @@
         "armhole_drop": 240.0,
         "waist_flat_width": 575.1315144542674,
         "hem_flat_width": 554.4067753594979
+      },
+      "landmark_vertex_indices": {
+        "shoulder_l": 0,
+        "shoulder_r": 24,
+        "armpit_l": 400,
+        "armpit_r": 424,
+        "collar_l": 6,
+        "collar_r": 18,
+        "collar_center_inner": 12,
+        "side_seam_l_mid": 600,
+        "side_seam_r_mid": 624,
+        "hem_center": 837
       }
     },
     {
@@ -32016,6 +32040,16 @@
         "front_cap_exponent": 9.795418870653812,
         "back_cap_exponent": 9.795418870653812,
         "cap_height": 140.18919541350834
+      },
+      "landmark_vertex_indices": {
+        "shoulder_l": 16,
+        "shoulder_r": 16,
+        "sleeve_l_inner_edge": 0,
+        "sleeve_r_inner_edge": 32,
+        "sleeve_l_outer_edge_mid": 16,
+        "sleeve_r_outer_edge_mid": 16,
+        "cuff_l_center": 643,
+        "cuff_r_center": 643
       }
     },
     {
@@ -40834,6 +40868,16 @@
         "front_cap_exponent": 9.795418870653812,
         "back_cap_exponent": 9.795418870653812,
         "cap_height": 140.18919541350834
+      },
+      "landmark_vertex_indices": {
+        "shoulder_l": 16,
+        "shoulder_r": 16,
+        "sleeve_l_inner_edge": 0,
+        "sleeve_r_inner_edge": 32,
+        "sleeve_l_outer_edge_mid": 16,
+        "sleeve_r_outer_edge_mid": 16,
+        "cuff_l_center": 643,
+        "cuff_r_center": 643
       }
     }
   ],
