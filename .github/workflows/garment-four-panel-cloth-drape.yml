@@ -7,6 +7,7 @@ on:
     paths:
       - "backend/scripts/run_four_panel_cloth.py"
       - "backend/scripts/blender_four_panel_drape.py"
+      - "backend/pipeline/**"
       - "backend/app/garment/utils/preprocess_garment_image.py"
       - "backend/app/garment/utils/garmentiq_landmark_detector.py"
       - "backend/app/garment/garment_config/**"
