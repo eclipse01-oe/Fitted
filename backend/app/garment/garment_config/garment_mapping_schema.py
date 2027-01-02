@@ -41,14 +41,15 @@ class GarmentMappingProfile:
     name: str
     correspondences: tuple[LandmarkCorrespondence, ...]
     max_landmark_error_m: float = 0.035
+    max_surface_resolution_distance_m: float = 0.09
     allow_planar_scale: bool = True
 
     def __post_init__(self):
         keys = [(item.view, item.garment_landmark, item.panel) for item in self.correspondences]
         if len(keys) != len(set(keys)):
             raise ValueError(f"Duplicate garment landmark in mapping profile {self.name!r}.")
-        if self.max_landmark_error_m <= 0:
-            raise ValueError("max_landmark_error_m must be positive.")
+        if self.max_landmark_error_m <= 0 or self.max_surface_resolution_distance_m <= 0:
+            raise ValueError("Mapping validation tolerances must be positive.")
 
 
 def _c(name, view, panel, joint=None, region=None, side="center",
@@ -68,13 +69,13 @@ def _c(name, view, panel, joint=None, region=None, side="center",
 _SHORT_SLEEVE_FRONT = (
     _c("shoulder_l", "front", "front_bodice", "left_shoulder", "leftShoulder", "left", "front"),
     _c("shoulder_r", "front", "front_bodice", "right_shoulder", "rightShoulder", "right", "front"),
-    _c("armpit_l", "front", "front_bodice", "left_shoulder", "leftArm", "left", "front"),
-    _c("armpit_r", "front", "front_bodice", "right_shoulder", "rightArm", "right", "front"),
+    _c("armpit_l", "front", "front_bodice", "left_shoulder", "leftArm", "left", "front", fraction=0.12),
+    _c("armpit_r", "front", "front_bodice", "right_shoulder", "rightArm", "right", "front", fraction=0.12),
     _c("collar_l", "front", "front_bodice", "neck", "neck", "left", "front"),
     _c("collar_r", "front", "front_bodice", "neck", "neck", "right", "front"),
     _c("collar_center_inner", "front", "front_bodice", "neck", "neck", "center", "front"),
-    _c("side_seam_l_mid", "front", "front_bodice", "mid_hip", "spine1", "left", "front"),
-    _c("side_seam_r_mid", "front", "front_bodice", "mid_hip", "spine1", "right", "front"),
+    _c("side_seam_l_mid", "front", "front_bodice", None, "spine1", "left", "front"),
+    _c("side_seam_r_mid", "front", "front_bodice", None, "spine1", "right", "front"),
     _c("hem_center", "front", "front_bodice", "mid_hip", "hips", "center", "front"),
     _c("shoulder_l", "front", "left_sleeve", "left_shoulder", "leftShoulder", "left", "front"),
     _c("sleeve_l_inner_edge", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "front", fraction=0.12),
@@ -82,19 +83,19 @@ _SHORT_SLEEVE_FRONT = (
     _c("shoulder_r", "front", "right_sleeve", "right_shoulder", "rightShoulder", "right", "front"),
     _c("sleeve_r_inner_edge", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.12),
     _c("cuff_r_center", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.55),
-    _c("sleeve_l_outer_edge_mid", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "left"),
-    _c("sleeve_r_outer_edge_mid", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "right"),
+    _c("sleeve_l_outer_edge_mid", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "any", fraction=0.35),
+    _c("sleeve_r_outer_edge_mid", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "any", fraction=0.35),
 )
 _SHORT_SLEEVE_BACK = (
     _c("shoulder_r", "back", "back_bodice", "left_shoulder", "leftShoulder", "left", "back"),
     _c("shoulder_l", "back", "back_bodice", "right_shoulder", "rightShoulder", "right", "back"),
-    _c("armpit_r", "back", "back_bodice", "left_shoulder", "leftArm", "left", "back"),
-    _c("armpit_l", "back", "back_bodice", "right_shoulder", "rightArm", "right", "back"),
+    _c("armpit_r", "back", "back_bodice", "left_shoulder", "leftArm", "left", "back", fraction=0.12),
+    _c("armpit_l", "back", "back_bodice", "right_shoulder", "rightArm", "right", "back", fraction=0.12),
     _c("collar_r", "back", "back_bodice", "neck", "neck", "left", "back"),
     _c("collar_l", "back", "back_bodice", "neck", "neck", "right", "back"),
     _c("collar_center_inner", "back", "back_bodice", "neck", "neck", "center", "back"),
-    _c("side_seam_r_mid", "back", "back_bodice", "mid_hip", "spine1", "left", "back"),
-    _c("side_seam_l_mid", "back", "back_bodice", "mid_hip", "spine1", "right", "back"),
+    _c("side_seam_r_mid", "back", "back_bodice", None, "spine1", "left", "back"),
+    _c("side_seam_l_mid", "back", "back_bodice", None, "spine1", "right", "back"),
     _c("hem_center", "back", "back_bodice", "mid_hip", "hips", "center", "back"),
     _c("shoulder_r", "back", "left_sleeve", "left_shoulder", "leftShoulder", "left", "back"),
     _c("sleeve_r_inner_edge", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "back", fraction=0.12),
