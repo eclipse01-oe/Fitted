@@ -1,24 +1,24 @@
 {
   "seam_pair_count": 158,
-  "seam_gap_max_m": 0.050302087908054745,
-  "seam_gap_mean_m": 0.004358403962650092,
+  "seam_gap_max_m": 0.023424119960992952,
+  "seam_gap_mean_m": 0.0037151452599094616,
   "seam_gaps_by_name": {
-    "left_armhole_back": 0.014640331030548678,
-    "left_armhole_front": 0.050302087908054745,
+    "left_armhole_back": 0.022631822824696956,
+    "left_armhole_front": 0.023424119960992952,
     "left_shoulder": 0.0,
-    "left_side": 0.013202464149068442,
-    "left_sleeve_underarm": 0.012771089000307503,
-    "right_armhole_back": 0.009833794160894437,
-    "right_armhole_front": 0.014038548761040196,
+    "left_side": 0.007583039862505637,
+    "left_sleeve_underarm": 0.004305955301806429,
+    "right_armhole_back": 0.009937749034557491,
+    "right_armhole_front": 0.016951181300765127,
     "right_shoulder": 0.0,
-    "right_side": 0.006674083305367727,
-    "right_sleeve_underarm": 0.009583830297613415
+    "right_side": 0.005943324695811614,
+    "right_sleeve_underarm": 0.006531420681106966
   },
-  "edge_strain_max": 2.7285220710140514,
-  "edge_strain_min": 0.5116522830689925,
-  "edge_strain_p95": 1.3151958227798697,
-  "penetrating_vertex_count": 1777,
-  "max_penetration_m": 0.09741390271480554,
+  "edge_strain_max": 2.1883799055323037,
+  "edge_strain_min": 0.501944793579187,
+  "edge_strain_p95": 1.2749472364968537,
+  "penetrating_vertex_count": 1338,
+  "max_penetration_m": 0.09915067412657663,
   "garment_vertices": 3020,
   "garment_faces": 5600,
   "criteria": {
@@ -30,13 +30,13 @@
   "status": "failed",
   "welded_topology": {
     "weld_tolerance_m": 0.005,
-    "seam_pairs_welded": 102,
-    "seam_pairs_skipped": 56,
-    "vertex_count": 2918,
+    "seam_pairs_welded": 116,
+    "seam_pairs_skipped": 42,
+    "vertex_count": 2904,
     "face_count": 5600,
     "connected_component_count": 1,
-    "boundary_loop_count": 14,
-    "boundary_edge_count": 264,
+    "boundary_loop_count": 10,
+    "boundary_edge_count": 228,
     "boundary_degree_issue_count": 2,
     "nonmanifold_edge_count": 0,
     "status": "failed"
@@ -122,80 +122,80 @@
       -0.23403693735599518,
       0.9721012115478516
     ],
-    "front_depth_m": 0.0780550524563296,
-    "back_depth_m": -0.09367559356614946,
+    "front_depth_m": 0.07808366134995595,
+    "back_depth_m": -0.0944153048854787,
     "regional_cross_sections": [
       {
         "down_from_shoulder_m": 0.0,
-        "lateral_radius_m": 0.21609629991726254,
-        "depth_center_m": -0.0078102705549099385,
-        "depth_radius_m": 0.08586532301123953
+        "lateral_radius_m": 0.2071427177448641,
+        "depth_center_m": -0.008165821767761372,
+        "depth_radius_m": 0.08624948311771732
       },
       {
         "down_from_shoulder_m": 0.04,
-        "lateral_radius_m": 0.22911962716898415,
-        "depth_center_m": -0.0032898876772378613,
-        "depth_radius_m": 0.09408209303364856
+        "lateral_radius_m": 0.20879864035523496,
+        "depth_center_m": -0.00392337373341433,
+        "depth_radius_m": 0.09520600221003406
       },
       {
         "down_from_shoulder_m": 0.08,
-        "lateral_radius_m": 0.24036108057407546,
-        "depth_center_m": 0.0014995361634646542,
-        "depth_radius_m": 0.09819591284467606
+        "lateral_radius_m": 0.20376255813462196,
+        "depth_center_m": 0.0011162643437273856,
+        "depth_radius_m": 0.09913379260106012
       },
       {
         "down_from_shoulder_m": 0.12,
-        "lateral_radius_m": 0.3058559507044265,
-        "depth_center_m": 0.005253335639281438,
-        "depth_radius_m": 0.09779095090270856
+        "lateral_radius_m": 0.2017254718462937,
+        "depth_center_m": 0.004046490439213811,
+        "depth_radius_m": 0.10066694442648441
       },
       {
         "down_from_shoulder_m": 0.16,
-        "lateral_radius_m": 0.32380240405909716,
-        "depth_center_m": 0.0054422800356405746,
-        "depth_radius_m": 0.0963765648280969
+        "lateral_radius_m": 0.14317822027078364,
+        "depth_center_m": 0.005451819479640109,
+        "depth_radius_m": 0.10062946284451754
       },
       {
         "down_from_shoulder_m": 0.2,
-        "lateral_radius_m": 0.32380240405909716,
-        "depth_center_m": 0.009403493592981246,
-        "depth_radius_m": 0.09684837441891432
+        "lateral_radius_m": 0.134395215427503,
+        "depth_center_m": 0.012138752786268012,
+        "depth_radius_m": 0.10223859308898682
       },
       {
         "down_from_shoulder_m": 0.24,
-        "lateral_radius_m": 0.32794190832646564,
-        "depth_center_m": 0.017170207196613774,
-        "depth_radius_m": 0.10351922081317752
+        "lateral_radius_m": 0.13102274130505975,
+        "depth_center_m": 0.01724801278905943,
+        "depth_radius_m": 0.10405330513603986
       },
       {
         "down_from_shoulder_m": 0.28,
-        "lateral_radius_m": 0.3298635131213814,
-        "depth_center_m": 0.04392938278615475,
-        "depth_radius_m": 0.12873234823346139
+        "lateral_radius_m": 0.134334885107819,
+        "depth_center_m": 0.01938851148443064,
+        "depth_radius_m": 0.10419147693173728
       },
       {
         "down_from_shoulder_m": 0.32,
-        "lateral_radius_m": 0.33028803223278375,
-        "depth_center_m": 0.08026428254670463,
-        "depth_radius_m": 0.16444851211854256
+        "lateral_radius_m": 0.1360730710439384,
+        "depth_center_m": 0.019800777145428577,
+        "depth_radius_m": 0.10398500671726651
       },
       {
         "down_from_shoulder_m": 0.36,
-        "lateral_radius_m": 0.3311472381348722,
-        "depth_center_m": 0.09352871778755797,
-        "depth_radius_m": 0.18512701677755103
+        "lateral_radius_m": 0.13680222085677088,
+        "depth_center_m": 0.015536851071374258,
+        "depth_radius_m": 0.10713515006136731
       },
       {
         "down_from_shoulder_m": 0.4,
-        "lateral_radius_m": 0.3354275818448514,
-        "depth_center_m": 0.09691355403047056,
-        "depth_radius_m": 0.1999161951476708
+        "lateral_radius_m": 0.14516548283863812,
+        "depth_center_m": 0.0038300355052342666,
+        "depth_radius_m": 0.10683267662243452
       },
       {
         "down_from_shoulder_m": 0.44,
-        "lateral_radius_m": 0.3360074268421158,
-        "depth_center_m": 0.09626420689164661,
-        "depth_radius_m": 0.2023971419839654
+        "lateral_radius_m": 0.14835887325461955,
+        "depth_center_m": 0.005292536130582448,
+        "depth_radius_m": 0.11142547122290125
       },
       {
         "down_from_shoulder_m": 0.48,
@@ -242,6 +242,7 @@
     ],
     "panel_surface_mapping": "regional_mannequin_cross_section_arc_length",
     "surface_clearance_m": 0.006,
+    "torso_lateral_sample_limit_m": 0.22611965304723752,
     "torso_axis_source": "shoulder_center_to_pelvis_joint"
   },
   "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment"
