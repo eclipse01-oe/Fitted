@@ -524,6 +524,7 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
         "garment_id": data.get("garment_id"),
         "profile_name": data.get("profile_name"),
         "normalization_source": normalization_source,
+        "normalized_landmarks": landmark_report,
         "panel_count": 4,
         "panels": panels,
         "vertices_mm": flat_vertices,
