@@ -53,7 +53,7 @@ jobs:
           OMP_NUM_THREADS: "1"
           PYTHONUNBUFFERED: "1"
         run: |
-          python3 scripts/run_four_panel_cloth.py \
+          PYTHONPATH=. python3 -m pipeline.run \
             --input references/my-shirt-input.json \
             --output-dir image/test/four-panel-cloth \
             --normalized-cache-dir image/test/two-panel-sewing \
