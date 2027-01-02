@@ -43,7 +43,8 @@ def main():
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
                 "required_errors": correspondence["required_error_count"],
-                "panel_placements": correspondence["panel_placements"],\n                "positioned_panels_status": positioned["status"]}, indent=2), flush=True)
+                "panel_placements": correspondence["panel_placements"],
+                "positioned_panels_status": positioned["status"]}, indent=2), flush=True)
 
     fit_four_panel_garment(a.output_dir/"four-panel-pattern.json",a.mannequin_obj,a.mannequin_metadata,
                            a.blender_script,a.output_dir,a.blender)
