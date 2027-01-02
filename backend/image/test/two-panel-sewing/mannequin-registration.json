@@ -1,0 +1,284 @@
+{
+  "status": "landmark_aligned",
+  "coordinate_system": {
+    "name": "mannequin_world",
+    "up_axis": "Y",
+    "horizontal_axis": "X",
+    "depth_axis": "Z",
+    "unit": "metre"
+  },
+  "alignment": {
+    "method": "rigid_initial_alignment_then_shared_anatomical_landmark_tps",
+    "garment_left_image_landmark_maps_to": "mannequin_right_shoulder",
+    "garment_right_image_landmark_maps_to": "mannequin_left_shoulder",
+    "garment_shoulder_width_m": 0.5102605633399471,
+    "mannequin_shoulder_joint_width_m": 0.33249886738751105,
+    "shoulder_width_difference_m": 0.17776169595243602,
+    "shoulder_midpoint_translation_m": [
+      -0.469764385034395,
+      0.658929775039309
+    ],
+    "rotation_matrix_2d": [
+      [
+        0.9956036023723556,
+        0.09366678676664665
+      ],
+      [
+        -0.09366678676664665,
+        0.9956036023723556
+      ]
+    ],
+    "shoulder_width_scaled_or_deformed": true
+  },
+  "landmark_mapping": {
+    "method": "shared_thin_plate_spline_from_front_back_anatomical_landmarks",
+    "control_landmarks": [
+      "shoulder_l",
+      "shoulder_r",
+      "collar_center_outer",
+      "collar_center_inner",
+      "armpit_l",
+      "armpit_r",
+      "cuff_l_center",
+      "cuff_r_center",
+      "side_seam_l_upper",
+      "side_seam_l_mid",
+      "side_seam_r_upper",
+      "side_seam_r_mid",
+      "hem_l_corner",
+      "hem_r_corner",
+      "hem_center"
+    ],
+    "unique_control_count": 15,
+    "max_control_residual_m": 7.86203738230996e-07,
+    "mean_control_residual_m": 2.68160633087572e-07,
+    "front_back_share_same_warp": true,
+    "targets": {
+      "shoulder_l": [
+        -0.16669342169214107,
+        0.6193540476387346
+      ],
+      "shoulder_r": [
+        0.16578465162335107,
+        0.6156355024398835
+      ],
+      "collar_center_outer": [
+        0.0008839590681722082,
+        0.693789056119002
+      ],
+      "collar_center_inner": [
+        0.0008839590681722082,
+        0.681789056119002
+      ],
+      "armpit_l": [
+        -0.297104323,
+        0.5242970117056598
+      ],
+      "armpit_r": [
+        0.248880523,
+        0.5242970117056598
+      ],
+      "cuff_l_center": [
+        -0.3816144766191216,
+        0.4100481945216423
+      ],
+      "cuff_r_center": [
+        0.3598239148671739,
+        0.386836979018524
+      ],
+      "side_seam_l_upper": [
+        -0.297104323,
+        0.5242970117056598
+      ],
+      "side_seam_l_mid": [
+        -0.375378595,
+        0.22719230808595348
+      ],
+      "side_seam_r_upper": [
+        0.248880523,
+        0.5242970117056598
+      ],
+      "side_seam_r_mid": [
+        0.34050926000000004,
+        0.28634718489620536
+      ],
+      "hem_l_corner": [
+        -0.14324804,
+        -0.10250522496069092
+      ],
+      "hem_r_corner": [
+        0.12452156,
+        -0.10250522496069092
+      ],
+      "hem_center": [
+        -0.009363239999999995,
+        -0.10250522496069092
+      ]
+    },
+    "hem_target_y_m": -0.10250522496069092,
+    "sleeve_target_length_m": 0.3,
+    "mannequin_fitted": false
+  },
+  "scale": {
+    "method": "existing_uniform_height_ratio_plus_mm_to_m",
+    "human_reference_height_cm": 160.0,
+    "mannequin_height_cm": 160.0,
+    "factor": 1.0
+  },
+  "garment_bounds_m": {
+    "min": [
+      -0.4133312807958231,
+      -0.1823775766453301,
+      -0.21201524473000002
+    ],
+    "max": [
+      0.44066108868539894,
+      0.6996742423465281,
+      0.258726979453837
+    ],
+    "dimensions": [
+      0.853992369481222,
+      0.8820518189918582,
+      0.47074222418383704
+    ]
+  },
+  "mannequin_bounds_m": {
+    "min": [
+      -0.39706144,
+      -0.65360629,
+      -0.16552347
+    ],
+    "max": [
+      0.35460933,
+      0.94639371,
+      0.26014471
+    ],
+    "dimensions": [
+      0.75167077,
+      1.6,
+      0.42566818
+    ]
+  },
+  "mannequin_fitted": false,
+  "garment_dimensions_preserved": false,
+  "garment_xy_dimensions_preserved": false,
+  "garment_shell_depth_preserved": false,
+  "mannequin_surface_depth_referenced": true,
+  "collision_resolved": false,
+  "depth_reference": {
+    "method": "six_post-placement_anatomical_regions_with_independent_arm_surface_sampling",
+    "circumference_estimate_method": "diagnostic_torso_width_restricted_mesh_band",
+    "mannequin_chest_depth_m": 0.19853608,
+    "mannequin_chest_circumference_estimate_m": 0.8987995343184273,
+    "garment_finished_chest_circumference_m": 1.18,
+    "chest_ease_m": 0.28120046568157264,
+    "preview_clearance_each_side_m": 0.005,
+    "mean_sampled_torso_depth_m": 0.10567040949174147,
+    "torso_vertices_surface_referenced": 9380,
+    "regions": [
+      {
+        "name": "shoulder_upper_chest",
+        "y_range_m": [
+          0.5755557815391669,
+          0.617494775039309
+        ],
+        "vertex_count": 1588,
+        "mean_front_depth_m": 0.10437776765781412,
+        "mean_back_depth_m": -0.0220522259996466,
+        "mean_surface_depth_m": 0.12642999365746074,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "chest",
+        "y_range_m": [
+          0.5242970117056598,
+          0.5755557815391669
+        ],
+        "vertex_count": 1820,
+        "mean_front_depth_m": 0.07645530329053406,
+        "mean_back_depth_m": -0.020370008816060468,
+        "mean_surface_depth_m": 0.09682531210659454,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "underarm",
+        "y_range_m": [
+          0.28402765166632316,
+          0.5242970117056598
+        ],
+        "vertex_count": 1842,
+        "mean_front_depth_m": 0.06535644458161291,
+        "mean_back_depth_m": -0.038616424095184156,
+        "mean_surface_depth_m": 0.10397286867679707,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "mid_torso",
+        "y_range_m": [
+          0.04375829162698658,
+          0.28402765166632316
+        ],
+        "vertex_count": 1476,
+        "mean_front_depth_m": 0.07899408139706512,
+        "mean_back_depth_m": -0.0727416907517216,
+        "mean_surface_depth_m": 0.15173577214878672,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "waist",
+        "y_range_m": [
+          -0.07637638839268168,
+          0.04375829162698658
+        ],
+        "vertex_count": 1292,
+        "mean_front_depth_m": 0.04111066962718255,
+        "mean_back_depth_m": -0.045811485569592504,
+        "mean_surface_depth_m": 0.08692215519677506,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "lower_torso_hem",
+        "y_range_m": [
+          -0.1823775766453301,
+          -0.07637638839268168
+        ],
+        "vertex_count": 2080,
+        "mean_front_depth_m": 0.04621023932659929,
+        "mean_back_depth_m": -0.031810649508522304,
+        "mean_surface_depth_m": 0.0780208888351216,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      }
+    ],
+    "sleeves": [
+      {
+        "name": "wearer_right_sleeve",
+        "vertex_count": 604,
+        "mean_front_depth_m": 0.0426980624282646,
+        "mean_back_depth_m": -0.020593849178614128,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      },
+      {
+        "name": "wearer_left_sleeve",
+        "vertex_count": 688,
+        "mean_front_depth_m": 0.05260418248611508,
+        "mean_back_depth_m": -0.019465386531519524,
+        "preview_clearance_each_side_m": 0.005,
+        "status": "mapped"
+      }
+    ],
+    "sleeve_depth_preserved": false
+  },
+  "warnings": [
+    "This is landmark-based geometric registration, not cloth draping or fitting.",
+    "The landmark warp can deform XY geometry to satisfy anatomical controls; original measurements remain reported separately.",
+    "Front and back panels share one anatomical landmark position warp to preserve paired sewing boundaries.",
+    "Six regional depth intervals are applied only after landmark-based positional placement; sleeves use separate arm-side surface samples."
+  ]
+}
