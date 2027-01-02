@@ -1,0 +1,138 @@
+"""Resolve semantic garment landmarks onto the loaded mannequin surface.
+
+This stage establishes landmark position in the mannequin's lateral/vertical
+plane. It deliberately does not assign garment depth; regional depth profiling
+is a subsequent, separate operation.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from app.utils.joint_utils import get_joint, get_spine
+from app.utils.smpl_seg_utils import get_region
+from app.garment.utils.garment_landmark_utils import resolve_panel_landmark_vertex
+
+
+def _physical_joint(joint: np.ndarray, scale: float) -> np.ndarray:
+    point = np.asarray(joint, dtype=np.float64).copy()
+    point[1:] *= -1.0
+    return point * scale
+
+
+def _surface_candidates(vertices: np.ndarray, region: str | None) -> tuple[np.ndarray, np.ndarray]:
+    if region is None:
+        ids = np.arange(len(vertices), dtype=np.int64)
+    else:
+        ids = np.asarray(get_region(region), dtype=np.int64)
+        ids = ids[(ids >= 0) & (ids < len(vertices))]
+    if not len(ids):
+        raise ValueError(f"Mannequin region {region!r} contains no valid vertices.")
+    return ids, vertices[ids]
+
+
+def resolve_mannequin_target(target, *, vertices_m: np.ndarray, joints_model: np.ndarray,
+                             scale_m_per_model_unit: float) -> dict:
+    """Resolve a semantic joint/region target to a real surface vertex.
+
+    Vertex IDs are resolved at runtime and never stored in garment profiles.
+    Front/back selection uses the mannequin depth axis (physical Z).
+    """
+    vertices = np.asarray(vertices_m, dtype=np.float64)
+    joints = np.asarray(joints_model, dtype=np.float64)
+    if vertices.ndim != 2 or vertices.shape[1] != 3 or not np.isfinite(vertices).all():
+        raise ValueError("vertices_m must be a finite (N,3) array.")
+    if joints.ndim != 2 or joints.shape[1] != 3 or not np.isfinite(joints).all():
+        raise ValueError("joints_model must be a finite (N,3) array.")
+    virtual = get_spine(joints)
+    if target.joint:
+        anchor = _physical_joint(get_joint(joints, target.joint), scale_m_per_model_unit)
+    elif target.region in ("spine", "spine1", "spine2"):
+        key = {"spine": "spine1", "spine1": "spine1", "spine2": "spine2"}[target.region]
+        anchor = _physical_joint(virtual[key], scale_m_per_model_unit)
+    else:
+        anchor = vertices.mean(axis=0)
+
+    if target.joint_fraction is not None:
+        if not target.joint:
+            raise ValueError("joint_fraction requires a target joint.")
+        side_joint = "left_elbow" if target.side == "left" else "right_elbow"
+        limb_end = _physical_joint(get_joint(joints, side_joint), scale_m_per_model_unit)
+        anchor = anchor + float(target.joint_fraction) * (limb_end - anchor)
+
+    anchor = anchor + np.array([target.lateral_offset_m, target.vertical_offset_m, 0.0])
+    ids, candidates = _surface_candidates(vertices, target.region)
+    # Restrict lateral half-space for left/right targets in physical X.
+    if target.side == "left":
+        keep = candidates[:, 0] >= np.median(vertices[:, 0])
+    elif target.side == "right":
+        keep = candidates[:, 0] <= np.median(vertices[:, 0])
+    else:
+        keep = np.ones(len(candidates), dtype=bool)
+    # The HMR2 physical mesh faces forward along +Z after the established flip.
+    if target.surface == "front":
+        keep &= candidates[:, 2] >= np.quantile(vertices[:, 2], 0.55)
+    elif target.surface == "back":
+        keep &= candidates[:, 2] <= np.quantile(vertices[:, 2], 0.45)
+    if not np.any(keep):
+        raise ValueError(f"No mannequin surface candidates remain for {target}.")
+    candidate_ids, candidate_points = ids[keep], candidates[keep]
+    distances = np.linalg.norm(candidate_points - anchor[None, :], axis=1)
+    chosen = int(np.argmin(distances))
+    vertex_id = int(candidate_ids[chosen])
+    return {
+        "vertex_index": vertex_id,
+        "point_m": vertices[vertex_id].tolist(),
+        "anchor_m": anchor.tolist(),
+        "distance_m": float(distances[chosen]),
+        "joint": target.joint,
+        "region": target.region,
+        "side": target.side,
+        "surface": target.surface,
+    }
+
+
+def build_correspondence_report(mapping_profile, pattern: dict, normalized_landmarks: dict,
+                                mannequin: dict, *, scale_m_per_model_unit: float) -> dict:
+    """Resolve every declared landmark and report missing/low-quality matches."""
+    panels = {item["name"]: item for item in pattern.get("panels", [])}
+    records, errors = [], []
+    for rule in mapping_profile.correspondences:
+        key = f"{rule.view}.{rule.garment_landmark}"
+        try:
+            panel = panels[rule.panel]
+            garment = resolve_panel_landmark_vertex(
+                panel, rule.garment_landmark, normalized_landmarks, rule.view
+            )
+            body = resolve_mannequin_target(
+                rule.target, vertices_m=mannequin["vertices_m"],
+                joints_model=mannequin["joints"], scale_m_per_model_unit=scale_m_per_model_unit,
+            )
+            records.append({
+                "landmark": key, "panel": rule.panel,
+                "garment_vertex_index": garment["vertex_index"],
+                "garment_point_mm": garment["point_mm"],
+                "garment_resolution": garment["method"],
+                "mannequin_vertex_index": body["vertex_index"],
+                "mannequin_point_m": body["point_m"],
+                "mannequin_anchor_m": body["anchor_m"],
+                "surface_resolution_distance_m": body["distance_m"],
+                "target": {"joint": body["joint"], "region": body["region"],
+                           "side": body["side"], "surface": body["surface"]},
+                "status": "resolved",
+            })
+        except (KeyError, ValueError, IndexError) as exc:
+            records.append({"landmark": key, "panel": rule.panel,
+                            "status": "missing", "error": str(exc)})
+            if rule.required:
+                errors.append({"landmark": key, "error": str(exc)})
+    return {
+        "schema_version": 1,
+        "mapping_profile": mapping_profile.name,
+        "coordinate_stage": "landmark_position_only_depth_not_assigned",
+        "correspondence_count": len(records),
+        "resolved_count": sum(item["status"] == "resolved" for item in records),
+        "required_error_count": len(errors),
+        "status": "passed" if not errors else "failed",
+        "correspondences": records,
+        "errors": errors,
+    }
