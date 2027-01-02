@@ -68,11 +68,16 @@ def resolve_mannequin_target(target, *, vertices_m: np.ndarray, joints_model: np
         keep = candidates[:, 0] <= np.median(vertices[:, 0])
     else:
         keep = np.ones(len(candidates), dtype=bool)
-    # The HMR2 physical mesh faces forward along +Z after the established flip.
-    if target.surface == "front":
-        keep &= candidates[:, 2] >= np.quantile(vertices[:, 2], 0.55)
-    elif target.surface == "back":
-        keep &= candidates[:, 2] <= np.quantile(vertices[:, 2], 0.45)
+    if not np.any(keep):
+        raise ValueError(f"No mannequin vertices remain on requested side for {target}.")
+    # Split front/back within the selected anatomical region and side. A global
+    # body-wide depth threshold incorrectly removes shoulder/arm candidates.
+    if target.surface in ("front", "back"):
+        local_depth_midpoint = float(np.median(candidates[keep, 2]))
+        if target.surface == "front":
+            keep &= candidates[:, 2] >= local_depth_midpoint
+        else:
+            keep &= candidates[:, 2] <= local_depth_midpoint
     if not np.any(keep):
         raise ValueError(f"No mannequin surface candidates remain for {target}.")
     candidate_ids, candidate_points = ids[keep], candidates[keep]
