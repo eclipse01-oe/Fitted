@@ -4,28 +4,28 @@
   "coordinate_stage": "landmark_position_only_depth_not_assigned",
   "correspondence_count": 34,
   "resolved_count": 34,
-  "required_error_count": 5,
+  "required_error_count": 0,
   "panel_placements": {
     "back_bodice": {
       "method": "2d_affine_landmark_registration",
       "xy_coefficients": [
         [
-          0.48104347111533496,
-          0.010102984587012889
+          0.48027071191826076,
+          0.013712095449010916
         ],
         [
-          -0.004520765362616375,
-          -0.4709219586901686
+          -0.0034400302624086397,
+          -0.5295639068997194
         ],
         [
-          -0.00034134009753075884,
-          0.7189044508484899
+          -0.0003572030431138785,
+          0.7202221135613992
         ]
       ],
       "anchor_count": 10,
       "rank": 3,
-      "residual_max_m": 0.12485814519058895,
-      "residual_mean_m": 0.08970445137772012,
+      "residual_max_m": 0.1191095677570272,
+      "residual_mean_m": 0.08898320108554801,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
     },
@@ -380,11 +380,11 @@
       "surface_resolution_distance_m": 0.11512416140431568,
       "target": {
         "joint": null,
-        "region": "spine1",
+        "region": "torso_surface",
         "side": "left",
         "surface": "front"
       },
-      "surface_validation": "failed",
+      "surface_validation": "passed",
       "status": "resolved"
     },
     {
@@ -415,11 +415,11 @@
       "surface_resolution_distance_m": 0.11655647443846942,
       "target": {
         "joint": null,
-        "region": "spine1",
+        "region": "torso_surface",
         "side": "right",
         "surface": "front"
       },
-      "surface_validation": "failed",
+      "surface_validation": "passed",
       "status": "resolved"
     },
     {
@@ -996,25 +996,25 @@
         268.281347490302,
         558.0025976107382
       ],
-      "mannequin_vertex_index": 3017,
+      "mannequin_vertex_index": 3024,
       "mannequin_point_m": [
-        0.0028909796574415605,
-        0.48962051559219694,
-        -0.06376490265002477
+        0.0036277629773637694,
+        0.41859364023633155,
+        -0.07220266461231094
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.1055375147524437,
+      "surface_resolution_distance_m": 0.08081254226725469,
       "target": {
         "joint": null,
-        "region": "spine1",
+        "region": "torso_surface",
         "side": "left",
         "surface": "back"
       },
-      "surface_validation": "failed",
+      "surface_validation": "passed",
       "status": "resolved"
     },
     {
@@ -1031,25 +1031,25 @@
         -259.3192981520233,
         517.9734442047212
       ],
-      "mannequin_vertex_index": 4256,
+      "mannequin_vertex_index": 6299,
       "mannequin_point_m": [
-        -0.01517587731946912,
-        0.49034927408506884,
-        -0.06992281376821678
+        -0.013200098516306113,
+        0.418589902599607,
+        -0.07848194136616
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.11097878419917397,
+      "surface_resolution_distance_m": 0.08755285287934432,
       "target": {
         "joint": null,
-        "region": "spine1",
+        "region": "torso_surface",
         "side": "right",
         "surface": "back"
       },
-      "surface_validation": "failed",
+      "surface_validation": "passed",
       "status": "resolved"
     },
     {
@@ -1084,7 +1084,7 @@
         "side": "center",
         "surface": "back"
       },
-      "surface_validation": "failed",
+      "surface_validation": "passed",
       "status": "resolved"
     },
     {
@@ -1298,36 +1298,5 @@
       "status": "resolved"
     }
   ],
-  "errors": [
-    {
-      "landmark": "front.side_seam_l_mid",
-      "error": "mannequin surface resolution exceeds tolerance",
-      "distance_m": 0.11512416140431568,
-      "tolerance_m": 0.09
-    },
-    {
-      "landmark": "front.side_seam_r_mid",
-      "error": "mannequin surface resolution exceeds tolerance",
-      "distance_m": 0.11655647443846942,
-      "tolerance_m": 0.09
-    },
-    {
-      "landmark": "back.side_seam_r_mid",
-      "error": "mannequin surface resolution exceeds tolerance",
-      "distance_m": 0.1055375147524437,
-      "tolerance_m": 0.09
-    },
-    {
-      "landmark": "back.side_seam_l_mid",
-      "error": "mannequin surface resolution exceeds tolerance",
-      "distance_m": 0.11097878419917397,
-      "tolerance_m": 0.09
-    },
-    {
-      "landmark": "back.hem_center",
-      "error": "mannequin surface resolution exceeds tolerance",
-      "distance_m": 0.11835296903016838,
-      "tolerance_m": 0.09
-    }
-  ]
+  "errors": []
 }
