@@ -501,7 +501,7 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
         "torso_lateral_sample_limit_m": float(torso_lateral_limit),
         "torso_axis_source": "shoulder_center_to_pelvis_joint",
     }
-    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame
+    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame, mannequin_frame_audit
 
 
 def add_cloth_simulation(garment, pin_indices):
@@ -840,7 +840,10 @@ def main():
     bpy.ops.object.delete(use_global=False)
     mannequin_vertices = read_obj_vertices(mannequin_path)
     joints = physical_joints(metadata_path, mannequin_vertices)
-    garment, mannequin, pairs, offsets, panel_world, pin_indices, placement_frame = orient_panels(
+    (
+        garment, mannequin, pairs, offsets, panel_world, pin_indices,
+        placement_frame, mannequin_frame_audit,
+    ) = orient_panels(
         pattern, mannequin_vertices, joints, positioned_panels=positioned_panels
     )
     base_vertices = [tuple(v.co) for v in garment.data.vertices]
