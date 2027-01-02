@@ -440,11 +440,44 @@
     "max_obj_to_world_vertex_error_m": 0.0,
     "method": "rebuild_imported_mesh_coordinates_from_source_obj_and_identity_object_transform"
   },
+  "garment_coordinate_frame_audit": {
+    "status": "passed",
+    "coordinate_system": "physical_mannequin_obj_world",
+    "vertex_count": 3020,
+    "object_location": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "object_rotation_euler": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "object_scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "max_registered_to_world_vertex_error_m": 0.0,
+    "world_bounds_min_m": [
+      -0.45109862089157104,
+      -0.0835191085934639,
+      -0.1616947203874588
+    ],
+    "world_bounds_max_m": [
+      0.4462162256240845,
+      0.7141895294189453,
+      0.26543909311294556
+    ],
+    "method": "identity_transform_and_registered_vertex_world_coordinate_comparison"
+  },
   "coordinate_frame_contract": {
-    "mannequin_obj_vertices": "physical_metre_coordinates",
-    "blender_mannequin_world_vertices": "identical_to_source_obj_vertices",
-    "garment_panel_vertices": "same_physical_metre_world_frame",
+    "coordinate_system": "physical_mannequin_obj_world",
+    "mannequin_world_vertices": "identical_to_source_obj_vertices",
+    "garment_world_vertices": "identical_to_registered_physical_frame_vertices",
     "mannequin_object_transform": "identity",
+    "garment_object_transform": "identity",
     "status": "passed"
   },
   "depth_method": "per_vertex_front_back_mannequin_bvh_surface_projection_with_6mm_visual_clearance"
