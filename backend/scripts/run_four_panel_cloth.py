@@ -518,6 +518,25 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
     finished_chest = chest_flat * 2.0
     chest_ease = (finished_chest - body_chest) if body_chest is not None else None
 
+    image_to_pattern = {}
+    for view_name, view_data in (("front", front), ("back", back)):
+        view_armpit_l = _point(view_data, "armpit_l")
+        view_armpit_r = _point(view_data, "armpit_r")
+        view_shoulder_l = _point(view_data, "shoulder_l")
+        view_shoulder_r = _point(view_data, "shoulder_r")
+        view_scale = float(np.linalg.norm(view_armpit_r - view_armpit_l)) / chest_flat
+        if view_scale <= 0:
+            raise ValueError(f"{view_name} image-to-pattern scale is degenerate.")
+        image_to_pattern[view_name] = {
+            "origin_px": [
+                float((view_armpit_l[0] + view_armpit_r[0]) * 0.5),
+                float((view_shoulder_l[1] + view_shoulder_r[1]) * 0.5),
+            ],
+            "pixels_per_mm": view_scale,
+            "axis_convention": "pattern_x_right_pattern_y_down",
+            "method": "measured_underarm_span_and_shoulder_baseline",
+        }
+
     pattern_report = {
         "schema_version": 2,
         "units": "mm",
@@ -525,6 +544,7 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
         "profile_name": data.get("profile_name"),
         "normalization_source": normalization_source,
         "normalized_landmarks": landmark_report,
+        "image_to_pattern": image_to_pattern,
         "panel_count": 4,
         "panels": panels,
         "vertices_mm": flat_vertices,
