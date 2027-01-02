@@ -39,6 +39,11 @@ def main():
             positioned = place_pattern_panels_in_mannequin_plane(g, correspondence)
             positioned_path = a.output_dir / "garment-positioned-panels.json"
             positioned_path.write_text(json.dumps(positioned, indent=2) + "\n", encoding="utf-8")
+            if correspondence["status"] != "passed" or positioned["status"] != "passed":
+                raise RuntimeError(
+                    "Semantic garment-to-mannequin registration failed validation; "
+                    "refusing to fall back to the legacy torso-frame placement."
+                )
             print(json.dumps({"stage": 2.5, "name": "semantic landmark registration",
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
