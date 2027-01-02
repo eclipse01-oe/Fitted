@@ -1,0 +1,1333 @@
+{
+  "schema_version": 1,
+  "mapping_profile": "short_sleeve_shirt",
+  "coordinate_stage": "landmark_position_only_depth_not_assigned",
+  "correspondence_count": 34,
+  "resolved_count": 34,
+  "required_error_count": 5,
+  "panel_placements": {
+    "back_bodice": {
+      "method": "2d_affine_landmark_registration",
+      "xy_coefficients": [
+        [
+          0.48104347111533496,
+          0.010102984587012889
+        ],
+        [
+          -0.004520765362616375,
+          -0.4709219586901686
+        ],
+        [
+          -0.00034134009753075884,
+          0.7189044508484899
+        ]
+      ],
+      "anchor_count": 10,
+      "rank": 3,
+      "residual_max_m": 0.12485814519058895,
+      "residual_mean_m": 0.08970445137772012,
+      "depth_assignment": "deferred_to_regional_depth_stage",
+      "status": "failed"
+    },
+    "front_bodice": {
+      "method": "2d_affine_landmark_registration",
+      "xy_coefficients": [
+        [
+          -0.49453083591177777,
+          -0.02339561013341881
+        ],
+        [
+          -0.029723940953210893,
+          -0.5595317736408878
+        ],
+        [
+          0.000492843254862233,
+          0.7030871240950732
+        ]
+      ],
+      "anchor_count": 10,
+      "rank": 3,
+      "residual_max_m": 0.12391655968258035,
+      "residual_mean_m": 0.08620695382545437,
+      "depth_assignment": "deferred_to_regional_depth_stage",
+      "status": "failed"
+    },
+    "left_sleeve": {
+      "method": "2d_affine_landmark_registration",
+      "xy_coefficients": [
+        [
+          -0.0017051428708312261,
+          -0.03746464722113634
+        ],
+        [
+          0.1174726897102161,
+          -0.2717471755064307
+        ],
+        [
+          0.20403887071064847,
+          0.6417180980392921
+        ]
+      ],
+      "anchor_count": 7,
+      "rank": 3,
+      "residual_max_m": 0.05703606477463671,
+      "residual_mean_m": 0.04420501176721831,
+      "depth_assignment": "deferred_to_regional_depth_stage",
+      "status": "failed"
+    },
+    "right_sleeve": {
+      "method": "2d_affine_landmark_registration",
+      "xy_coefficients": [
+        [
+          -0.07695638419975445,
+          -0.12865429594469077
+        ],
+        [
+          -0.15675994446759223,
+          -0.23404108496565934
+        ],
+        [
+          -0.19340440543228937,
+          0.6446888390823061
+        ]
+      ],
+      "anchor_count": 7,
+      "rank": 3,
+      "residual_max_m": 0.07205878479436435,
+      "residual_mean_m": 0.04596518827678984,
+      "depth_assignment": "deferred_to_regional_depth_stage",
+      "status": "failed"
+    }
+  },
+  "placement_failure_panels": [
+    "back_bodice",
+    "front_bodice",
+    "left_sleeve",
+    "right_sleeve"
+  ],
+  "status": "failed",
+  "correspondences": [
+    {
+      "landmark": "front.shoulder_l",
+      "panel": "front_bodice",
+      "garment_vertex_index": 50,
+      "garment_point_mm": [
+        -246.875,
+        30.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -264.29043489434974,
+        21.059815716234088
+      ],
+      "mannequin_vertex_index": 1832,
+      "mannequin_point_m": [
+        0.1999513300541621,
+        0.6436490628010361,
+        0.05666987995867088
+      ],
+      "mannequin_anchor_m": [
+        0.16578465162335107,
+        0.6156355024398835,
+        0.0592706432163574
+      ],
+      "surface_resolution_distance_m": 0.0442592978776767,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftShoulder",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.shoulder_r",
+      "panel": "front_bodice",
+      "garment_vertex_index": 24,
+      "garment_point_mm": [
+        240.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        244.34587420179653,
+        -21.05981571623409
+      ],
+      "mannequin_vertex_index": 5291,
+      "mannequin_point_m": [
+        -0.19171437195266647,
+        0.6557536816730092,
+        0.053558519223620246
+      ],
+      "mannequin_anchor_m": [
+        -0.16669342169214107,
+        0.6193540476387346,
+        0.05480172711084042
+      ],
+      "surface_resolution_distance_m": 0.04418740630111315,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightShoulder",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.armpit_l",
+      "panel": "front_bodice",
+      "garment_vertex_index": 500,
+      "garment_point_mm": [
+        -291.4258448207374,
+        360.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -294.98745433539574,
+        359.6772468524909
+      ],
+      "mannequin_vertex_index": 1508,
+      "mannequin_point_m": [
+        0.20025536932354826,
+        0.5819456281414467,
+        0.08849122495665752
+      ],
+      "mannequin_anchor_m": [
+        0.18380721861343088,
+        0.5943844594980676,
+        0.051928075500261836
+      ],
+      "surface_resolution_distance_m": 0.04197773321026183,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.armpit_r",
+      "panel": "front_bodice",
+      "garment_vertex_index": 524,
+      "garment_point_mm": [
+        291.4258448207374,
+        360.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        294.98745433539574,
+        354.23600261139313
+      ],
+      "mannequin_vertex_index": 4980,
+      "mannequin_point_m": [
+        -0.19997886487434885,
+        0.5953833195188667,
+        0.0882332204647711
+      ],
+      "mannequin_anchor_m": [
+        -0.18606392407488448,
+        0.6004896347132339,
+        0.0479585945141442
+      ],
+      "surface_resolution_distance_m": 0.042915562768997134,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.collar_l",
+      "panel": "front_bodice",
+      "garment_vertex_index": 6,
+      "garment_point_mm": [
+        -120.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -128.95948897145863,
+        -25.260776343552216
+      ],
+      "mannequin_vertex_index": 571,
+      "mannequin_point_m": [
+        0.023817752228297,
+        0.6834177864451512,
+        0.13789345180835066
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.05998580428213263,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.collar_r",
+      "panel": "front_bodice",
+      "garment_vertex_index": 18,
+      "garment_point_mm": [
+        120.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        124.42845286627968,
+        -36.35331285711365
+      ],
+      "mannequin_vertex_index": 4800,
+      "mannequin_point_m": [
+        -0.026917742077521005,
+        0.6845219757577957,
+        0.1322091785871061
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.05689362439365461,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.collar_center_inner",
+      "panel": "front_bodice",
+      "garment_vertex_index": 62,
+      "garment_point_mm": [
+        0.0,
+        107.6427544513261
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -6.251429504937747,
+        113.65098839976719
+      ],
+      "mannequin_vertex_index": 4800,
+      "mannequin_point_m": [
+        -0.026917742077521005,
+        0.6845219757577957,
+        0.1322091785871061
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.05689362439365461,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "center",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.side_seam_l_mid",
+      "panel": "front_bodice",
+      "garment_vertex_index": 701,
+      "garment_point_mm": [
+        -260.287245185453,
+        570.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -268.2813474903019,
+        558.0025976107381
+      ],
+      "mannequin_vertex_index": 1329,
+      "mannequin_point_m": [
+        0.0009361522702109681,
+        0.42187490882788115,
+        0.12287553333588783
+      ],
+      "mannequin_anchor_m": [
+        -0.002228998570698474,
+        0.412568200106079,
+        0.0081718301176885
+      ],
+      "surface_resolution_distance_m": 0.11512416140431568,
+      "target": {
+        "joint": null,
+        "region": "spine1",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "failed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.side_seam_r_mid",
+      "panel": "front_bodice",
+      "garment_vertex_index": 673,
+      "garment_point_mm": [
+        262.76090111039304,
+        510.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        259.3192981520232,
+        517.9734442047212
+      ],
+      "mannequin_vertex_index": 4687,
+      "mannequin_point_m": [
+        -0.021032026370506014,
+        0.40242075168176844,
+        0.12275318623447216
+      ],
+      "mannequin_anchor_m": [
+        -0.002228998570698474,
+        0.412568200106079,
+        0.0081718301176885
+      ],
+      "surface_resolution_distance_m": 0.11655647443846942,
+      "target": {
+        "joint": null,
+        "region": "spine1",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "failed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.hem_center",
+      "panel": "front_bodice",
+      "garment_vertex_index": 837,
+      "garment_point_mm": [
+        0.0,
+        720.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -4.370999509852437,
+        781.1036137829543
+      ],
+      "mannequin_vertex_index": 5268,
+      "mannequin_point_m": [
+        -0.030290439918498006,
+        0.19044955837402047,
+        0.06115113160985257
+      ],
+      "mannequin_anchor_m": [
+        -0.0032582110786644803,
+        0.2187796078304834,
+        -0.019639803747182487
+      ],
+      "surface_resolution_distance_m": 0.08978033378262401,
+      "target": {
+        "joint": "mid_hip",
+        "region": "hips",
+        "side": "center",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.shoulder_l",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 29,
+      "garment_point_mm": [
+        114.58870282550785,
+        18.339887892303924
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        141.03224963139428,
+        0.0
+      ],
+      "mannequin_vertex_index": 1832,
+      "mannequin_point_m": [
+        0.1999513300541621,
+        0.6436490628010361,
+        0.05666987995867088
+      ],
+      "mannequin_anchor_m": [
+        0.16578465162335107,
+        0.6156355024398835,
+        0.0592706432163574
+      ],
+      "surface_resolution_distance_m": 0.0442592978776767,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftShoulder",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.sleeve_l_inner_edge",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 659,
+      "garment_point_mm": [
+        95.0,
+        300.0
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        99.23445649908615,
+        300.0
+      ],
+      "mannequin_vertex_index": 1508,
+      "mannequin_point_m": [
+        0.20025536932354826,
+        0.5819456281414467,
+        0.08849122495665752
+      ],
+      "mannequin_anchor_m": [
+        0.18380721861343088,
+        0.5943844594980676,
+        0.051928075500261836
+      ],
+      "surface_resolution_distance_m": 0.04197773321026183,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.cuff_l_center",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 528,
+      "garment_point_mm": [
+        -102.2682499417991,
+        274.7667150652908
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -141.03224963139428,
+        283.5641862863035
+      ],
+      "mannequin_vertex_index": 1379,
+      "mannequin_point_m": [
+        0.27634305858342223,
+        0.5300791155514594,
+        0.03361345777781363
+      ],
+      "mannequin_anchor_m": [
+        0.24838808366121684,
+        0.5182348889565607,
+        0.02561720785091938
+      ],
+      "surface_resolution_distance_m": 0.031395960559055906,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.shoulder_r",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 0,
+      "garment_point_mm": [
+        -141.03224963139428,
+        140.18919541350834
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -141.03224963139428,
+        0.0
+      ],
+      "mannequin_vertex_index": 5291,
+      "mannequin_point_m": [
+        -0.19171437195266647,
+        0.6557536816730092,
+        0.053558519223620246
+      ],
+      "mannequin_anchor_m": [
+        -0.16669342169214107,
+        0.6193540476387346,
+        0.05480172711084042
+      ],
+      "surface_resolution_distance_m": 0.04418740630111315,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightShoulder",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.sleeve_r_inner_edge",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 633,
+      "garment_point_mm": [
+        -59.375,
+        300.0
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -59.63910481546898,
+        300.0
+      ],
+      "mannequin_vertex_index": 4980,
+      "mannequin_point_m": [
+        -0.19997886487434885,
+        0.5953833195188667,
+        0.0882332204647711
+      ],
+      "mannequin_anchor_m": [
+        -0.18606392407488448,
+        0.6004896347132339,
+        0.0479585945141442
+      ],
+      "surface_resolution_distance_m": 0.042915562768997134,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.cuff_r_center",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 527,
+      "garment_point_mm": [
+        104.69099992239879,
+        266.3556200870544
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        141.03224963139428,
+        279.08080903997717
+      ],
+      "mannequin_vertex_index": 4794,
+      "mannequin_point_m": [
+        -0.27812147453802205,
+        0.5449330216843431,
+        0.04355273798695995
+      ],
+      "mannequin_anchor_m": [
+        -0.2554748909463817,
+        0.532892155063523,
+        0.023437369375982724
+      ],
+      "surface_resolution_distance_m": 0.03259567872754025,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.sleeve_l_outer_edge_mid",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 4,
+      "garment_point_mm": [
+        -105.77418722354571,
+        140.1890178781983
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -106.36549890848335,
+        120.71146245059289
+      ],
+      "mannequin_vertex_index": 1506,
+      "mannequin_point_m": [
+        0.2467615461715777,
+        0.5710276417058413,
+        0.04236614588480146
+      ],
+      "mannequin_anchor_m": [
+        0.21835047201108382,
+        0.5536532938595872,
+        0.037854820711078666
+      ],
+      "surface_resolution_distance_m": 0.0336066831576516,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "any"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "front.sleeve_r_outer_edge_mid",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 227,
+      "garment_point_mm": [
+        102.77779667008433,
+        107.28518645262899
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        104.4826509230339,
+        106.61855474313931
+      ],
+      "mannequin_vertex_index": 4880,
+      "mannequin_point_m": [
+        -0.24036956891469383,
+        0.5674510191446324,
+        0.0637009191494053
+      ],
+      "mannequin_anchor_m": [
+        -0.22319072030847603,
+        0.5643328432726908,
+        0.034842590370476434
+      ],
+      "surface_resolution_distance_m": 0.0337289045199583,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "any"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.shoulder_r",
+      "panel": "back_bodice",
+      "garment_vertex_index": 74,
+      "garment_point_mm": [
+        246.875,
+        30.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        264.29043489434974,
+        21.05981571623409
+      ],
+      "mannequin_vertex_index": 1852,
+      "mannequin_point_m": [
+        0.19269067493249062,
+        0.6373851601032825,
+        0.026089321114756876
+      ],
+      "mannequin_anchor_m": [
+        0.16578465162335107,
+        0.6156355024398835,
+        0.0592706432163574
+      ],
+      "surface_resolution_distance_m": 0.04793726979289887,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftShoulder",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.shoulder_l",
+      "panel": "back_bodice",
+      "garment_vertex_index": 0,
+      "garment_point_mm": [
+        -240.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -244.34587420179656,
+        -21.059815716234095
+      ],
+      "mannequin_vertex_index": 5313,
+      "mannequin_point_m": [
+        -0.18688828970180246,
+        0.6466139498551665,
+        0.0225613264845846
+      ],
+      "mannequin_anchor_m": [
+        -0.16669342169214107,
+        0.6193540476387346,
+        0.05480172711084042
+      ],
+      "surface_resolution_distance_m": 0.046801478559107,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightShoulder",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.armpit_r",
+      "panel": "back_bodice",
+      "garment_vertex_index": 524,
+      "garment_point_mm": [
+        291.4258448207374,
+        360.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        294.98745433539574,
+        359.67724685249095
+      ],
+      "mannequin_vertex_index": 1889,
+      "mannequin_point_m": [
+        0.2062825102129579,
+        0.6092561901247067,
+        0.008695846282295097
+      ],
+      "mannequin_anchor_m": [
+        0.18380721861343088,
+        0.5943844594980676,
+        0.051928075500261836
+      ],
+      "surface_resolution_distance_m": 0.050944408402393886,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.armpit_l",
+      "panel": "back_bodice",
+      "garment_vertex_index": 500,
+      "garment_point_mm": [
+        -291.4258448207374,
+        360.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -294.9874543353958,
+        354.2360026113932
+      ],
+      "mannequin_vertex_index": 5349,
+      "mannequin_point_m": [
+        -0.20374398264015633,
+        0.6206207031462699,
+        0.006399749154830257
+      ],
+      "mannequin_anchor_m": [
+        -0.18606392407488448,
+        0.6004896347132339,
+        0.0479585945141442
+      ],
+      "surface_resolution_distance_m": 0.04944675939560036,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.collar_r",
+      "panel": "back_bodice",
+      "garment_vertex_index": 18,
+      "garment_point_mm": [
+        120.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        128.95948897145857,
+        -25.26077634355222
+      ],
+      "mannequin_vertex_index": 829,
+      "mannequin_point_m": [
+        0.00016112172124893535,
+        0.7245534095515441,
+        0.04650179050277264
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.04807986269439628,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.collar_l",
+      "panel": "back_bodice",
+      "garment_vertex_index": 6,
+      "garment_point_mm": [
+        -120.0,
+        0.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -124.42845286627981,
+        -36.35331285711366
+      ],
+      "mannequin_vertex_index": 3944,
+      "mannequin_point_m": [
+        -0.013478770088957098,
+        0.7241354395857408,
+        0.04890173981611634
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.04816989243552405,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.collar_center_inner",
+      "panel": "back_bodice",
+      "garment_vertex_index": 162,
+      "garment_point_mm": [
+        0.0,
+        109.84953896407815
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        6.25142950493769,
+        113.6509883997672
+      ],
+      "mannequin_vertex_index": 829,
+      "mannequin_point_m": [
+        0.00016112172124893535,
+        0.7245534095515441,
+        0.04650179050277264
+      ],
+      "mannequin_anchor_m": [
+        0.0008839590681722082,
+        0.693789056119002,
+        0.0834437078969676
+      ],
+      "surface_resolution_distance_m": 0.04807986269439628,
+      "target": {
+        "joint": "neck",
+        "region": "neck",
+        "side": "center",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.side_seam_r_mid",
+      "panel": "back_bodice",
+      "garment_vertex_index": 723,
+      "garment_point_mm": [
+        260.28724518545306,
+        570.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        268.281347490302,
+        558.0025976107382
+      ],
+      "mannequin_vertex_index": 3017,
+      "mannequin_point_m": [
+        0.0028909796574415605,
+        0.48962051559219694,
+        -0.06376490265002477
+      ],
+      "mannequin_anchor_m": [
+        -0.002228998570698474,
+        0.412568200106079,
+        0.0081718301176885
+      ],
+      "surface_resolution_distance_m": 0.1055375147524437,
+      "target": {
+        "joint": null,
+        "region": "spine1",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "failed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.side_seam_l_mid",
+      "panel": "back_bodice",
+      "garment_vertex_index": 651,
+      "garment_point_mm": [
+        -262.760901110393,
+        510.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -259.3192981520233,
+        517.9734442047212
+      ],
+      "mannequin_vertex_index": 4256,
+      "mannequin_point_m": [
+        -0.01517587731946912,
+        0.49034927408506884,
+        -0.06992281376821678
+      ],
+      "mannequin_anchor_m": [
+        -0.002228998570698474,
+        0.412568200106079,
+        0.0081718301176885
+      ],
+      "surface_resolution_distance_m": 0.11097878419917397,
+      "target": {
+        "joint": null,
+        "region": "spine1",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "failed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.hem_center",
+      "panel": "back_bodice",
+      "garment_vertex_index": 837,
+      "garment_point_mm": [
+        0.0,
+        720.0
+      ],
+      "garment_resolution": "measured_image_to_pattern_nearest_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        4.37099950985238,
+        781.1036137829544
+      ],
+      "mannequin_vertex_index": 3159,
+      "mannequin_point_m": [
+        0.0037797926956091507,
+        0.26941936889062773,
+        -0.1263801727783077
+      ],
+      "mannequin_anchor_m": [
+        -0.0032582110786644803,
+        0.2187796078304834,
+        -0.019639803747182487
+      ],
+      "surface_resolution_distance_m": 0.11835296903016838,
+      "target": {
+        "joint": "mid_hip",
+        "region": "hips",
+        "side": "center",
+        "surface": "back"
+      },
+      "surface_validation": "failed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.shoulder_r",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 0,
+      "garment_point_mm": [
+        -141.03224963139428,
+        140.18919541350834
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -141.03224963139428,
+        0.0
+      ],
+      "mannequin_vertex_index": 1852,
+      "mannequin_point_m": [
+        0.19269067493249062,
+        0.6373851601032825,
+        0.026089321114756876
+      ],
+      "mannequin_anchor_m": [
+        0.16578465162335107,
+        0.6156355024398835,
+        0.0592706432163574
+      ],
+      "surface_resolution_distance_m": 0.04793726979289887,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftShoulder",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.sleeve_r_inner_edge",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 627,
+      "garment_point_mm": [
+        -95.0,
+        300.0
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -99.23445649908618,
+        300.0
+      ],
+      "mannequin_vertex_index": 1889,
+      "mannequin_point_m": [
+        0.2062825102129579,
+        0.6092561901247067,
+        0.008695846282295097
+      ],
+      "mannequin_anchor_m": [
+        0.18380721861343088,
+        0.5943844594980676,
+        0.051928075500261836
+      ],
+      "surface_resolution_distance_m": 0.050944408402393886,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.cuff_r_center",
+      "panel": "left_sleeve",
+      "garment_vertex_index": 560,
+      "garment_point_mm": [
+        102.2682499417991,
+        274.7667150652908
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        141.03224963139428,
+        283.5641862863035
+      ],
+      "mannequin_vertex_index": 1379,
+      "mannequin_point_m": [
+        0.27634305858342223,
+        0.5300791155514594,
+        0.03361345777781363
+      ],
+      "mannequin_anchor_m": [
+        0.24838808366121684,
+        0.5182348889565607,
+        0.02561720785091938
+      ],
+      "surface_resolution_distance_m": 0.031395960559055906,
+      "target": {
+        "joint": "left_shoulder",
+        "region": "leftArm",
+        "side": "left",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.shoulder_l",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 29,
+      "garment_point_mm": [
+        114.58870282550785,
+        18.339887892303924
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        141.03224963139428,
+        0.0
+      ],
+      "mannequin_vertex_index": 5313,
+      "mannequin_point_m": [
+        -0.18688828970180246,
+        0.6466139498551665,
+        0.0225613264845846
+      ],
+      "mannequin_anchor_m": [
+        -0.16669342169214107,
+        0.6193540476387346,
+        0.05480172711084042
+      ],
+      "surface_resolution_distance_m": 0.046801478559107,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightShoulder",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.sleeve_l_inner_edge",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 653,
+      "garment_point_mm": [
+        59.375,
+        300.0
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        59.63910481546873,
+        300.0
+      ],
+      "mannequin_vertex_index": 5349,
+      "mannequin_point_m": [
+        -0.20374398264015633,
+        0.6206207031462699,
+        0.006399749154830257
+      ],
+      "mannequin_anchor_m": [
+        -0.18606392407488448,
+        0.6004896347132339,
+        0.0479585945141442
+      ],
+      "surface_resolution_distance_m": 0.04944675939560036,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "back"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    },
+    {
+      "landmark": "back.cuff_l_center",
+      "panel": "right_sleeve",
+      "garment_vertex_index": 495,
+      "garment_point_mm": [
+        -104.69099992239879,
+        266.3556200870544
+      ],
+      "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
+      "garment_resolution_approximate": true,
+      "garment_target_mm": [
+        -141.03224963139428,
+        279.08080903997717
+      ],
+      "mannequin_vertex_index": 4794,
+      "mannequin_point_m": [
+        -0.27812147453802205,
+        0.5449330216843431,
+        0.04355273798695995
+      ],
+      "mannequin_anchor_m": [
+        -0.2554748909463817,
+        0.532892155063523,
+        0.023437369375982724
+      ],
+      "surface_resolution_distance_m": 0.03259567872754025,
+      "target": {
+        "joint": "right_shoulder",
+        "region": "rightArm",
+        "side": "right",
+        "surface": "front"
+      },
+      "surface_validation": "passed",
+      "status": "resolved"
+    }
+  ],
+  "errors": [
+    {
+      "landmark": "front.side_seam_l_mid",
+      "error": "mannequin surface resolution exceeds tolerance",
+      "distance_m": 0.11512416140431568,
+      "tolerance_m": 0.09
+    },
+    {
+      "landmark": "front.side_seam_r_mid",
+      "error": "mannequin surface resolution exceeds tolerance",
+      "distance_m": 0.11655647443846942,
+      "tolerance_m": 0.09
+    },
+    {
+      "landmark": "back.side_seam_r_mid",
+      "error": "mannequin surface resolution exceeds tolerance",
+      "distance_m": 0.1055375147524437,
+      "tolerance_m": 0.09
+    },
+    {
+      "landmark": "back.side_seam_l_mid",
+      "error": "mannequin surface resolution exceeds tolerance",
+      "distance_m": 0.11097878419917397,
+      "tolerance_m": 0.09
+    },
+    {
+      "landmark": "back.hem_center",
+      "error": "mannequin surface resolution exceeds tolerance",
+      "distance_m": 0.11835296903016838,
+      "tolerance_m": 0.09
+    }
+  ]
+}
