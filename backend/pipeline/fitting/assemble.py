@@ -7,7 +7,7 @@ from pipeline.mannequin import load_mannequin_artifact
 
 def fit_four_panel_garment(
     pattern_path, mannequin_obj, mannequin_metadata, blender_script,
-    output_dir, blender="blender",
+    output_dir, blender="blender", positioned_panels_path=None,
 ):
     pattern_path = Path(pattern_path)
     blender_script = Path(blender_script)
@@ -19,6 +19,13 @@ def fit_four_panel_garment(
     if not blender_script.is_file():
         raise FileNotFoundError(f"Blender fitting script missing: {blender_script}")
 
+    positioned_panels_path = Path(positioned_panels_path) if positioned_panels_path else None
+    if positioned_panels_path is not None:
+        if not positioned_panels_path.is_file():
+            raise FileNotFoundError(f"Schema-positioned panel artifact missing: {positioned_panels_path}")
+        positioned = json.loads(positioned_panels_path.read_text(encoding="utf-8"))
+        if positioned.get("status") != "positioned":
+            raise RuntimeError("Refusing Blender fitting because schema-positioned panels are incomplete.")
     report_path = output_dir / "four-panel-drape-report.json"
     if report_path.exists():
         report_path.unlink()
@@ -30,6 +37,8 @@ def fit_four_panel_garment(
         str(mannequin["metadata_path"]),
         str(output_dir.resolve()),
     ]
+    if positioned_panels_path is not None:
+        command.append(str(positioned_panels_path.resolve()))
     print("Stage 3 — fitting and assembly:", " ".join(command), flush=True)
     subprocess.run(command, check=True)
 
