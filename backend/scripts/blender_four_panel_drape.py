@@ -410,9 +410,26 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
             if coords.shape != (len(panel["vertices_mm"]), 3) or not np.isfinite(coords).all():
                 raise RuntimeError(f"Invalid schema-positioned coordinates for {panel_name}.")
             offset = panel_offsets[panel_name]
+            # Resolve depth against the actual mannequin surface at each
+            # registered lateral/vertical location. The panel determines which
+            # side of the body is sampled; sleeves naturally sample the arm
+            # surface because their schema anchors position them over the arms.
+            surface_sign = -1.0 if panel_name == "back_bodice" else 1.0
             for local_index, point in enumerate(coords):
-                current = Vector(all_vertices[offset + local_index])
-                all_vertices[offset + local_index] = (float(point[0]), float(point[1]), float(current.z))
+                probe = Vector((float(point[0]), float(point[1]), 0.0)) + depth_axis * (surface_sign * 2.0)
+                nearest = mannequin_bvh.find_nearest(probe)
+                if nearest is None:
+                    raise RuntimeError(f"Could not resolve anatomical depth for {panel_name} vertex {local_index}.")
+                location, normal, _face_index, _distance = nearest
+                outward = normal.normalized()
+                target = location + outward * 0.006
+                # This model's physical frame is lateral X, vertical Y, depth Z.
+                # Refuse a rotated frame rather than corrupt the registered XY.
+                if abs(depth_axis.z) < 0.85:
+                    raise RuntimeError("Schema XY placement requires the mannequin depth axis to align with physical Z.")
+                all_vertices[offset + local_index] = (
+                    float(point[0]), float(point[1]), float(target.z)
+                )
 
     # Explicit loose edges are Blender cloth sewing springs; they are not
     # face edges and therefore do not add artificial surface slabs.
@@ -429,7 +446,7 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
              "depth_center_m": float(dc), "depth_radius_m": float(dr)}
             for level, a, dc, dr in surface_profiles
         ],
-        "panel_surface_mapping": "regional_mannequin_cross_section_arc_length",
+        "panel_surface_mapping": "schema_anchor_xy_with_per_vertex_mannequin_bvh_depth_projection",
         "surface_clearance_m": 0.006,
         "torso_lateral_sample_limit_m": float(torso_lateral_limit),
         "torso_axis_source": "shoulder_center_to_pelvis_joint",
@@ -826,7 +843,7 @@ def main():
         "draped_on_mannequin": True,
         "shoulder_support_pin_count": len(pin_indices),
         "anatomical_placement_frame": placement_frame,
-        "depth_method": "resolved_by_3d_panel_placement_and_cloth_collision_not_manual_vertex_depth_assignment",
+        "depth_method": "per_vertex_front_back_mannequin_bvh_surface_projection_with_6mm_visual_clearance",
     })
     write_obj(output_dir / "four-panel-draped-garment.obj", welded_vertices, welded_faces)
     (output_dir / "four-panel-drape-report.json").write_text(
