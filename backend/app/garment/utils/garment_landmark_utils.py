@@ -34,7 +34,8 @@ def get_panel_vertex(panel: dict, vertex_index: int) -> np.ndarray:
 
 def resolve_panel_landmark_vertex(panel: dict, landmark_name: str,
                                   normalized_landmarks: dict,
-                                  view: str, anchor_names: tuple[str, ...] | None = None) -> dict:
+                                  view: str, anchor_names: tuple[str, ...] | None = None,
+                                  image_to_pattern: dict | None = None) -> dict:
     """Resolve a semantic image landmark to the nearest vertex in its panel.
 
     The image point is normalized against the selected panel's semantic anchors,
@@ -49,7 +50,7 @@ def resolve_panel_landmark_vertex(panel: dict, landmark_name: str,
                 "point_mm": get_panel_vertex(panel, index).tolist(),
                 "method": "pattern_exported_landmark_vertex"}
     image_point = get_garment_landmark(normalized_landmarks, landmark_name, view=view)
-    transform = panel.get("_image_to_pattern", {}).get(view)
+    transform = (image_to_pattern or {}).get(view)
     if transform is not None and panel.get("name") in ("front_bodice", "back_bodice"):
         origin = np.asarray(transform["origin_px"], dtype=np.float64)
         scale = float(transform["pixels_per_mm"])
