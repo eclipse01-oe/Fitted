@@ -161,60 +161,29 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
                             "status": "missing", "error": str(exc)})
             if rule.required:
                 errors.append({"landmark": key, "error": str(exc)})
-    placements = {}
-    for panel_name in sorted({item["panel"] for item in records if item["status"] == "resolved"}):
-        matches = [item for item in records if item["panel"] == panel_name and item["status"] == "resolved"]
-        source = np.asarray([item["garment_point_mm"][:2] for item in matches], dtype=np.float64) / 1000.0
-        target = np.asarray([item["mannequin_point_m"][:2] for item in matches], dtype=np.float64)
-        design = np.column_stack((source, np.ones(len(source))))
-        rank = int(np.linalg.matrix_rank(design))
-        if len(matches) >= 3 and rank == 3:
-            # Fit an orthogonal 2D transform (rotation/reflection + translation)
-            # with unit scale. Garment measurements are authoritative: registration
-            # may position/orient a panel but must never shrink/stretch it to fit
-            # this mannequin. Residuals therefore report real size/shape mismatch.
-            source_center = source.mean(axis=0)
-            target_center = target.mean(axis=0)
-            source_centered = source - source_center
-            target_centered = target - target_center
-            u, _, vt = np.linalg.svd(source_centered.T @ target_centered)
-            rotation = u @ vt
-            translation = target_center - source_center @ rotation
-            coefficients = np.vstack((rotation, translation))
-            predicted = source @ rotation + translation
-            residuals = np.linalg.norm(predicted - target, axis=1)
-            placements[panel_name] = {
-                "method": "2d_rigid_landmark_registration",
-                "xy_coefficients": coefficients.tolist(),
-                "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
-                "anchor_count": len(matches),
-                "rank": rank,
-                "residual_max_m": float(residuals.max()),
-                "residual_mean_m": float(residuals.mean()),
-                "depth_assignment": "deferred_to_regional_depth_stage",
-                "status": "passed" if float(residuals.max()) <= mapping_profile.max_landmark_error_m else "failed",
-            }
-        else:
-            placements[panel_name] = {
-                "method": "insufficient_non_collinear_landmarks",
-                "anchor_count": len(matches), "rank": rank, "status": "incomplete",
-                "depth_assignment": "deferred_to_regional_depth_stage",
-            }
-    placement_failures = [name for name, item in placements.items() if item["status"] == "failed"]
+    panel_resolution = {}
+    for panel_name in sorted({item["panel"] for item in records}):
+        panel_records = [item for item in records if item["panel"] == panel_name]
+        resolved = [item for item in panel_records if item["status"] == "resolved"]
+        missing = [item for item in panel_records if item["status"] != "resolved"]
+        panel_resolution[panel_name] = {
+            "declared_landmark_count": len(panel_records),
+            "resolved_landmark_count": len(resolved),
+            "missing_landmark_count": len(missing),
+            "status": "resolved" if not missing else "partial",
+        }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "mapping_profile": mapping_profile.name,
-        "coordinate_stage": "landmark_position_only_depth_not_assigned",
+        "coordinate_stage": "semantic_correspondences_resolved_no_panel_transform",
         "correspondence_count": len(records),
         "resolved_count": sum(item["status"] == "resolved" for item in records),
         "required_error_count": len(errors),
-        "panel_placements": placements,
-        "placement_failure_panels": placement_failures,
-        "status": "passed" if not errors and not placement_failures else "failed",
+        "panel_resolution": panel_resolution,
+        "status": "resolved" if not errors else "incomplete",
         "correspondences": records,
         "errors": errors,
     }
-
 
 
 def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report: dict) -> dict:
