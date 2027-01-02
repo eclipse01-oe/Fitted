@@ -125,15 +125,33 @@ def orient_panels(pattern, mannequin_vertices, joints):
 
     for level in profile_levels:
         band = [sample for sample in vertex_samples if abs(sample[0] - level) <= 0.035]
-        if len(band) < 12:
-            band = sorted(vertex_samples, key=lambda sample: abs(sample[0] - level))[:80]
-        lateral_radius = _quantile([abs(sample[1]) for sample in band], 0.90)
-        front_values = [sample[2] for sample in band if sample[2] > 0.0]
-        back_values = [sample[2] for sample in band if sample[2] < 0.0]
-        if not front_values or not back_values:
-            raise RuntimeError(f"Mannequin cross-section at {level:.3f}m lacks front/back surface samples.")
-        front_surface = _quantile(front_values, 0.90)
-        back_surface = _quantile(back_values, 0.10)
+        # Select front and back samples independently. At the shoulder and
+        # lower torso, a narrow horizontal band may contain many vertices on
+        # one side and very few on the other. Replacing the whole band in that
+        # case loses the sparse side entirely, so expand only that side's
+        # sampling window while keeping the requested anatomical level.
+        front_band = [sample for sample in band if sample[2] > 0.0]
+        back_band = [sample for sample in band if sample[2] < 0.0]
+        if len(front_band) < 12:
+            front_candidates = [sample for sample in vertex_samples if sample[2] > 0.0]
+            front_band = sorted(
+                front_candidates, key=lambda sample: abs(sample[0] - level)
+            )[:80]
+        if len(back_band) < 12:
+            back_candidates = [sample for sample in vertex_samples if sample[2] < 0.0]
+            back_band = sorted(
+                back_candidates, key=lambda sample: abs(sample[0] - level)
+            )[:80]
+        if len(front_band) < 12 or len(back_band) < 12:
+            raise RuntimeError(
+                f"Mannequin cross-section at {level:.3f}m lacks enough "
+                "front/back surface samples after side-specific expansion."
+            )
+        lateral_radius = _quantile(
+            [abs(sample[1]) for sample in front_band + back_band], 0.90
+        )
+        front_surface = _quantile([sample[2] for sample in front_band], 0.90)
+        back_surface = _quantile([sample[2] for sample in back_band], 0.10)
         depth_centre = (front_surface + back_surface) * 0.5
         depth_radius = (front_surface - back_surface) * 0.5
         if lateral_radius <= 0.02 or depth_radius <= 0.02:
