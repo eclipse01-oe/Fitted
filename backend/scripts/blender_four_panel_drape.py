@@ -192,7 +192,7 @@ def orient_panels(pattern, mannequin_vertices, joints):
         else:
             depth_sign = 1.0
         lateral = lateral_radius * scale * math.sin(theta)
-        depth = depth_centre + depth_sign * depth_radius * scale * math.cos(theta)
+        depth = depth_centre + depth_sign * (depth_radius * scale * math.cos(theta) + 0.006)
         return (
             centre
             + shoulder_axis * lateral
@@ -380,6 +380,13 @@ def orient_panels(pattern, mannequin_vertices, joints):
         "depth_axis": list(depth_axis),
         "front_depth_m": front_depth,
         "back_depth_m": back_depth,
+        "regional_cross_sections": [
+            {"down_from_shoulder_m": float(level), "lateral_radius_m": float(a),
+             "depth_center_m": float(dc), "depth_radius_m": float(dr)}
+            for level, a, dc, dr in surface_profiles
+        ],
+        "panel_surface_mapping": "regional_mannequin_cross_section_arc_length",
+        "surface_clearance_m": 0.006,
         "torso_axis_source": "shoulder_center_to_pelvis_joint",
     }
     return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame
