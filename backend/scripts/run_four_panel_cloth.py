@@ -458,6 +458,45 @@ def _build_pattern(input_path, output_dir, checkpoint, normalized_cache_dir):
     )
 
     panels = [front_pattern, back_pattern, sleeve_left, sleeve_right]
+
+    # Export exact pattern-vertex provenance for schema-declared landmarks.
+    # This avoids projecting image landmarks into each panel's bounding box at
+    # registration time, especially for sleeves whose local coordinates differ
+    # from the full-shirt image coordinate system.
+    for bodice in (front_pattern, back_pattern):
+        nu = int(bodice["nu"])
+        last_row = int(bodice["rows"]) - 1
+        arm_row = int(bodice["armhole_row"])
+        left_neck_join = int(bodice["shoulder_left"][0])
+        right_neck_join = int(bodice["shoulder_right"][0])
+        middle_row = min(last_row, max(arm_row, (arm_row + last_row) // 2))
+        bodice["landmark_vertex_indices"] = {
+            "shoulder_l": 0,
+            "shoulder_r": nu - 1,
+            "armpit_l": arm_row * nu,
+            "armpit_r": arm_row * nu + nu - 1,
+            "collar_l": left_neck_join,
+            "collar_r": right_neck_join,
+            "collar_center_inner": nu // 2,
+            "side_seam_l_mid": middle_row * nu,
+            "side_seam_r_mid": middle_row * nu + nu - 1,
+            "hem_center": last_row * nu + nu // 2,
+        }
+    for sleeve in (sleeve_left, sleeve_right):
+        nu = int(sleeve["nu"])
+        last_row = int(sleeve["rows"]) - 1
+        apex = nu // 2
+        sleeve["landmark_vertex_indices"] = {
+            "shoulder_l": apex,
+            "shoulder_r": apex,
+            "sleeve_l_inner_edge": 0,
+            "sleeve_r_inner_edge": nu - 1,
+            "sleeve_l_outer_edge_mid": apex,
+            "sleeve_r_outer_edge_mid": apex,
+            "cuff_l_center": last_row * nu + apex,
+            "cuff_r_center": last_row * nu + apex,
+        }
+
     panel_by_name = {panel["name"]: panel for panel in panels}
     offsets = {}
     cursor = 0
