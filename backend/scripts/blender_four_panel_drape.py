@@ -14,7 +14,7 @@ from pathlib import Path
 
 import bpy
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 
@@ -547,7 +547,7 @@ def weld_sewn_panels(vertices, faces, pairs, max_gap_m=0.005):
     return welded_vertices, welded_faces, topology
 
 
-def render_views(garment, mannequin, output_dir):
+def render_views(garment, mannequin, output_dir, placement_frame):
     scene = bpy.context.scene
     objects = [garment, mannequin]
     corners = [obj.matrix_world @ Vector(corner) for obj in objects for corner in obj.bound_box]
@@ -568,33 +568,45 @@ def render_views(garment, mannequin, output_dir):
     scene.view_settings.exposure = -0.5
     scene.world.color = (0.08, 0.08, 0.08)
 
-    def aim(obj, target):
-        obj.rotation_euler = (Vector(target) - obj.location).to_track_quat("-Z", "Y").to_euler()
+    torso_up = Vector(placement_frame["torso_axis"]).normalized()
+    front_axis = Vector(placement_frame["depth_axis"]).normalized()
+    shoulder_axis = Vector(placement_frame["shoulder_axis"]).normalized()
 
-    for location, energy, size in (
-        (centre + Vector((extent, -extent, extent)), 450, extent),
-        (centre + Vector((-extent, extent, -extent)), 300, extent),
-        (centre + Vector((0, extent, extent)), 350, extent),
+    def aim(obj, target, up_axis):
+        direction = (Vector(target) - obj.location).normalized()
+        local_z = -direction
+        local_x = up_axis.cross(local_z)
+        if local_x.length < 1e-8:
+            local_x = shoulder_axis.copy()
+        local_x.normalize()
+        local_y = local_z.cross(local_x).normalized()
+        rotation = Matrix((local_x, local_y, local_z)).transposed()
+        obj.rotation_euler = rotation.to_quaternion().to_euler()
+
+    for direction, energy, size in (
+        ((front_axis + torso_up * 0.25).normalized(), 450, extent),
+        ((-front_axis + torso_up * 0.25).normalized(), 300, extent),
+        ((shoulder_axis + torso_up * 0.25).normalized(), 350, extent),
     ):
-        bpy.ops.object.light_add(type="AREA", location=location)
+        bpy.ops.object.light_add(type="AREA", location=centre + direction * extent)
         light = bpy.context.object
         light.data.energy = energy
         light.data.shape = "DISK"
         light.data.size = size
-        aim(light, centre)
+        aim(light, centre, torso_up)
 
     directions = {
-        "front": Vector((0, 0, 1)),
-        "back": Vector((0, 0, -1)),
-        "side": Vector((1, 0, 0)),
-        "three-quarter": Vector((0.65, 0, 0.76)).normalized(),
+        "front": front_axis,
+        "back": -front_axis,
+        "side": shoulder_axis,
+        "three-quarter": (front_axis * 0.76 + shoulder_axis * 0.65).normalized(),
     }
     output_dir.mkdir(parents=True, exist_ok=True)
     for name, direction in directions.items():
         bpy.ops.object.camera_add(location=centre + direction * extent * 2.5)
         camera = bpy.context.object
         camera.name = "FITTED_camera_" + name.replace("-", "_")
-        aim(camera, centre)
+        aim(camera, centre, torso_up)
         camera.data.type = "ORTHO"
         camera.data.ortho_scale = extent * 1.15
         camera.data.clip_start = 0.001
@@ -641,7 +653,7 @@ def main():
     cloth = add_cloth_simulation(garment, pin_indices)
 
     scene = bpy.context.scene
-    scene.gravity = (0.0, -9.81, 0.0)
+    scene.gravity = tuple(-torso_up * 9.81)
     scene.frame_start = 1
     scene.frame_end = 60
     scene.render.fps = 24
@@ -686,7 +698,7 @@ def main():
     (output_dir / "four-panel-drape-report.json").write_text(
         json.dumps(report, indent=2) + "\n", encoding="utf-8"
     )
-    render_views(garment, mannequin, output_dir)
+    render_views(garment, mannequin, output_dir, placement_frame)
     bpy.ops.wm.save_as_mainfile(filepath=str((output_dir / "four-panel-drape.blend").resolve()))
     print(json.dumps(report, indent=2))
     if report["status"] != "passed":
