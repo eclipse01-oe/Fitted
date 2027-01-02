@@ -275,7 +275,7 @@ def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report
         residuals = []
         for item in lookup.values():
             point = np.asarray(item["garment_point_mm"][:2], dtype=np.float64) / 1000.0
-            predicted = point @ rotation + translation
+            predicted = (point - source[0]) @ transform.T + target[0]
             actual = np.asarray(item["mannequin_point_m"][:2], dtype=np.float64)
             residuals.append({"landmark": item["landmark"],
                               "residual_m": float(np.linalg.norm(predicted - actual))})
