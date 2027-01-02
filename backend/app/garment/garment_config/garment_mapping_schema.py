@@ -44,7 +44,7 @@ class GarmentMappingProfile:
     allow_planar_scale: bool = True
 
     def __post_init__(self):
-        keys = [(item.view, item.garment_landmark) for item in self.correspondences]
+        keys = [(item.view, item.garment_landmark, item.panel) for item in self.correspondences]
         if len(keys) != len(set(keys)):
             raise ValueError(f"Duplicate garment landmark in mapping profile {self.name!r}.")
         if self.max_landmark_error_m <= 0:
@@ -76,8 +76,12 @@ _SHORT_SLEEVE_FRONT = (
     _c("side_seam_l_mid", "front", "front_bodice", "mid_hip", "spine1", "left", "front"),
     _c("side_seam_r_mid", "front", "front_bodice", "mid_hip", "spine1", "right", "front"),
     _c("hem_center", "front", "front_bodice", "mid_hip", "hips", "center", "front"),
-    _c("cuff_l_center", "front", "left_sleeve", "left_elbow", "leftArm", "left", "front"),
-    _c("cuff_r_center", "front", "right_sleeve", "right_elbow", "rightArm", "right", "front"),
+    _c("shoulder_l", "front", "left_sleeve", "left_shoulder", "leftShoulder", "left", "front"),
+    _c("sleeve_l_inner_edge", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "front", fraction=0.12),
+    _c("cuff_l_center", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "front", fraction=0.55),
+    _c("shoulder_r", "front", "right_sleeve", "right_shoulder", "rightShoulder", "right", "front"),
+    _c("sleeve_r_inner_edge", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.12),
+    _c("cuff_r_center", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.55),
     _c("sleeve_l_outer_edge_mid", "front", "left_sleeve", "left_shoulder", "leftArm", "left", "left"),
     _c("sleeve_r_outer_edge_mid", "front", "right_sleeve", "right_shoulder", "rightArm", "right", "right"),
 )
@@ -92,8 +96,12 @@ _SHORT_SLEEVE_BACK = (
     _c("side_seam_r_mid", "back", "back_bodice", "mid_hip", "spine1", "left", "back"),
     _c("side_seam_l_mid", "back", "back_bodice", "mid_hip", "spine1", "right", "back"),
     _c("hem_center", "back", "back_bodice", "mid_hip", "hips", "center", "back"),
-    _c("cuff_r_center", "back", "left_sleeve", "left_elbow", "leftArm", "left", "front"),
-    _c("cuff_l_center", "back", "right_sleeve", "right_elbow", "rightArm", "right", "front"),
+    _c("shoulder_r", "back", "left_sleeve", "left_shoulder", "leftShoulder", "left", "back"),
+    _c("sleeve_r_inner_edge", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "back", fraction=0.12),
+    _c("cuff_r_center", "back", "left_sleeve", "left_shoulder", "leftArm", "left", "front", fraction=0.55),
+    _c("shoulder_l", "back", "right_sleeve", "right_shoulder", "rightShoulder", "right", "back"),
+    _c("sleeve_l_inner_edge", "back", "right_sleeve", "right_shoulder", "rightArm", "right", "back", fraction=0.12),
+    _c("cuff_l_center", "back", "right_sleeve", "right_shoulder", "rightArm", "right", "front", fraction=0.55),
 )
 
 SHORT_SLEEVE_SHIRT_MAPPING = GarmentMappingProfile(
