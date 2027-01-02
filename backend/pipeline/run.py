@@ -25,6 +25,7 @@ def main():
       "panels":[x["name"] for x in g["panels"]],"seams":len(g["seams"])},indent=2),flush=True)
 
     profile_name = g.get("profile_name")
+    positioned_artifact_path = None
     if profile_name:
         garment_profile = get_garment_profile(profile_name)
         if garment_profile.mapping_profile_name:
@@ -45,10 +46,14 @@ def main():
                 "required_errors": correspondence["required_error_count"],
                 "panel_placements": correspondence["panel_placements"],
                 "positioned_panels_status": positioned["status"],
-                "note": "Diagnostic only. Blender scene preview continues using the current regional garment placement; this is not a validated semantic registration."}, indent=2), flush=True)
-            if correspondence["status"] != "passed" or positioned["status"] != "passed":
-                print("WARNING: semantic registration failed; continuing to Blender for a diagnostic visual preview only.", flush=True)
+                "position_method": positioned.get("position_method"),
+                "panel_diagnostics": positioned.get("panel_diagnostics")}, indent=2), flush=True)
+            if positioned["status"] != "positioned":
+                raise RuntimeError("Schema-driven panel positioning is incomplete; refusing to fall back to legacy Blender placement.")
+            positioned_artifact_path = positioned_path
+    if not profile_name or not positioned_artifact_path:
+        raise RuntimeError(f"Garment profile {profile_name!r} has no connected mannequin mapping profile; refusing legacy placement.")
 
     fit_four_panel_garment(a.output_dir/"four-panel-pattern.json",a.mannequin_obj,a.mannequin_metadata,
-                           a.blender_script,a.output_dir,a.blender)
+                           a.blender_script,a.output_dir,a.blender,positioned_panels_path=positioned_artifact_path)
 if __name__=="__main__": main()
