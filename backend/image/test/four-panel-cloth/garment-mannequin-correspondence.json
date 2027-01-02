@@ -14,11 +14,11 @@
           0.01726527388692278
         ],
         [
-          0.01726527388692281,
+          0.017265273886922783,
           -0.9998509440499663
         ],
         [
-          -0.004786268502408497,
+          -0.0047862685024084905,
           0.8431763395142605
         ]
       ],
@@ -58,12 +58,12 @@
       "method": "2d_rigid_landmark_registration",
       "xy_coefficients": [
         [
-          -0.893475697478846,
-          -0.4491115429541854
+          -0.8934756974788458,
+          -0.4491115429541856
         ],
         [
-          0.4491115429541852,
-          -0.8934756974788464
+          0.44911154295418526,
+          -0.8934756974788463
         ],
         [
           0.11858110513087194,
@@ -73,7 +73,7 @@
       "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
       "anchor_count": 7,
       "rank": 3,
-      "residual_max_m": 0.18279639479489707,
+      "residual_max_m": 0.182796394794897,
       "residual_mean_m": 0.13148002464081768,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
@@ -467,7 +467,7 @@
       "garment_vertex_index": 29,
       "garment_point_mm": [
         114.58870282550785,
-        18.339887892303924
+        18.339887892303935
       ],
       "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
       "garment_resolution_approximate": true,
@@ -712,7 +712,7 @@
       "garment_vertex_index": 227,
       "garment_point_mm": [
         102.77779667008433,
-        107.28518645262899
+        107.285186452629
       ],
       "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
       "garment_resolution_approximate": true,
@@ -1202,7 +1202,7 @@
       "garment_vertex_index": 29,
       "garment_point_mm": [
         114.58870282550785,
-        18.339887892303924
+        18.339887892303935
       ],
       "garment_resolution": "normalized_image_bbox_nearest_pattern_vertex",
       "garment_resolution_approximate": true,
