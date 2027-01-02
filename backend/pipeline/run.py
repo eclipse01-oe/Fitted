@@ -4,7 +4,7 @@ from pathlib import Path
 from pipeline.mannequin import load_mannequin_artifact
 from pipeline.clothing import build_four_panel_garment
 from pipeline.fitting import fit_four_panel_garment
-from pipeline.fitting.registration import build_correspondence_report
+from pipeline.fitting.registration import build_correspondence_report, place_pattern_panels_in_mannequin_plane
 from app.garment.garment_config.garment_profiles import get_garment_profile
 from app.garment.garment_config.garment_mapping_schema import get_mapping_profile
 BACKEND = Path(__file__).resolve().parents[1]
@@ -36,11 +36,14 @@ def main():
             )
             correspondence_path = a.output_dir / "garment-mannequin-correspondence.json"
             correspondence_path.write_text(json.dumps(correspondence, indent=2) + "\n", encoding="utf-8")
+            positioned = place_pattern_panels_in_mannequin_plane(g, correspondence)
+            positioned_path = a.output_dir / "garment-positioned-panels.json"
+            positioned_path.write_text(json.dumps(positioned, indent=2) + "\n", encoding="utf-8")
             print(json.dumps({"stage": 2.5, "name": "semantic landmark registration",
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
                 "required_errors": correspondence["required_error_count"],
-                "panel_placements": correspondence["panel_placements"]}, indent=2), flush=True)
+                "panel_placements": correspondence["panel_placements"],\n                "positioned_panels_status": positioned["status"]}, indent=2), flush=True)
 
     fit_four_panel_garment(a.output_dir/"four-panel-pattern.json",a.mannequin_obj,a.mannequin_metadata,
                            a.blender_script,a.output_dir,a.blender)
