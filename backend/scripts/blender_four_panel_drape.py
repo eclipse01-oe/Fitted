@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import math
 import sys
+
+import numpy as np
 from pathlib import Path
 
 import bpy
