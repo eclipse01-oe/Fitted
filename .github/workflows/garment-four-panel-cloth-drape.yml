@@ -26,6 +26,8 @@ concurrency:
 jobs:
   four-panel-drape:
     runs-on: ubuntu-latest
+    env:
+      HMR2_MODEL_PATH: models/hmr2
     permissions:
       contents: write
     defaults:
@@ -33,6 +35,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
