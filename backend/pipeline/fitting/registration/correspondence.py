@@ -100,8 +100,13 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
         key = f"{rule.view}.{rule.garment_landmark}"
         try:
             panel = panels[rule.panel]
+            panel_anchor_names = tuple(
+                item.garment_landmark for item in mapping_profile.correspondences
+                if item.panel == rule.panel and item.view == rule.view
+            )
             garment = resolve_panel_landmark_vertex(
-                panel, rule.garment_landmark, normalized_landmarks, rule.view
+                panel, rule.garment_landmark, normalized_landmarks, rule.view,
+                anchor_names=panel_anchor_names,
             )
             body = resolve_mannequin_target(
                 rule.target, vertices_m=mannequin["vertices_m"],
