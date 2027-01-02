@@ -49,6 +49,19 @@ def resolve_panel_landmark_vertex(panel: dict, landmark_name: str,
                 "point_mm": get_panel_vertex(panel, index).tolist(),
                 "method": "pattern_exported_landmark_vertex"}
     image_point = get_garment_landmark(normalized_landmarks, landmark_name, view=view)
+    transform = panel.get("_image_to_pattern", {}).get(view)
+    if transform is not None and panel.get("name") in ("front_bodice", "back_bodice"):
+        origin = np.asarray(transform["origin_px"], dtype=np.float64)
+        scale = float(transform["pixels_per_mm"])
+        if origin.shape != (2,) or not np.isfinite(origin).all() or not np.isfinite(scale) or scale <= 0:
+            raise ValueError(f"Invalid {view} image-to-pattern transform.")
+        target = (image_point - origin) / scale
+        vertices = np.asarray(panel.get("vertices_mm"), dtype=np.float64)
+        index = int(np.argmin(np.linalg.norm(vertices - target[None, :], axis=1)))
+        return {"panel": panel["name"], "vertex_index": index,
+                "point_mm": vertices[index].tolist(), "target_mm": target.tolist(),
+                "method": "measured_image_to_pattern_nearest_vertex",
+                "approximate": True}
     view_landmarks = normalized_landmarks.get(view, {})
     selected = [view_landmarks[name] for name in anchor_names if name in view_landmarks] if anchor_names else list(view_landmarks.values())
     anchor_points = [np.asarray(v, dtype=np.float64) for v in selected
