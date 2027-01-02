@@ -22,6 +22,14 @@ def _physical_joint(joint: np.ndarray, scale: float) -> np.ndarray:
 def _surface_candidates(vertices: np.ndarray, region: str | None) -> tuple[np.ndarray, np.ndarray]:
     if region is None:
         ids = np.arange(len(vertices), dtype=np.int64)
+    elif region == "torso_surface":
+        # Compose existing HMR2 semantic torso regions. This includes lateral
+        # torso surface vertices, unlike spine1's narrow central band.
+        ids = np.unique(np.concatenate([
+            np.asarray(get_region(name), dtype=np.int64)
+            for name in ("spine", "spine1", "spine2", "hips")
+        ]))
+        ids = ids[(ids >= 0) & (ids < len(vertices))]
     else:
         ids = np.asarray(get_region(region), dtype=np.int64)
         ids = ids[(ids >= 0) & (ids < len(vertices))]
@@ -46,8 +54,8 @@ def resolve_mannequin_target(target, *, vertices_m: np.ndarray, joints_model: np
     virtual = get_spine(joints)
     if target.joint:
         anchor = _physical_joint(get_joint(joints, target.joint), scale_m_per_model_unit)
-    elif target.region in ("spine", "spine1", "spine2"):
-        key = {"spine": "spine1", "spine1": "spine1", "spine2": "spine2"}[target.region]
+    elif target.region in ("spine", "spine1", "spine2", "torso_surface"):
+        key = {"spine": "spine1", "spine1": "spine1", "spine2": "spine2", "torso_surface": "spine1"}[target.region]
         anchor = _physical_joint(virtual[key], scale_m_per_model_unit)
     else:
         anchor = vertices.mean(axis=0)
