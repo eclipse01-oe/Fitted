@@ -226,6 +226,7 @@ def _profile(
     front_openings: tuple[tuple[str, str], ...] = (),
     back_openings: tuple[tuple[str, str], ...] = (),
     mapping_status: MappingStatus = "candidate",
+    mapping_profile_name: str | None = None,
 ) -> GarmentProfile:
     front_edges, back_edges = _openings(
         front=front_openings,
@@ -251,6 +252,7 @@ def _profile(
         mapping_status=mapping_status,
         segmentation=segmentation,
         construction=construction,
+        mapping_profile_name=mapping_profile_name,
     )
 
 
@@ -362,6 +364,7 @@ _SHORT_SLEEVE_PANEL_BOUNDARY = (
 )
 SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
+    mapping_profile_name="short_sleeve_shirt",
     segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="short sleeve top",
     landmark_names=(
