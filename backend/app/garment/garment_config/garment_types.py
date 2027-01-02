@@ -581,6 +581,8 @@ class GarmentProfile:
     mapping_status: MappingStatus = "candidate"
     segmentation: SegmentationConfig = field(default_factory=SegmentationConfig)
     construction: GarmentConstruction | None = None
+    # Name of the separately declared semantic mannequin correspondence profile.
+    mapping_profile_name: str | None = None
 
 
 @dataclass
