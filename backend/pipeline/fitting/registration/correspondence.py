@@ -117,14 +117,24 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
                 "garment_vertex_index": garment["vertex_index"],
                 "garment_point_mm": garment["point_mm"],
                 "garment_resolution": garment["method"],
+                "garment_resolution_approximate": garment.get("approximate", False),
+                "garment_target_mm": garment.get("target_mm"),
                 "mannequin_vertex_index": body["vertex_index"],
                 "mannequin_point_m": body["point_m"],
                 "mannequin_anchor_m": body["anchor_m"],
                 "surface_resolution_distance_m": body["distance_m"],
                 "target": {"joint": body["joint"], "region": body["region"],
                            "side": body["side"], "surface": body["surface"]},
+                "surface_validation": "passed" if body["distance_m"] <= mapping_profile.max_surface_resolution_distance_m else "failed",
                 "status": "resolved",
             })
+            if body["distance_m"] > mapping_profile.max_surface_resolution_distance_m:
+                errors.append({
+                    "landmark": key,
+                    "error": "mannequin surface resolution exceeds tolerance",
+                    "distance_m": body["distance_m"],
+                    "tolerance_m": mapping_profile.max_surface_resolution_distance_m,
+                })
         except (KeyError, ValueError, IndexError) as exc:
             records.append({"landmark": key, "panel": rule.panel,
                             "status": "missing", "error": str(exc)})
