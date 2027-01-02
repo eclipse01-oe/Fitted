@@ -654,6 +654,7 @@ def main():
     cloth = add_cloth_simulation(garment, pin_indices)
 
     scene = bpy.context.scene
+    torso_up = Vector(placement_frame["torso_axis"]).normalized()
     scene.gravity = tuple(-torso_up * 9.81)
     scene.frame_start = 1
     scene.frame_end = 60
