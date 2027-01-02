@@ -104,29 +104,97 @@ def orient_panels(pattern, mannequin_vertices, joints):
     if depth_axis.dot(Vector((0.0, 0.0, 1.0))) < 0.0:
         depth_axis.negate()
 
-    torso_depths = []
+    # Build a regional torso cross-section profile from the actual mannequin
+    # surface. Each height gets its own lateral and front/back depth radii.
+    # The flat pattern X coordinate is treated as distance along the front or
+    # back half-surface (not a world-space horizontal offset).
+    profile_levels = [i * 0.04 for i in range(19)]
+    surface_profiles = []
+    vertex_samples = []
     for point in mannequin_vertices:
         relative = point - centre
-        down_distance = -relative.dot(torso_axis)
-        lateral_distance = abs(relative.dot(shoulder_axis))
-        if -0.02 <= down_distance <= 0.48 and lateral_distance < 0.25:
-            torso_depths.append(relative.dot(depth_axis))
-    front_surface = [value for value in torso_depths if value > 0.0]
-    back_surface = [value for value in torso_depths if value < 0.0]
-    if len(front_surface) < 10 or len(back_surface) < 10:
-        raise RuntimeError("Mannequin torso does not provide front/back surfaces in its anatomical frame.")
-    front_depth = _quantile(front_surface, 0.95) + 0.025
-    back_depth = _quantile(back_surface, 0.05) - 0.025
+        down = -relative.dot(torso_axis)
+        lateral = relative.dot(shoulder_axis)
+        depth = relative.dot(depth_axis)
+        if -0.04 <= down <= 0.80 and abs(lateral) <= 0.34:
+            vertex_samples.append((down, lateral, depth))
+    if len(vertex_samples) < 100:
+        raise RuntimeError("Insufficient mannequin torso vertices for regional surface registration.")
 
-    def body_point(x_mm, y_mm, side):
-        x = float(x_mm) * 0.001
+    for level in profile_levels:
+        band = [sample for sample in vertex_samples if abs(sample[0] - level) <= 0.035]
+        if len(band) < 12:
+            band = sorted(vertex_samples, key=lambda sample: abs(sample[0] - level))[:80]
+        lateral_radius = _quantile([abs(sample[1]) for sample in band], 0.90)
+        front_values = [sample[2] for sample in band if sample[2] > 0.0]
+        back_values = [sample[2] for sample in band if sample[2] < 0.0]
+        if not front_values or not back_values:
+            raise RuntimeError(f"Mannequin cross-section at {level:.3f}m lacks front/back surface samples.")
+        front_surface = _quantile(front_values, 0.90)
+        back_surface = _quantile(back_values, 0.10)
+        depth_centre = (front_surface + back_surface) * 0.5
+        depth_radius = (front_surface - back_surface) * 0.5
+        if lateral_radius <= 0.02 or depth_radius <= 0.02:
+            raise RuntimeError(f"Degenerate mannequin torso cross-section at {level:.3f}m.")
+        surface_profiles.append((level, lateral_radius, depth_centre, depth_radius))
+
+    def regional_profile(y_mm):
+        down = max(profile_levels[0], min(profile_levels[-1], float(y_mm) * 0.001))
+        upper = next((i for i, item in enumerate(surface_profiles) if item[0] >= down), len(surface_profiles)-1)
+        lower = max(0, upper - 1)
+        a, b = surface_profiles[lower], surface_profiles[upper]
+        t = 0.0 if b[0] == a[0] else (down - a[0]) / (b[0] - a[0])
+        return tuple(a[i] * (1.0-t) + b[i] * t for i in (1, 2, 3))
+
+    def ellipse_half_arc(a, b, samples=401):
+        angles = [-math.pi * 0.5 + math.pi * i / (samples - 1) for i in range(samples)]
+        points = [(a * math.sin(theta), b * math.cos(theta)) for theta in angles]
+        cumulative = [0.0]
+        for first, second in zip(points, points[1:]):
+            cumulative.append(cumulative[-1] + math.dist(first, second))
+        return angles, cumulative
+
+    front_depth = surface_profiles[0][2] + surface_profiles[0][3]
+    back_depth = surface_profiles[0][2] - surface_profiles[0][3]
+
+    def body_point(x_mm, y_mm, side, panel_measurements):
+        down = float(y_mm) * 0.001
+        lateral_radius, depth_centre, depth_radius = regional_profile(down)
+        width_values = [
+            (0.0, float(panel_measurements["shoulder_width"]) * 0.001),
+            (float(panel_measurements["armhole_drop"]) * 0.001,
+             float(panel_measurements["chest_flat_width"]) * 0.001),
+            (float(panel_measurements["body_length"]) * 0.68,
+             float(panel_measurements["waist_flat_width"]) * 0.001),
+            (float(panel_measurements["body_length"]),
+             float(panel_measurements["hem_flat_width"]) * 0.001),
+        ]
+        width_values.sort(key=lambda item: item[0])
+        target_arc = max(0.04, float(np.interp(
+            max(0.0, down), [item[0] for item in width_values],
+            [item[1] for item in width_values]
+        )))
+        angles, arc = ellipse_half_arc(lateral_radius, depth_radius)
+        required = max(arc[-1], 1e-8)
+        # Scale the anatomical cross-section outward only as much as needed
+        # for this measured panel width. This preserves the panel's flat
+        # circumferential dimension while retaining the mannequin's regional
+        # front/back depth proportions.
+        scale = target_arc / required
+        target_distance = max(0.0, min(required * scale, (float(x_mm) * 0.001 + target_arc * 0.5)))
+        source_distance = target_distance / scale
+        theta = float(np.interp(source_distance, arc, angles))
         if side == "back":
-            x = -x
-        depth = front_depth if side == "front" else back_depth
+            theta = -theta
+            depth_sign = -1.0
+        else:
+            depth_sign = 1.0
+        lateral = lateral_radius * scale * math.sin(theta)
+        depth = depth_centre + depth_sign * depth_radius * scale * math.cos(theta)
         return (
             centre
-            + shoulder_axis * x
-            - torso_axis * (float(y_mm) * 0.001)
+            + shoulder_axis * lateral
+            - torso_axis * down
             + depth_axis * depth
         )
 
@@ -141,7 +209,8 @@ def orient_panels(pattern, mannequin_vertices, joints):
         offset = len(all_vertices)
         panel_offsets[name] = offset
         side = "front" if name == "front_bodice" else "back"
-        world = [body_point(x, y, side) for x, y in panel["vertices_mm"]]
+        measurements = panel["measurements_mm"]
+        world = [body_point(x, y, side, measurements) for x, y in panel["vertices_mm"]]
         panel_world[name] = world
         all_vertices.extend([tuple(p) for p in world])
         all_faces.extend([[offset + int(i) for i in face] for face in panel["faces"]])
