@@ -39,17 +39,15 @@ def main():
             positioned = place_pattern_panels_in_mannequin_plane(g, correspondence)
             positioned_path = a.output_dir / "garment-positioned-panels.json"
             positioned_path.write_text(json.dumps(positioned, indent=2) + "\n", encoding="utf-8")
-            if correspondence["status"] != "passed" or positioned["status"] != "passed":
-                raise RuntimeError(
-                    "Semantic garment-to-mannequin registration failed validation; "
-                    "refusing to fall back to the legacy torso-frame placement."
-                )
             print(json.dumps({"stage": 2.5, "name": "semantic landmark registration",
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
                 "required_errors": correspondence["required_error_count"],
                 "panel_placements": correspondence["panel_placements"],
-                "positioned_panels_status": positioned["status"]}, indent=2), flush=True)
+                "positioned_panels_status": positioned["status"],
+                "note": "Diagnostic only. Blender scene preview continues using the current regional garment placement; this is not a validated semantic registration."}, indent=2), flush=True)
+            if correspondence["status"] != "passed" or positioned["status"] != "passed":
+                print("WARNING: semantic registration failed; continuing to Blender for a diagnostic visual preview only.", flush=True)
 
     fit_four_panel_garment(a.output_dir/"four-panel-pattern.json",a.mannequin_obj,a.mannequin_metadata,
                            a.blender_script,a.output_dir,a.blender)
