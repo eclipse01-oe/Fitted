@@ -112,6 +112,7 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
             garment = resolve_panel_landmark_vertex(
                 panel, rule.garment_landmark, normalized_landmarks, rule.view,
                 anchor_names=panel_anchor_names,
+                image_to_pattern=pattern.get("image_to_pattern", {}),
             )
             body = resolve_mannequin_target(
                 rule.target, vertices_m=mannequin["vertices_m"],
