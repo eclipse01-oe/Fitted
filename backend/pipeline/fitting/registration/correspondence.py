@@ -218,35 +218,104 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
 
 
 def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report: dict) -> dict:
-    """Apply validated unit-scale X/Y transforms, preserving garment dimensions and leaving Z depth unassigned."""
+    """Position each panel from schema-declared anatomical anchors without scaling it.
+
+    Two stable anchors define only a 2D rigid frame (rotation + translation).
+    Remaining correspondences are retained as fit diagnostics; they do not
+    pull the panel out of shape or turn measurement differences into scaling.
+    """
+    import math
+
+    panels = {item["name"]: item for item in pattern.get("panels", [])}
+    records = correspondence_report.get("correspondences", [])
     positioned = []
-    placements = correspondence_report.get("panel_placements", {})
-    for panel in pattern.get("panels", []):
-        name = panel["name"]
-        placement = placements.get(name, {})
-        if placement.get("method") != "2d_affine_landmark_registration":
-            positioned.append({"panel": name, "status": "not_placed",
-                               "reason": "insufficient validated landmarks"})
+    diagnostics = {}
+
+    # Use anatomical anchor pairs appropriate to each panel. Bodice shoulder
+    # pairs establish the torso frame; each sleeve uses its shoulder and cuff
+    # to establish its independent arm direction.
+    anchor_names = {
+        "front_bodice": ("front.shoulder_l", "front.shoulder_r"),
+        "back_bodice": ("back.shoulder_r", "back.shoulder_l"),
+        "left_sleeve": ("front.shoulder_l", "front.cuff_l_center"),
+        "right_sleeve": ("front.shoulder_r", "front.cuff_r_center"),
+    }
+
+    for panel_name, panel in panels.items():
+        lookup = {item.get("landmark"): item for item in records
+                  if item.get("panel") == panel_name and item.get("status") == "resolved"}
+        selected = []
+        for landmark_key in anchor_names.get(panel_name, ()):
+            selected.append(lookup.get(landmark_key))
+        if len(selected) != 2 or any(item is None for item in selected):
+            positioned.append({"panel": panel_name, "status": "not_placed",
+                               "reason": "required anatomical anchor pair is unresolved"})
+            diagnostics[panel_name] = {"status": "incomplete"}
             continue
+
+        source = np.asarray([item["garment_point_mm"][:2] for item in selected],
+                            dtype=np.float64) / 1000.0
+        target = np.asarray([item["mannequin_point_m"][:2] for item in selected],
+                            dtype=np.float64)
+        source_axis = source[1] - source[0]
+        target_axis = target[1] - target[0]
+        source_length = float(np.linalg.norm(source_axis))
+        target_length = float(np.linalg.norm(target_axis))
+        if source_length <= 1e-8 or target_length <= 1e-8:
+            positioned.append({"panel": panel_name, "status": "not_placed",
+                               "reason": "degenerate anatomical anchor pair"})
+            diagnostics[panel_name] = {"status": "failed"}
+            continue
+
+        source_angle = math.atan2(source_axis[1], source_axis[0])
+        target_angle = math.atan2(target_axis[1], target_axis[0])
+        angle = target_angle - source_angle
+        rotation = np.array([[math.cos(angle), -math.sin(angle)],
+                             [math.sin(angle), math.cos(angle)]], dtype=np.float64)
+        translation = target[0] - source[0] @ rotation
         vertices = np.asarray(panel.get("vertices_mm"), dtype=np.float64)
         if vertices.ndim != 2 or vertices.shape[1] != 2 or not np.isfinite(vertices).all():
-            raise ValueError(f"Panel {name!r} has invalid 2D pattern vertices.")
-        design = np.column_stack((vertices / 1000.0, np.ones(len(vertices))))
-        xy = design @ np.asarray(placement["xy_coefficients"], dtype=np.float64)
-        xyz = np.column_stack((xy, np.zeros(len(xy), dtype=np.float64)))
+            raise ValueError(f"Panel {panel_name!r} has invalid 2D pattern vertices.")
+        xy = vertices / 1000.0 @ rotation + translation
         positioned.append({
-            "panel": name,
-            "status": placement["status"],
-            "vertices_m": xyz.tolist(),
+            "panel": panel_name,
+            "status": "positioned",
+            "vertices_m": np.column_stack((xy, np.zeros(len(xy)))).tolist(),
             "faces": panel.get("faces", []),
-            "coordinate_stage": "mannequin_xy_placed_depth_unassigned",
-            "anchor_residual_max_m": placement.get("residual_max_m"),
+            "anchor_landmarks": [item["landmark"] for item in selected],
+            "anchor_garment_vertices": [item["garment_vertex_index"] for item in selected],
+            "anchor_mannequin_vertices": [item["mannequin_vertex_index"] for item in selected],
+            "anchor_pair_source_length_m": source_length,
+            "anchor_pair_target_length_m": target_length,
+            "anchor_pair_length_difference_m": target_length - source_length,
+            "coordinate_stage": "schema_anchor_xy_position_depth_pending",
+            "scale_policy": "unit_scale_preserve_original_garment_dimensions",
         })
+
+        # All other mapped landmarks remain independent validation probes.
+        residuals = []
+        for item in lookup.values():
+            point = np.asarray(item["garment_point_mm"][:2], dtype=np.float64) / 1000.0
+            predicted = point @ rotation + translation
+            actual = np.asarray(item["mannequin_point_m"][:2], dtype=np.float64)
+            residuals.append({"landmark": item["landmark"],
+                              "residual_m": float(np.linalg.norm(predicted - actual))})
+        diagnostics[panel_name] = {
+            "status": "positioned",
+            "anchor_count": 2,
+            "fit_probe_count": len(residuals),
+            "fit_probe_residuals": residuals,
+            "max_fit_probe_residual_m": max((item["residual_m"] for item in residuals), default=0.0),
+        }
+
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "mapping_profile": correspondence_report.get("mapping_profile"),
         "coordinate_system": "mannequin_physical_xy_m",
-        "depth_assignment": "deferred_to_regional_anatomical_depth_stage",
+        "depth_assignment": "pending_blender_anatomical_surface_projection",
+        "position_method": "schema_anchor_pair_rigid_transform_no_scale",
         "panels": positioned,
-        "status": "passed" if positioned and all(item["status"] == "passed" for item in positioned) else "incomplete",
+        "panel_diagnostics": diagnostics,
+        "status": "positioned" if len(positioned) == len(panels)
+                  and all(item["status"] == "positioned" for item in positioned) else "incomplete",
     }
