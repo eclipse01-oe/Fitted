@@ -125,6 +125,34 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
                             "status": "missing", "error": str(exc)})
             if rule.required:
                 errors.append({"landmark": key, "error": str(exc)})
+    placements = {}
+    for panel_name in sorted({item["panel"] for item in records if item["status"] == "resolved"}):
+        matches = [item for item in records if item["panel"] == panel_name and item["status"] == "resolved"]
+        source = np.asarray([item["garment_point_mm"][:2] for item in matches], dtype=np.float64) / 1000.0
+        target = np.asarray([item["mannequin_point_m"][:2] for item in matches], dtype=np.float64)
+        design = np.column_stack((source, np.ones(len(source))))
+        rank = int(np.linalg.matrix_rank(design))
+        if len(matches) >= 3 and rank == 3:
+            coefficients, _, _, _ = np.linalg.lstsq(design, target, rcond=None)
+            predicted = design @ coefficients
+            residuals = np.linalg.norm(predicted - target, axis=1)
+            placements[panel_name] = {
+                "method": "2d_affine_landmark_registration",
+                "xy_coefficients": coefficients.tolist(),
+                "anchor_count": len(matches),
+                "rank": rank,
+                "residual_max_m": float(residuals.max()),
+                "residual_mean_m": float(residuals.mean()),
+                "depth_assignment": "deferred_to_regional_depth_stage",
+                "status": "passed" if float(residuals.max()) <= mapping_profile.max_landmark_error_m else "failed",
+            }
+        else:
+            placements[panel_name] = {
+                "method": "insufficient_non_collinear_landmarks",
+                "anchor_count": len(matches), "rank": rank, "status": "incomplete",
+                "depth_assignment": "deferred_to_regional_depth_stage",
+            }
+    placement_failures = [name for name, item in placements.items() if item["status"] == "failed"]
     return {
         "schema_version": 1,
         "mapping_profile": mapping_profile.name,
@@ -132,7 +160,9 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
         "correspondence_count": len(records),
         "resolved_count": sum(item["status"] == "resolved" for item in records),
         "required_error_count": len(errors),
-        "status": "passed" if not errors else "failed",
+        "panel_placements": placements,
+        "placement_failure_panels": placement_failures,
+        "status": "passed" if not errors and not placement_failures else "failed",
         "correspondences": records,
         "errors": errors,
     }
