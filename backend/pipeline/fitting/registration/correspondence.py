@@ -171,3 +171,39 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
         "correspondences": records,
         "errors": errors,
     }
+
+
+
+def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report: dict) -> dict:
+    """Apply validated X/Y transforms while leaving all Z depth unassigned."""
+    positioned = []
+    placements = correspondence_report.get("panel_placements", {})
+    for panel in pattern.get("panels", []):
+        name = panel["name"]
+        placement = placements.get(name, {})
+        if placement.get("method") != "2d_affine_landmark_registration":
+            positioned.append({"panel": name, "status": "not_placed",
+                               "reason": "insufficient validated landmarks"})
+            continue
+        vertices = np.asarray(panel.get("vertices_mm"), dtype=np.float64)
+        if vertices.ndim != 2 or vertices.shape[1] != 2 or not np.isfinite(vertices).all():
+            raise ValueError(f"Panel {name!r} has invalid 2D pattern vertices.")
+        design = np.column_stack((vertices / 1000.0, np.ones(len(vertices))))
+        xy = design @ np.asarray(placement["xy_coefficients"], dtype=np.float64)
+        xyz = np.column_stack((xy, np.zeros(len(xy), dtype=np.float64)))
+        positioned.append({
+            "panel": name,
+            "status": placement["status"],
+            "vertices_m": xyz.tolist(),
+            "faces": panel.get("faces", []),
+            "coordinate_stage": "mannequin_xy_placed_depth_unassigned",
+            "anchor_residual_max_m": placement.get("residual_max_m"),
+        })
+    return {
+        "schema_version": 1,
+        "mapping_profile": correspondence_report.get("mapping_profile"),
+        "coordinate_system": "mannequin_physical_xy_m",
+        "depth_assignment": "deferred_to_regional_anatomical_depth_stage",
+        "panels": positioned,
+        "status": "passed" if positioned and all(item["status"] == "passed" for item in positioned) else "incomplete",
+    }
