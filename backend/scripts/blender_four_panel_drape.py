@@ -82,7 +82,7 @@ def add_mesh_object(name, vertices, faces, edges=()):
     return obj
 
 
-def orient_panels(pattern, mannequin_vertices, joints):
+def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
     # Build an anatomical torso frame. The mannequin can be bent or rotated;
     # world-Y alignment would place a vertical shirt on a tilted torso.
     joint_right = Vector(joints[2])
@@ -394,6 +394,25 @@ def orient_panels(pattern, mannequin_vertices, joints):
 
     for index, (displacement_sum, count) in blend_displacements.items():
         all_vertices[index] = tuple(Vector(all_vertices[index]) + displacement_sum / max(count, 1))
+
+    # Schema correspondence is authoritative for panel X/Y. Regional depth is
+    # retained from the anatomical surface stage; legacy panel placement cannot
+    # silently replace the schema-positioned coordinates.
+    if positioned_panels is not None:
+        registered = {item["panel"]: item for item in positioned_panels.get("panels", [])}
+        if set(registered) != set(panel_by_name):
+            raise RuntimeError("Schema-positioned artifact must contain exactly the four pattern panels.")
+        for panel_name, panel in panel_by_name.items():
+            entry = registered[panel_name]
+            if entry.get("status") != "positioned":
+                raise RuntimeError(f"Schema mapping did not position {panel_name}.")
+            coords = np.asarray(entry.get("vertices_m"), dtype=np.float64)
+            if coords.shape != (len(panel["vertices_mm"]), 3) or not np.isfinite(coords).all():
+                raise RuntimeError(f"Invalid schema-positioned coordinates for {panel_name}.")
+            offset = panel_offsets[panel_name]
+            for local_index, point in enumerate(coords):
+                current = Vector(all_vertices[offset + local_index])
+                all_vertices[offset + local_index] = (float(point[0]), float(point[1]), float(current.z))
 
     # Explicit loose edges are Blender cloth sewing springs; they are not
     # face edges and therefore do not add artificial surface slabs.
@@ -733,11 +752,17 @@ def write_obj(path, vertices, faces):
 def main():
     global MANNEQUIN_PATH
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if len(argv) != 4:
-        raise RuntimeError("Expected pattern.json, mannequin.obj, mannequin metadata.json and output directory.")
+    if len(argv) not in (4, 5):
+        raise RuntimeError("Expected pattern.json, mannequin.obj, metadata.json, output directory and optional schema-positioned-panels.json.")
     pattern_path, mannequin_path, metadata_path, output_dir = (
-        Path(value).resolve() for value in argv
+        Path(value).resolve() for value in argv[:4]
     )
+    positioned_path = Path(argv[4]).resolve() if len(argv) == 5 else None
+    positioned_panels = None
+    if positioned_path is not None:
+        positioned_panels = json.loads(positioned_path.read_text(encoding="utf-8"))
+        if positioned_panels.get("status") != "positioned":
+            raise RuntimeError("Blender refuses incomplete schema-positioned panel data.")
     MANNEQUIN_PATH = mannequin_path
     output_dir.mkdir(parents=True, exist_ok=True)
     pattern = json.loads(pattern_path.read_text(encoding="utf-8"))
@@ -749,7 +774,7 @@ def main():
     mannequin_vertices = read_obj_vertices(mannequin_path)
     joints = physical_joints(metadata_path, mannequin_vertices)
     garment, mannequin, pairs, offsets, panel_world, pin_indices, placement_frame = orient_panels(
-        pattern, mannequin_vertices, joints
+        pattern, mannequin_vertices, joints, positioned_panels=positioned_panels
     )
     base_vertices = [tuple(v.co) for v in garment.data.vertices]
     base_faces = [list(poly.vertices) for poly in garment.data.polygons]
@@ -777,8 +802,11 @@ def main():
     report["welded_topology"] = topology
     report["status"] = "passed" if report["status"] == "passed" and topology["status"] == "passed" else "failed"
     report.update({
-        "method": "four_measurement_driven_panels_rigidly_placed_in_mannequin_torso_frame_then_cloth_draped",
+        "method": "schema_anchor_pair_panel_positioning_with_regional_anatomical_depth_and_cloth_drape",
         "panels": [p["name"] for p in pattern["panels"]],
+        "schema_positioning_consumed": positioned_panels is not None,
+        "schema_positioning_method": positioned_panels.get("position_method") if positioned_panels else None,
+        "schema_panel_anchor_diagnostics": positioned_panels.get("panel_diagnostics") if positioned_panels else None,
         "sewing_springs": len(pairs),
         "cloth_settings": {
             "quality": cloth.settings.quality,
