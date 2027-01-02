@@ -63,6 +63,52 @@ def physical_joints(metadata_path, mannequin_vertices):
             for joint in joints]
 
 
+def normalize_mannequin_to_obj_frame(mannequin, source_vertices):
+    """Make the imported mannequin's Blender world coordinates identical to its OBJ coordinates.
+
+    Blender's OBJ importer may apply axis-conversion/object transforms. FITTED's
+    panel registration and HMR2 joints are computed from the physical OBJ frame,
+    so retaining an importer-created object transform would put the collision
+    mesh in a different frame from the garment. Rebuild the mesh vertex
+    coordinates from the exact OBJ vertex sequence and make the object transform
+    identity. The imported faces/topology are retained.
+    """
+    source = [Vector(point) for point in source_vertices]
+    if len(mannequin.data.vertices) != len(source):
+        raise RuntimeError(
+            "Mannequin frame normalization failed: imported vertex count "
+            f"{len(mannequin.data.vertices)} != OBJ vertex count {len(source)}."
+        )
+    for vertex, point in zip(mannequin.data.vertices, source):
+        vertex.co = point
+    mannequin.data.update()
+    mannequin.location = (0.0, 0.0, 0.0)
+    mannequin.rotation_euler = (0.0, 0.0, 0.0)
+    mannequin.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+    # Audit the actual world-space mesh, not merely its object properties.
+    world_points = [mannequin.matrix_world @ vertex.co for vertex in mannequin.data.vertices]
+    errors = [(world - expected).length for world, expected in zip(world_points, source)]
+    max_error = max(errors, default=0.0)
+    if max_error > 1e-7:
+        raise RuntimeError(
+            f"Mannequin world-frame audit failed: maximum OBJ/world mismatch "
+            f"{max_error:.9g}m."
+        )
+    return {
+        "status": "passed",
+        "coordinate_system": "physical_mannequin_obj_world",
+        "object_location": list(mannequin.location),
+        "object_rotation_euler": list(mannequin.rotation_euler),
+        "object_scale": list(mannequin.scale),
+        "source_obj_vertex_count": len(source),
+        "world_vertex_count": len(world_points),
+        "max_obj_to_world_vertex_error_m": max_error,
+        "method": "rebuild_imported_mesh_coordinates_from_source_obj_and_identity_object_transform",
+    }
+
+
 def make_material(name, colour, roughness=0.75):
     material = bpy.data.materials.new(name)
     material.diffuse_color = (*colour, 1.0)
@@ -323,6 +369,9 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
         raise RuntimeError("Mannequin OBJ did not import as a mesh.")
     mannequin = candidates[-1]
     mannequin.name = "FITTED_mannequin_collision"
+    mannequin_frame_audit = normalize_mannequin_to_obj_frame(
+        mannequin, mannequin_vertices
+    )
     bm = bmesh.new()
     bm.from_mesh(mannequin.data)
     if bm.faces:
@@ -844,6 +893,14 @@ def main():
         "draped_on_mannequin": True,
         "shoulder_support_pin_count": len(pin_indices),
         "anatomical_placement_frame": placement_frame,
+        "mannequin_coordinate_frame_audit": mannequin_frame_audit,
+        "coordinate_frame_contract": {
+            "mannequin_obj_vertices": "physical_metre_coordinates",
+            "blender_mannequin_world_vertices": "identical_to_source_obj_vertices",
+            "garment_panel_vertices": "same_physical_metre_world_frame",
+            "mannequin_object_transform": "identity",
+            "status": "passed",
+        },
         "depth_method": "per_vertex_front_back_mannequin_bvh_surface_projection_with_6mm_visual_clearance",
     })
     write_obj(output_dir / "four-panel-draped-garment.obj", welded_vertices, welded_faces)
