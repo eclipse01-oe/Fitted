@@ -17,6 +17,8 @@ from .garment_types import (
     PanelBoundarySegment,
 )
 
+from .garment_mapping_schema import SHORT_SLEEVE_SHIRT_MAPPING
+
 from .garmentiq_landmark_profile import (
     _LONG_SLEEVE_DRESS_MAPPINGS,
     _LONG_SLEEVE_TOP_MAPPINGS,
@@ -364,7 +366,7 @@ _SHORT_SLEEVE_PANEL_BOUNDARY = (
 )
 SHORT_SLEEVE_SHIRT = _profile(
     name="short_sleeve_shirt",
-    mapping_profile_name="short_sleeve_shirt",
+    mapping_profile_name=SHORT_SLEEVE_SHIRT_MAPPING.name,
     segmentation=UPPER_CLOTHING_SEGMENTATION,
     garmentiq_class="short sleeve top",
     landmark_names=(
