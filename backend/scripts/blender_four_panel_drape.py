@@ -264,7 +264,15 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
         else:
             depth_sign = 1.0
         lateral = lateral_radius * scale * math.sin(theta)
-        depth = depth_centre + depth_sign * (depth_radius * scale * math.cos(theta) + 0.006)
+        # Front and back bodice shoulder edges are one sewn boundary on the
+        # mannequin shoulder, not two points on opposite chest surfaces.
+        # Collapse the front/back depth split at the shoulder line, then blend
+        # it into the measured torso cross-section over the upper 80 mm.
+        shoulder_transition = max(0.0, min(1.0, down / 0.08))
+        depth = depth_centre + depth_sign * (
+            depth_radius * scale * math.cos(theta) * shoulder_transition
+            + 0.006 * shoulder_transition
+        )
         return (
             centre
             + shoulder_axis * lateral
@@ -484,6 +492,30 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
     # Explicit loose edges are Blender cloth sewing springs; they are not
     # face edges and therefore do not add artificial surface slabs.
     garment = add_mesh_object("FITTED_four_panel_garment", all_vertices, all_faces, spring_edges)
+    bpy.context.view_layer.update()
+    garment_world = [garment.matrix_world @ vertex.co for vertex in garment.data.vertices]
+    garment_source = [Vector(point) for point in all_vertices]
+    garment_frame_error = max(
+        ((actual - expected).length for actual, expected in zip(garment_world, garment_source)),
+        default=0.0,
+    )
+    if len(garment_world) != len(garment_source) or garment_frame_error > 1e-7:
+        raise RuntimeError(
+            "Garment world-frame audit failed: Blender garment vertices do not "
+            f"match the registered physical-frame coordinates (max error {garment_frame_error:.9g}m)."
+        )
+    garment_frame_audit = {
+        "status": "passed",
+        "coordinate_system": "physical_mannequin_obj_world",
+        "vertex_count": len(garment_world),
+        "object_location": list(garment.location),
+        "object_rotation_euler": list(garment.rotation_euler),
+        "object_scale": list(garment.scale),
+        "max_registered_to_world_vertex_error_m": garment_frame_error,
+        "world_bounds_min_m": [min(point[i] for point in garment_world) for i in range(3)],
+        "world_bounds_max_m": [max(point[i] for point in garment_world) for i in range(3)],
+        "method": "identity_transform_and_registered_vertex_world_coordinate_comparison",
+    }
     garment.data.materials.append(make_material("FITTED_knit_fabric", (0.34, 0.37, 0.40)))
     placement_frame = {
         "shoulder_axis": list(shoulder_axis),
@@ -501,7 +533,7 @@ def orient_panels(pattern, mannequin_vertices, joints, positioned_panels=None):
         "torso_lateral_sample_limit_m": float(torso_lateral_limit),
         "torso_axis_source": "shoulder_center_to_pelvis_joint",
     }
-    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame, mannequin_frame_audit
+    return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame, mannequin_frame_audit, garment_frame_audit
 
 
 def add_cloth_simulation(garment, pin_indices):
@@ -842,7 +874,7 @@ def main():
     joints = physical_joints(metadata_path, mannequin_vertices)
     (
         garment, mannequin, pairs, offsets, panel_world, pin_indices,
-        placement_frame, mannequin_frame_audit,
+        placement_frame, mannequin_frame_audit, garment_frame_audit,
     ) = orient_panels(
         pattern, mannequin_vertices, joints, positioned_panels=positioned_panels
     )
@@ -897,12 +929,17 @@ def main():
         "shoulder_support_pin_count": len(pin_indices),
         "anatomical_placement_frame": placement_frame,
         "mannequin_coordinate_frame_audit": mannequin_frame_audit,
+        "garment_coordinate_frame_audit": garment_frame_audit,
         "coordinate_frame_contract": {
-            "mannequin_obj_vertices": "physical_metre_coordinates",
-            "blender_mannequin_world_vertices": "identical_to_source_obj_vertices",
-            "garment_panel_vertices": "same_physical_metre_world_frame",
+            "coordinate_system": "physical_mannequin_obj_world",
+            "mannequin_world_vertices": "identical_to_source_obj_vertices",
+            "garment_world_vertices": "identical_to_registered_physical_frame_vertices",
             "mannequin_object_transform": "identity",
-            "status": "passed",
+            "garment_object_transform": "identity",
+            "status": "passed" if (
+                mannequin_frame_audit.get("status") == "passed"
+                and garment_frame_audit.get("status") == "passed"
+            ) else "failed",
         },
         "depth_method": "per_vertex_front_back_mannequin_bvh_surface_projection_with_6mm_visual_clearance",
     })
