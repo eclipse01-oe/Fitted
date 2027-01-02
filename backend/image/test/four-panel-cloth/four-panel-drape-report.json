@@ -1,0 +1,451 @@
+{
+  "seam_pair_count": 158,
+  "seam_gap_max_m": 0.32764819934397366,
+  "seam_gap_mean_m": 0.054683133320254165,
+  "seam_gaps_by_name": {
+    "left_armhole_back": 0.17418368112935836,
+    "left_armhole_front": 0.1541493776660075,
+    "left_shoulder": 0.32764819934397366,
+    "left_side": 0.10866409013492395,
+    "left_sleeve_underarm": 0.0129476527950119,
+    "right_armhole_back": 0.2086615934752805,
+    "right_armhole_front": 0.11259402751014168,
+    "right_shoulder": 0.32110469336316577,
+    "right_side": 0.07826851612168874,
+    "right_sleeve_underarm": 0.03405047597297709
+  },
+  "edge_strain_max": 4.143033009586514,
+  "edge_strain_min": 0.1373612854897321,
+  "edge_strain_p95": 1.3915780051979092,
+  "penetrating_vertex_count": 0,
+  "max_penetration_m": 0.0,
+  "garment_vertices": 3020,
+  "garment_faces": 5600,
+  "criteria": {
+    "seam_gap_max_m": 0.005,
+    "edge_strain_max": 1.5,
+    "edge_strain_min": 0.5,
+    "penetration_tolerance_m": 0.002
+  },
+  "status": "failed",
+  "welded_topology": {
+    "weld_tolerance_m": 0.005,
+    "seam_pairs_welded": 66,
+    "seam_pairs_skipped": 92,
+    "vertex_count": 2954,
+    "face_count": 5600,
+    "connected_component_count": 1,
+    "boundary_loop_count": 5,
+    "boundary_edge_count": 318,
+    "boundary_degree_issue_count": 2,
+    "nonmanifold_edge_count": 0,
+    "status": "failed"
+  },
+  "method": "schema_anchor_pair_panel_positioning_with_regional_anatomical_depth_and_cloth_drape",
+  "panels": [
+    "front_bodice",
+    "back_bodice",
+    "left_sleeve",
+    "right_sleeve"
+  ],
+  "schema_positioning_consumed": true,
+  "schema_positioning_method": "schema_anchor_pair_rigid_transform_no_scale",
+  "schema_panel_anchor_diagnostics": {
+    "front_bodice": {
+      "status": "positioned",
+      "anchor_count": 2,
+      "fit_probe_count": 10,
+      "fit_probe_residuals": [
+        {
+          "landmark": "front.shoulder_l",
+          "residual_m": 0.0
+        },
+        {
+          "landmark": "front.shoulder_r",
+          "residual_m": 0.08814729307233625
+        },
+        {
+          "landmark": "front.armpit_l",
+          "residual_m": 0.18811479911214332
+        },
+        {
+          "landmark": "front.armpit_r",
+          "residual_m": 0.221071680761794
+        },
+        {
+          "landmark": "front.collar_l",
+          "residual_m": 0.06676726072794226
+        },
+        {
+          "landmark": "front.collar_r",
+          "residual_m": 0.1362472932692942
+        },
+        {
+          "landmark": "front.collar_center_inner",
+          "residual_m": 0.11521528400976512
+        },
+        {
+          "landmark": "front.side_seam_l_mid",
+          "residual_m": 0.26867795666298944
+        },
+        {
+          "landmark": "front.side_seam_r_mid",
+          "residual_m": 0.3091253400505221
+        },
+        {
+          "landmark": "front.hem_center",
+          "residual_m": 0.25956592743395474
+        }
+      ],
+      "max_fit_probe_residual_m": 0.3091253400505221
+    },
+    "back_bodice": {
+      "status": "positioned",
+      "anchor_count": 2,
+      "fit_probe_count": 10,
+      "fit_probe_residuals": [
+        {
+          "landmark": "back.shoulder_r",
+          "residual_m": 0.0
+        },
+        {
+          "landmark": "back.shoulder_l",
+          "residual_m": 0.10030886110797052
+        },
+        {
+          "landmark": "back.armpit_r",
+          "residual_m": 0.2171885892751284
+        },
+        {
+          "landmark": "back.armpit_l",
+          "residual_m": 0.25170218507739095
+        },
+        {
+          "landmark": "back.collar_r",
+          "residual_m": 0.11119352199007375
+        },
+        {
+          "landmark": "back.collar_l",
+          "residual_m": 0.1723808146001498
+        },
+        {
+          "landmark": "back.collar_center_inner",
+          "residual_m": 0.11431042875314255
+        },
+        {
+          "landmark": "back.side_seam_r_mid",
+          "residual_m": 0.2771294908663014
+        },
+        {
+          "landmark": "back.side_seam_l_mid",
+          "residual_m": 0.327922752956282
+        },
+        {
+          "landmark": "back.hem_center",
+          "residual_m": 0.34993974192825533
+        }
+      ],
+      "max_fit_probe_residual_m": 0.34993974192825533
+    },
+    "left_sleeve": {
+      "status": "positioned",
+      "anchor_count": 2,
+      "fit_probe_count": 7,
+      "fit_probe_residuals": [
+        {
+          "landmark": "front.shoulder_l",
+          "residual_m": 0.0
+        },
+        {
+          "landmark": "front.sleeve_l_inner_edge",
+          "residual_m": 0.19644486597752142
+        },
+        {
+          "landmark": "front.cuff_l_center",
+          "residual_m": 0.16312842111687387
+        },
+        {
+          "landmark": "front.sleeve_l_outer_edge_mid",
+          "residual_m": 0.08640061999109007
+        },
+        {
+          "landmark": "back.shoulder_r",
+          "residual_m": 0.009589243442669433
+        },
+        {
+          "landmark": "back.sleeve_r_inner_edge",
+          "residual_m": 0.16685727226154815
+        },
+        {
+          "landmark": "back.cuff_r_center",
+          "residual_m": 0.18123893387436757
+        }
+      ],
+      "max_fit_probe_residual_m": 0.19644486597752142
+    },
+    "right_sleeve": {
+      "status": "positioned",
+      "anchor_count": 2,
+      "fit_probe_count": 7,
+      "fit_probe_residuals": [
+        {
+          "landmark": "front.shoulder_r",
+          "residual_m": 0.0
+        },
+        {
+          "landmark": "front.sleeve_r_inner_edge",
+          "residual_m": 0.19265190917044678
+        },
+        {
+          "landmark": "front.cuff_r_center",
+          "residual_m": 0.1594745359106767
+        },
+        {
+          "landmark": "front.sleeve_r_outer_edge_mid",
+          "residual_m": 0.10082007935433338
+        },
+        {
+          "landmark": "back.shoulder_l",
+          "residual_m": 0.010335655160375186
+        },
+        {
+          "landmark": "back.sleeve_l_inner_edge",
+          "residual_m": 0.16632030892510088
+        },
+        {
+          "landmark": "back.cuff_l_center",
+          "residual_m": 0.1772453305194093
+        }
+      ],
+      "max_fit_probe_residual_m": 0.19265190917044678
+    }
+  },
+  "sewing_springs": 158,
+  "cloth_settings": {
+    "quality": 6,
+    "mass": 0.2199999988079071,
+    "tension_stiffness": 22.0,
+    "compression_stiffness": 22.0,
+    "shear_stiffness": 8.0,
+    "bending_stiffness": 0.6000000238418579,
+    "sewing_force_max": 25.0,
+    "body_collision": true,
+    "self_collision": true
+  },
+  "pattern_measurements_mm": {
+    "flat_chest_width": 590.0,
+    "body_chest_circumference": 1000.0,
+    "finished_chest_circumference": 1180.0,
+    "chest_ease": 180.0,
+    "image_pixels_per_mm": 0.9997713315112071,
+    "shoulder_width": 480.0,
+    "body_length": 720.0,
+    "sleeve_length": 300.0,
+    "neck_width": 252.05763763908763,
+    "front_neck_depth": 81.01852638399245,
+    "back_neck_depth": 22.68518738751789,
+    "armhole_drop": 240.0,
+    "waist_flat_width": 575.1315144542674,
+    "hem_flat_width": 554.4067753594979,
+    "sleeve_bicep_flat_width": 282.06449926278856,
+    "sleeve_cuff_flat_width": 190.0,
+    "front_armhole_seam_length": 246.22144504490262,
+    "back_armhole_seam_length": 246.22144504490262
+  },
+  "measurement_sources": {
+    "flat_chest_width": "assumed_sample",
+    "shoulder_width": "assumed_sample",
+    "body_length": "assumed_sample",
+    "sleeve_length": "assumed_sample",
+    "waist_width": "normalized_silhouette_common_waist_row",
+    "hem_width": "normalized_image_landmarks",
+    "bicep_width": "normalized_image_silhouette",
+    "cuff_width": "normalized_image_silhouette",
+    "neckline": "normalized_front_alpha_neckline",
+    "back_neck_depth": "synthetic_back_ratio",
+    "body_chest_circumference": "assumed_sample",
+    "image_scale": "front_armpit_span_to_finished_flat_chest_width"
+  },
+  "warnings": [
+    "Sleeve bicep and cuff widths are inferred from the normalized front silhouette; compare with the profile baseline.",
+    "Waist width is measured from both silhouette edges at a shared horizontal row, avoiding vertically mismatched landmark subtraction.",
+    "Hem width is image-derived or estimated; verify against the physical garment.",
+    "Body chest circumference may be an assumed sample value; finished chest ease is reported rather than silently applied.",
+    "The back image is synthetic in the current input, so back neckline depth uses a conservative front-depth ratio.",
+    "Front neckline width and depth are measured from the normalized alpha opening when available.",
+    "Neckband, hem turn-up, cuff turn-up and seam allowances are not yet included."
+  ],
+  "mannequin_fitted": false,
+  "draped_on_mannequin": true,
+  "shoulder_support_pin_count": 28,
+  "anatomical_placement_frame": {
+    "shoulder_axis": [
+      0.9998398423194885,
+      -0.012047580443322659,
+      0.0132308229804039
+    ],
+    "torso_axis": [
+      0.00861496664583683,
+      0.9721531271934509,
+      0.23418842256069183
+    ],
+    "depth_axis": [
+      -0.015683790668845177,
+      -0.23403693735599518,
+      0.9721012115478516
+    ],
+    "front_depth_m": 0.07808366134995595,
+    "back_depth_m": -0.0944153048854787,
+    "regional_cross_sections": [
+      {
+        "down_from_shoulder_m": 0.0,
+        "lateral_radius_m": 0.2071427177448641,
+        "depth_center_m": -0.008165821767761372,
+        "depth_radius_m": 0.08624948311771732
+      },
+      {
+        "down_from_shoulder_m": 0.04,
+        "lateral_radius_m": 0.20879864035523496,
+        "depth_center_m": -0.00392337373341433,
+        "depth_radius_m": 0.09520600221003406
+      },
+      {
+        "down_from_shoulder_m": 0.08,
+        "lateral_radius_m": 0.20376255813462196,
+        "depth_center_m": 0.0011162643437273856,
+        "depth_radius_m": 0.09913379260106012
+      },
+      {
+        "down_from_shoulder_m": 0.12,
+        "lateral_radius_m": 0.2017254718462937,
+        "depth_center_m": 0.004046490439213811,
+        "depth_radius_m": 0.10066694442648441
+      },
+      {
+        "down_from_shoulder_m": 0.16,
+        "lateral_radius_m": 0.14317822027078364,
+        "depth_center_m": 0.005451819479640109,
+        "depth_radius_m": 0.10062946284451754
+      },
+      {
+        "down_from_shoulder_m": 0.2,
+        "lateral_radius_m": 0.134395215427503,
+        "depth_center_m": 0.012138752786268012,
+        "depth_radius_m": 0.10223859308898682
+      },
+      {
+        "down_from_shoulder_m": 0.24,
+        "lateral_radius_m": 0.13102274130505975,
+        "depth_center_m": 0.01724801278905943,
+        "depth_radius_m": 0.10405330513603986
+      },
+      {
+        "down_from_shoulder_m": 0.28,
+        "lateral_radius_m": 0.134334885107819,
+        "depth_center_m": 0.01938851148443064,
+        "depth_radius_m": 0.10419147693173728
+      },
+      {
+        "down_from_shoulder_m": 0.32,
+        "lateral_radius_m": 0.1360730710439384,
+        "depth_center_m": 0.019800777145428577,
+        "depth_radius_m": 0.10398500671726651
+      },
+      {
+        "down_from_shoulder_m": 0.36,
+        "lateral_radius_m": 0.13680222085677088,
+        "depth_center_m": 0.015536851071374258,
+        "depth_radius_m": 0.10713515006136731
+      },
+      {
+        "down_from_shoulder_m": 0.4,
+        "lateral_radius_m": 0.14516548283863812,
+        "depth_center_m": 0.0038300355052342666,
+        "depth_radius_m": 0.10683267662243452
+      },
+      {
+        "down_from_shoulder_m": 0.44,
+        "lateral_radius_m": 0.14835887325461955,
+        "depth_center_m": 0.005292536130582448,
+        "depth_radius_m": 0.11142547122290125
+      },
+      {
+        "down_from_shoulder_m": 0.48,
+        "lateral_radius_m": 0.14184658210724593,
+        "depth_center_m": 0.009249757265865806,
+        "depth_radius_m": 0.11365154049192369
+      },
+      {
+        "down_from_shoulder_m": 0.52,
+        "lateral_radius_m": 0.13929759612801718,
+        "depth_center_m": 0.014375991523127137,
+        "depth_radius_m": 0.10856320640749573
+      },
+      {
+        "down_from_shoulder_m": 0.56,
+        "lateral_radius_m": 0.12929421091830584,
+        "depth_center_m": 0.033359645110613206,
+        "depth_radius_m": 0.10284460667899112
+      },
+      {
+        "down_from_shoulder_m": 0.6,
+        "lateral_radius_m": 0.14887382774904837,
+        "depth_center_m": 0.06213243396487088,
+        "depth_radius_m": 0.09105260795913638
+      },
+      {
+        "down_from_shoulder_m": 0.64,
+        "lateral_radius_m": 0.13754356640856713,
+        "depth_center_m": 0.03793851791872385,
+        "depth_radius_m": 0.12459248951179233
+      },
+      {
+        "down_from_shoulder_m": 0.68,
+        "lateral_radius_m": 0.13340882651973518,
+        "depth_center_m": 0.041864026163443674,
+        "depth_radius_m": 0.12851799775651215
+      },
+      {
+        "down_from_shoulder_m": 0.72,
+        "lateral_radius_m": 0.12966811008518564,
+        "depth_center_m": 0.04780330203232097,
+        "depth_radius_m": 0.13445727362538945
+      }
+    ],
+    "panel_surface_mapping": "schema_anchor_xy_with_per_vertex_mannequin_bvh_depth_projection",
+    "surface_clearance_m": 0.006,
+    "torso_lateral_sample_limit_m": 0.22611965304723752,
+    "torso_axis_source": "shoulder_center_to_pelvis_joint"
+  },
+  "mannequin_coordinate_frame_audit": {
+    "status": "passed",
+    "coordinate_system": "physical_mannequin_obj_world",
+    "object_location": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "object_rotation_euler": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "object_scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "source_obj_vertex_count": 6890,
+    "world_vertex_count": 6890,
+    "max_obj_to_world_vertex_error_m": 0.0,
+    "method": "rebuild_imported_mesh_coordinates_from_source_obj_and_identity_object_transform"
+  },
+  "coordinate_frame_contract": {
+    "mannequin_obj_vertices": "physical_metre_coordinates",
+    "blender_mannequin_world_vertices": "identical_to_source_obj_vertices",
+    "garment_panel_vertices": "same_physical_metre_world_frame",
+    "mannequin_object_transform": "identity",
+    "status": "passed"
+  },
+  "depth_method": "per_vertex_front_back_mannequin_bvh_surface_projection_with_6mm_visual_clearance"
+}
