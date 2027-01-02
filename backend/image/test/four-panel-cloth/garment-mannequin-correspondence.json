@@ -7,94 +7,98 @@
   "required_error_count": 0,
   "panel_placements": {
     "back_bodice": {
-      "method": "2d_affine_landmark_registration",
+      "method": "2d_rigid_landmark_registration",
       "xy_coefficients": [
         [
-          0.48027071191826076,
-          0.013712095449010916
+          0.9998509440499661,
+          0.01726527388692278
         ],
         [
-          -0.0034400302624086397,
-          -0.5295639068997194
+          0.01726527388692281,
+          -0.9998509440499663
         ],
         [
-          -0.0003572030431138785,
-          0.7202221135613992
+          -0.004786268502408497,
+          0.8431763395142605
         ]
       ],
+      "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
       "anchor_count": 10,
       "rank": 3,
-      "residual_max_m": 0.1191095677570272,
-      "residual_mean_m": 0.08898320108554801,
+      "residual_max_m": 0.20093033650491995,
+      "residual_mean_m": 0.15493165609838153,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
     },
     "front_bodice": {
-      "method": "2d_affine_landmark_registration",
+      "method": "2d_rigid_landmark_registration",
       "xy_coefficients": [
         [
-          -0.49453083591177777,
-          -0.02339561013341881
+          -0.9999830797626926,
+          0.005817232015365544
         ],
         [
-          -0.029723940953210893,
-          -0.5595317736408878
+          -0.005817232015365549,
+          -0.9999830797626925
         ],
         [
-          0.000492843254862233,
-          0.7030871240950732
+          -0.0035553836178394554,
+          0.8181086458462317
         ]
       ],
+      "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
       "anchor_count": 10,
       "rank": 3,
-      "residual_max_m": 0.12391655968258035,
-      "residual_mean_m": 0.08620695382545437,
+      "residual_max_m": 0.2019826264363325,
+      "residual_mean_m": 0.14804576843742073,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
     },
     "left_sleeve": {
-      "method": "2d_affine_landmark_registration",
+      "method": "2d_rigid_landmark_registration",
       "xy_coefficients": [
         [
-          -0.0017051428708312261,
-          -0.03746464722113634
+          -0.893475697478846,
+          -0.4491115429541854
         ],
         [
-          0.1174726897102161,
-          -0.2717471755064307
+          0.4491115429541852,
+          -0.8934756974788464
         ],
         [
-          0.20403887071064847,
-          0.6417180980392921
+          0.11858110513087194,
+          0.7625741357870686
         ]
       ],
+      "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
       "anchor_count": 7,
       "rank": 3,
-      "residual_max_m": 0.05703606477463671,
-      "residual_mean_m": 0.04420501176721831,
+      "residual_max_m": 0.18279639479489707,
+      "residual_mean_m": 0.13148002464081768,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
     },
     "right_sleeve": {
-      "method": "2d_affine_landmark_registration",
+      "method": "2d_rigid_landmark_registration",
       "xy_coefficients": [
         [
-          -0.07695638419975445,
-          -0.12865429594469077
+          0.6629254176209479,
+          -0.7486854417391138
         ],
         [
-          -0.15675994446759223,
-          -0.23404108496565934
+          -0.7486854417391138,
+          -0.6629254176209479
         ],
         [
-          -0.19340440543228937,
-          0.6446888390823061
+          -0.08321232177749238,
+          0.7371367380016596
         ]
       ],
+      "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
       "anchor_count": 7,
       "rank": 3,
-      "residual_max_m": 0.07205878479436435,
-      "residual_mean_m": 0.04596518827678984,
+      "residual_max_m": 0.16607503711325236,
+      "residual_mean_m": 0.13467851759551472,
       "depth_assignment": "deferred_to_regional_depth_stage",
       "status": "failed"
     }
@@ -366,18 +370,18 @@
         -268.2813474903019,
         558.0025976107381
       ],
-      "mannequin_vertex_index": 1329,
+      "mannequin_vertex_index": 3480,
       "mannequin_point_m": [
-        0.0009361522702109681,
-        0.42187490882788115,
-        0.12287553333588783
+        0.12077862502025113,
+        0.39893754314920093,
+        0.06317211749892947
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.11512416140431568,
+      "surface_resolution_distance_m": 0.13543153946768796,
       "target": {
         "joint": null,
         "region": "torso_surface",
@@ -401,18 +405,18 @@
         259.3192981520232,
         517.9734442047212
       ],
-      "mannequin_vertex_index": 4687,
+      "mannequin_vertex_index": 6878,
       "mannequin_point_m": [
-        -0.021032026370506014,
-        0.40242075168176844,
-        0.12275318623447216
+        -0.1155966068174225,
+        0.40488253669908864,
+        0.05610026344961014
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.11655647443846942,
+      "surface_resolution_distance_m": 0.12332241784542135,
       "target": {
         "joint": null,
         "region": "torso_surface",
@@ -996,18 +1000,18 @@
         268.281347490302,
         558.0025976107382
       ],
-      "mannequin_vertex_index": 3024,
+      "mannequin_vertex_index": 1266,
       "mannequin_point_m": [
-        0.0036277629773637694,
-        0.41859364023633155,
-        -0.07220266461231094
+        0.11666782963636693,
+        0.4041320515121631,
+        -0.03976905640134151
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.08081254226725469,
+      "surface_resolution_distance_m": 0.12847549556639026,
       "target": {
         "joint": null,
         "region": "torso_surface",
@@ -1031,18 +1035,18 @@
         -259.3192981520233,
         517.9734442047212
       ],
-      "mannequin_vertex_index": 6299,
+      "mannequin_vertex_index": 4749,
       "mannequin_point_m": [
-        -0.013200098516306113,
-        0.418589902599607,
-        -0.07848194136616
+        -0.11317097469633382,
+        0.4117166306683849,
+        -0.04627855409926652
       ],
       "mannequin_anchor_m": [
         -0.002228998570698474,
         0.412568200106079,
         0.0081718301176885
       ],
-      "surface_resolution_distance_m": 0.08755285287934432,
+      "surface_resolution_distance_m": 0.12358677752309218,
       "target": {
         "joint": null,
         "region": "torso_surface",
