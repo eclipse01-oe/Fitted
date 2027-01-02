@@ -112,13 +112,20 @@ def orient_panels(pattern, mannequin_vertices, joints):
     # back half-surface (not a world-space horizontal offset).
     profile_levels = [i * 0.04 for i in range(19)]
     surface_profiles = []
+    # The full mannequin cross-section includes the upper arms. A broad
+    # lateral window therefore mistakes arm vertices for torso surface,
+    # inflating the depth profile around the armhole/chest. Bound this sample
+    # corridor from the actual shoulder span so regional depth is measured
+    # from the torso rather than the outstretched arms.
+    shoulder_span = (joint_left - joint_right).length
+    torso_lateral_limit = max(0.22, min(0.26, shoulder_span * 0.68))
     vertex_samples = []
     for point in mannequin_vertices:
         relative = point - centre
         down = -relative.dot(torso_axis)
         lateral = relative.dot(shoulder_axis)
         depth = relative.dot(depth_axis)
-        if -0.04 <= down <= 0.80 and abs(lateral) <= 0.34:
+        if -0.04 <= down <= 0.80 and abs(lateral) <= torso_lateral_limit:
             vertex_samples.append((down, lateral, depth))
     if len(vertex_samples) < 100:
         raise RuntimeError("Insufficient mannequin torso vertices for regional surface registration.")
@@ -405,6 +412,7 @@ def orient_panels(pattern, mannequin_vertices, joints):
         ],
         "panel_surface_mapping": "regional_mannequin_cross_section_arc_length",
         "surface_clearance_m": 0.006,
+        "torso_lateral_sample_limit_m": float(torso_lateral_limit),
         "torso_axis_source": "shoulder_center_to_pelvis_joint",
     }
     return garment, mannequin, global_pairs, panel_offsets, panel_world, sorted(pin_indices), placement_frame
