@@ -35,7 +35,7 @@ def main():
                 scale_m_per_model_unit=m["scale_m_per_model_unit"],
             )
             correspondence_path = a.output_dir / "garment-mannequin-correspondence.json"
-            correspondence_path.write_text(json.dumps(correspondence, indent=2) + "\\n", encoding="utf-8")
+            correspondence_path.write_text(json.dumps(correspondence, indent=2) + "\n", encoding="utf-8")
             print(json.dumps({"stage": 2.5, "name": "semantic landmark registration",
                 "status": correspondence["status"],
                 "resolved": correspondence["resolved_count"],
