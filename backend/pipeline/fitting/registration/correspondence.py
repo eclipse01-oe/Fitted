@@ -76,6 +76,13 @@ def resolve_mannequin_target(target, *, vertices_m: np.ndarray, joints_model: np
         keep = candidates[:, 0] <= np.median(vertices[:, 0])
     else:
         keep = np.ones(len(candidates), dtype=bool)
+    # Side-seam targets use a torso-wide semantic union. A simple half-space
+    # still admits vertices almost on the centreline, so constrain these targets
+    # to the outer lateral band on the requested anatomical side.
+    if target.region == "torso_surface" and target.side in ("left", "right"):
+        side_x = candidates[keep, 0]
+        lateral_cutoff = float(np.quantile(side_x, 0.65 if target.side == "left" else 0.35))
+        keep &= candidates[:, 0] >= lateral_cutoff if target.side == "left" else candidates[:, 0] <= lateral_cutoff
     if not np.any(keep):
         raise ValueError(f"No mannequin vertices remain on requested side for {target}.")
     # Split front/back within the selected anatomical region and side. A global
@@ -162,12 +169,24 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
         design = np.column_stack((source, np.ones(len(source))))
         rank = int(np.linalg.matrix_rank(design))
         if len(matches) >= 3 and rank == 3:
-            coefficients, _, _, _ = np.linalg.lstsq(design, target, rcond=None)
-            predicted = design @ coefficients
+            # Fit an orthogonal 2D transform (rotation/reflection + translation)
+            # with unit scale. Garment measurements are authoritative: registration
+            # may position/orient a panel but must never shrink/stretch it to fit
+            # this mannequin. Residuals therefore report real size/shape mismatch.
+            source_center = source.mean(axis=0)
+            target_center = target.mean(axis=0)
+            source_centered = source - source_center
+            target_centered = target - target_center
+            u, _, vt = np.linalg.svd(source_centered.T @ target_centered)
+            rotation = u @ vt
+            translation = target_center - source_center @ rotation
+            coefficients = np.vstack((rotation, translation))
+            predicted = source @ rotation + translation
             residuals = np.linalg.norm(predicted - target, axis=1)
             placements[panel_name] = {
-                "method": "2d_affine_landmark_registration",
+                "method": "2d_rigid_landmark_registration",
                 "xy_coefficients": coefficients.tolist(),
+                "scale_policy": "fixed_unit_scale_preserve_garment_measurements",
                 "anchor_count": len(matches),
                 "rank": rank,
                 "residual_max_m": float(residuals.max()),
@@ -199,7 +218,7 @@ def build_correspondence_report(mapping_profile, pattern: dict, normalized_landm
 
 
 def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report: dict) -> dict:
-    """Apply validated X/Y transforms while leaving all Z depth unassigned."""
+    """Apply validated unit-scale X/Y transforms, preserving garment dimensions and leaving Z depth unassigned."""
     positioned = []
     placements = correspondence_report.get("panel_placements", {})
     for panel in pattern.get("panels", []):
