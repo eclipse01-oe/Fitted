@@ -267,16 +267,26 @@ def place_pattern_panels_in_mannequin_plane(pattern: dict, correspondence_report
             diagnostics[panel_name] = {"status": "failed"}
             continue
 
-        source_angle = math.atan2(source_axis[1], source_axis[0])
-        target_angle = math.atan2(target_axis[1], target_axis[0])
-        angle = target_angle - source_angle
-        rotation = np.array([[math.cos(angle), -math.sin(angle)],
-                             [math.sin(angle), math.cos(angle)]], dtype=np.float64)
-        translation = target[0] - source[0] @ rotation
         vertices = np.asarray(panel.get("vertices_mm"), dtype=np.float64)
         if vertices.ndim != 2 or vertices.shape[1] != 2 or not np.isfinite(vertices).all():
             raise ValueError(f"Panel {panel_name!r} has invalid 2D pattern vertices.")
-        xy = vertices / 1000.0 @ rotation + translation
+        source_m = vertices / 1000.0
+        if panel_name in ("front_bodice", "back_bodice"):
+            # Pattern Y increases downward. Build the torso frame explicitly so
+            # the garment's top remains at the shoulders and its hem remains
+            # below them, even when the anatomical left/right axis is mirrored.
+            source_basis = np.column_stack((source_axis / source_length, np.array([0.0, 1.0])))
+            target_basis = np.column_stack((target_axis / target_length, np.array([0.0, -1.0])))
+            transform = target_basis @ np.linalg.inv(source_basis)
+        else:
+            # Sleeve Y increases from cap to cuff. Rotate that axis onto the
+            # corresponding shoulder-to-elbow direction without scaling it.
+            source_angle = math.atan2(source_axis[1], source_axis[0])
+            target_angle = math.atan2(target_axis[1], target_axis[0])
+            angle = target_angle - source_angle
+            transform = np.array([[math.cos(angle), -math.sin(angle)],
+                                  [math.sin(angle), math.cos(angle)]], dtype=np.float64)
+        xy = (source_m - source[0]) @ transform.T + target[0]
         positioned.append({
             "panel": panel_name,
             "status": "positioned",
